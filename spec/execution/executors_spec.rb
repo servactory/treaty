@@ -90,7 +90,6 @@ RSpec.describe "The service of a contract" do # rubocop:disable RSpec/DescribeCl
     let(:script) do
       <<~RUBY
         require "action_controller/railtie"
-        require "active_model"
         require "treaty"
 
         class Probe < Rails::Application

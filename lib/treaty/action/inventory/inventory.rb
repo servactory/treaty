@@ -15,7 +15,7 @@ module Treaty
 
         # @param name [Symbol]
         # @param source [Symbol, Proc, Object] see {Factory#provide}
-        # @raise [Exceptions::Definition] if the name is not a symbol, is empty or reserved, or if the source is `nil`
+        # @raise [Exceptions::Definition] if the name is empty or reserved, or if the source is `nil`
         def initialize(name:, source:)
           validate_name!(name)
           reject!("treaty.inventory.source_required") if source.nil?
@@ -46,7 +46,7 @@ module Treaty
         private
 
         def validate_name!(name)
-          reject!("treaty.inventory.invalid_name", name: name.inspect) unless name.is_a?(Symbol) && !name.empty?
+          reject!("treaty.inventory.invalid_name", name: name.inspect) if name.empty?
           return unless Treaty::Action::Executor::Inventory.method_defined?(name)
 
           reject!("treaty.inventory.reserved_name", name: name.name)

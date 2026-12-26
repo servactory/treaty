@@ -49,8 +49,6 @@ module Treaty
 
             # @return [Boolean]
             def required?
-              return false if @option_schema.nil?
-
               option_value == true
             end
 

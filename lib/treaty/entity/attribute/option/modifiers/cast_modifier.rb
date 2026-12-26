@@ -134,8 +134,6 @@ module Treaty
             # @return [void]
             # @raise [Exceptions::Definition] if the target is not a `Symbol` or there is no such conversion
             def validate_schema!
-              return if @option_schema.nil?
-
               target_type = option_value
 
               unless target_type.is_a?(Symbol)

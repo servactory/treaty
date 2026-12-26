@@ -27,9 +27,8 @@ module Treaty
         #   @return [Boolean]
         def_delegators :@collection, :<<, :each_with_object, :to_h, :find, :empty?
 
-        # @param collection [Set<Inventory>]
-        def initialize(collection = Set.new)
-          @collection = collection
+        def initialize
+          @collection = Set.new
         end
 
         # @return [Boolean]

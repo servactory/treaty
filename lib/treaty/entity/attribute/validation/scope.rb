@@ -106,9 +106,9 @@ module Treaty
           end
 
           # @param attribute [Attribute::Base]
-          # @return [Scope, Array<Scope>, nil] what {#nest} returned, `nil` if there was no value
+          # @return [Scope, Array<Scope>] what {#nest} returned
           def nested(attribute)
-            @nested&.fetch(attribute, nil)
+            @nested.fetch(attribute)
           end
 
           # @param attribute [Attribute::Base]

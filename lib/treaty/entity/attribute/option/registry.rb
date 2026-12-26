@@ -36,18 +36,6 @@ module Treaty
             end
 
             # @param option_name [Symbol]
-            # @return [Symbol, nil] `nil` if there is no such option
-            def category_for(option_name)
-              registry.dig(option_name, :category)
-            end
-
-            # @param option_name [Symbol]
-            # @return [Integer, nil] `nil` for a conditional and if there is no such option
-            def position_for(option_name)
-              registry.dig(option_name, :position)
-            end
-
-            # @param option_name [Symbol]
             # @return [Boolean]
             def registered?(option_name)
               registry.key?(option_name)

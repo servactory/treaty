@@ -11,9 +11,8 @@ module Treaty
 
         def_delegators :@collection, :<<, :map, :find, :select, :none?
 
-        # @param collection [Set<Factory>]
-        def initialize(collection = Set.new)
-          @collection = collection
+        def initialize
+          @collection = Set.new
         end
 
         # @param previous [Factory] a version of this contract

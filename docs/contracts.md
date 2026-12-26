@@ -228,7 +228,7 @@ A lambda is enough when the work fits in a line:
 delegate_to ->(params:) { { post: Post.create!(params[:post]) } }
 ```
 
-Whether the class and the method exist becomes known only on a request. If they do not, the answer is 500 with ``Executor class `Posts::CreateService` not found`` or `Method 'perform' not found in class 'Posts::CreateService'` in the log.
+If there is no such class, `delegate_to Posts::CreateService` raises `NameError` when the contract is loaded. A class named by a string is looked up only on a request, and so is the method in every form. If one of them is missing, the answer is 500, and the log says ``Executor class `Posts::CreateService` not found`` or `Method 'perform' not found in class 'Posts::CreateService'`.
 
 ## What the service receives
 
@@ -443,7 +443,7 @@ The block itself does not see the controller. `provide :posts, from: published_p
 The block runs on every request, so a mistake in it shows on the first one, as a 500 with `Treaty::Exceptions::Definition`:
 
 - a name is provided twice
-- a name belongs to a method that every Ruby object has, such as `:method` or `:hash`: the service would call that method instead
+- a name belongs to a method that `inventory` itself has, such as `:method` or `:to_h`: the service would call that method instead of reading your value
 - a name is not a symbol
 - the source is `nil`: write `-> {}` if you need it
 

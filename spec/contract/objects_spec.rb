@@ -268,6 +268,29 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       expect(contract.respond(Struct.new(*fields.keys).new(*fields.values))).to eq(fields)
     end
 
+    it "is a method of its class called like a method of a record" do
+      permissions = Class.new do
+        def destroy = "admin"
+
+        def update = "author"
+      end
+      contract = build_contract(
+        response: proc do
+          string :destroy
+          string :update
+        end
+      )
+      objects = [
+        Struct.new(:destroy, :update).new("admin", "author"),
+        Data.define(:destroy, :update).new(destroy: "admin", update: "author"),
+        open_struct.new(destroy: "admin", update: "author"),
+        permissions.new,
+        SimpleDelegator.new(permissions.new)
+      ]
+
+      expect(objects.map { |object| contract.respond(object) }).to all(eq(destroy: "admin", update: "author"))
+    end
+
     it "is not a private method" do
       account = build_account do
         private
@@ -317,6 +340,35 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
 
       expect(contract.respond(presenter.new(Struct.new(:title).new("Hello"))))
         .to eq(title: "Hello", label: "Post Hello")
+    end
+
+    it "is a name that respond_to_missing? answers for, also if it is a private method of every object" do
+      presenter = Class.new do
+        delegate_missing_to :@file
+
+        def initialize(file) = @file = file
+      end
+      contract = build_contract(response: proc { string :format })
+
+      expect(contract.respond(presenter.new(Struct.new(:format).new("pdf")))).to eq(format: "pdf")
+    end
+
+    it "is a method of a direct subclass of Delegator, also if the object inside of it has one of that name" do
+      presenter = Class.new(Delegator) do
+        def __setobj__(object) = @object = object
+
+        def __getobj__ = @object
+
+        def count = "Own"
+      end
+      contract = build_contract(
+        response: proc do
+          string :title
+          string :count
+        end
+      )
+
+      expect(contract.respond(presenter.new(Struct.new(:title).new("Hello")))).to eq(title: "Hello", count: "Own")
     end
 
     it "is named with the class inside of a delegator if it is not there" do
@@ -408,6 +460,21 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
         .caused_by(RuntimeError, "No connection")
     end
 
+    {
+      "" => proc { object(:post) { string :title } },
+      ", also in an optional group" => proc { object(:post) { object(:_self, :optional) { string :title } } }
+    }.each do |title, response|
+      it "is Execution with NoMethodError of respond_to_missing?, not a field that is missing#{title}" do
+        account = build_account do
+          def respond_to_missing?(name, _all) = name == :title ? raise(NoMethodError, "No connection") : super
+        end
+
+        expect { build_contract(response:).respond({ post: account }) }
+          .to raise_execution(": Attribute 'post.title' cannot be read, Account#title raised NoMethodError")
+          .caused_by(NoMethodError, "No connection")
+      end
+    end
+
     it "is Execution without cause if the error has a status in Rails" do
       account = build_account { def title = raise(ActiveRecord::RecordNotFound, "Couldn't find User") }
 
@@ -415,6 +482,67 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
         ": Attribute 'post.title' cannot be read, " \
         "Account#title raised ActiveRecord::RecordNotFound (Couldn't find User)"
       ).without_cause
+    end
+  end
+
+  describe "an object whose respond_to_missing? fails for every name" do
+    let(:account) { build_account { def respond_to_missing?(*) = raise("No connection") } }
+
+    {
+      "in the root" => [proc { string :title }, ->(account) { account }],
+      "in an object" => [proc { object(:post) { string :title } }, ->(account) { { post: account } }],
+      "in place of an array" => [proc { array(:posts) { string :title } }, ->(account) { { posts: account } }],
+      "in an element" => [proc { array(:posts) { string :title } }, ->(account) { { posts: [account] } }],
+      "in an element without a name" =>
+        [proc { array(:posts) { object(:_self) { string :title } } }, ->(account) { { posts: [account] } }],
+      "in a delegator" =>
+        [proc { object(:post) { string :title } }, ->(account) { { post: SimpleDelegator.new(account) } }]
+    }.each do |title, (response, wrap)|
+      it "is Execution with the original error in cause, #{title}" do
+        expect { build_contract(response:).respond(wrap.call(account)) }
+          .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+      end
+    end
+
+    it "is Execution if it fails only when it is asked whether it is a collection" do
+      account = build_account { def respond_to_missing?(name, _all) = name == :to_ary ? raise("No connection") : super }
+
+      expect { build_contract(response: proc { string :title }).respond(account) }
+        .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+    end
+  end
+
+  describe "a process that has not loaded ActiveRecord::Base" do
+    let(:script) do
+      <<~RUBY
+        require "tmpdir"
+        require "rails/all"
+        require "treaty"
+
+        class Probe < Rails::Application
+          config.root = Dir.tmpdir
+          config.eager_load = false
+          config.logger = Logger.new(nil)
+          config.secret_key_base = "secret"
+        end
+
+        Probe.initialize!
+
+        class TestTreaty < Treaty::Action::Base
+          version 1 do
+            request { string :unused, :optional }
+            response(200) { string :title }
+            delegate_to ->(params:) { Struct.new(:title).new("Hello") }
+          end
+        end
+
+        loaded = -> { ActiveRecord.autoload?(:Base).nil? }
+        puts loaded.call, TestTreaty.call!(version: "1", params: {}).data[:title], loaded.call
+      RUBY
+    end
+
+    it "reads the fields and does not load it, so no database has to be configured" do
+      expect(run_ruby(script).lines(chomp: true)).to eq(%w[false Hello false])
     end
   end
 

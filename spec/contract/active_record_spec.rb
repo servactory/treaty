@@ -78,6 +78,95 @@ RSpec.describe "Records of ActiveRecord in a response" do # rubocop:disable RSpe
     end
   end
 
+  describe "a method of ActiveRecord::Persistence that the model redefines" do
+    let(:contract) { build_contract(response: proc { object(:post) { boolean :destroy } }) }
+
+    trash = Module.new { def destroy = transaction { super } }
+
+    {
+      "in its own class" => proc { def destroy = transaction { super } },
+      "in a module it includes" => proc { include trash },
+      "in a module it prepends" => proc { prepend trash }
+    }.each do |title, body|
+      it "is not a field and is not called, #{title}", :aggregate_failures do
+        stub_const("Account", Class.new(RecordCatalog::Post, &body))
+        account = Account.create!(title: "Hello")
+
+        [account, SimpleDelegator.new(account)].each do |object|
+          expect { contract.respond({ post: object }) }
+            .to raise_execution(": Attribute 'post.destroy' cannot be read, Account has no field 'destroy'")
+            .without_cause
+        end
+        expect(Account.exists?(account.id)).to be(true)
+      end
+    end
+
+    it "is not called if a query gives its name to a column", :aggregate_failures do
+      record = RecordCatalog::Post.where(id: post.id).select("id, title, 7 AS destroy").first
+      contract = build_contract(response: proc { integer :destroy })
+
+      expect([record, SimpleDelegator.new(record)].map { |object| contract.respond(object) })
+        .to all(eq(destroy: 7))
+      expect(RecordCatalog::Post.exists?(post.id)).to be(true)
+    end
+  end
+
+  describe "a record in a wrapper that answers through respond_to_missing?" do
+    before do
+      stub_const("DelegatingAccount", Class.new do
+        delegate_missing_to :@post
+
+        def initialize(post) = @post = post
+
+        def label = "Post #{title}"
+      end)
+      stub_const("MissingAccount", Class.new do
+        def initialize(post) = @post = post
+
+        def label = "Post #{title}"
+
+        def method_missing(name, ...) = @post.respond_to?(name) ? @post.public_send(name, ...) : super
+
+        def respond_to_missing?(name, all) = @post.respond_to?(name, all) || super
+      end)
+    end
+
+    names = %i[destroy delete save]
+
+    {
+      "with delegate_missing_to" => [->(post) { DelegatingAccount.new(post) }, "DelegatingAccount"],
+      "with method_missing" => [->(post) { MissingAccount.new(post) }, "MissingAccount"],
+      "with delegate_missing_to, in SimpleDelegator" =>
+        [->(post) { SimpleDelegator.new(DelegatingAccount.new(post)) }, "DelegatingAccount"],
+      "with method_missing, in SimpleDelegator" =>
+        [->(post) { SimpleDelegator.new(MissingAccount.new(post)) }, "MissingAccount"]
+    }.each do |title, (wrap, class_name)|
+      it "is read together with the methods of the wrapper, #{title}" do
+        contract = build_contract(
+          response: proc do
+            integer :id
+            string :title
+            string :label
+          end
+        )
+
+        expect(contract.respond(wrap.call(post))).to eq(id: post.id, title: "Hello", label: "Post Hello")
+      end
+
+      names.each do |name|
+        it "has no field #{name}, #{title}", :aggregate_failures do
+          contract = build_contract(response: proc { object(:post) { boolean name } })
+          post.title = "Changed"
+
+          expect { contract.respond({ post: wrap.call(post) }) }
+            .to raise_execution(": Attribute 'post.#{name}' cannot be read, #{class_name} has no field '#{name}'")
+            .without_cause
+          expect(RecordCatalog::Post.where(id: post.id).pluck(:title)).to eq(["Hello"])
+        end
+      end
+    end
+  end
+
   describe "a record in a delegator" do
     before do
       stub_const("WrappedPost", Class.new(Delegator) do

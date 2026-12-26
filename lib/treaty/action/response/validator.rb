@@ -35,8 +35,16 @@ module Treaty
 
         # @param value [Object]
         # @return [Boolean] whether the value is a hash or an object with fields
+        # @raise [Exceptions::Execution] if the object fails while it is asked
         def object?(value)
-          super || Reader.readable?(value)
+          super || ask { Reader.readable?(value) }
+        end
+
+        # @param (see Treaty::Entity::Attribute::Validation::Base#object_of)
+        # @return (see Treaty::Entity::Attribute::Validation::Base#object_of)
+        # @raise [Exceptions::Execution] if the object fails while it is asked
+        def object_of(value)
+          value.is_a?(Hash) || absent?(value) ? value : ask { super }
         end
 
         # Turns a collection, such as a relation of `ActiveRecord`, into an array. Both passes ask for it, and
@@ -44,12 +52,12 @@ module Treaty
         #
         # @param value [Object]
         # @return [Object] an array, or the value itself if it is not a collection
-        # @raise [Exceptions::Execution] if the collection fails
+        # @raise [Exceptions::Execution] if the value fails while it is asked or converted
         def array_of(value)
-          return value if value.is_a?(Array) || !value.respond_to?(:to_ary)
+          return value if value.is_a?(Array) || absent?(value)
 
           @arrays ||= {}.compare_by_identity
-          @arrays[value] ||= Treaty::Boundary.call(failure_text, refusal: false) { Array.try_convert(value) } || value
+          @arrays[value] ||= ask { Array.try_convert(value) if value.respond_to?(:to_ary) } || value
         end
 
         # @param value [Object] a value that {#object?} accepts
@@ -104,8 +112,15 @@ module Treaty
 
         private
 
-        def failure_text
-          ->(exception:, **) { I18n.t("treaty.execution.service_error", **contract, exception:) }
+        def absent?(value)
+          value.nil? || Treaty::Entity::Attribute::Validation::Scope::MISSING.equal?(value)
+        end
+
+        # Runs a question to an object of the application, whose `respond_to_missing?` can fail.
+        def ask(&block)
+          text = ->(exception:, **) { I18n.t("treaty.execution.service_error", **contract, exception:) }
+
+          Treaty::Boundary.call(text, refusal: false, &block)
         end
 
         def collection_of_attributes

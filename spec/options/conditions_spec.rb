@@ -311,6 +311,26 @@ RSpec.describe "The if and unless options" do # rubocop:disable RSpec/DescribeCl
 
       expect(calls).to eq(attribute: 1, group: 1, element: 2)
     end
+
+    it "gets an element that is declared by object :_self only under the name of the array" do
+      condition = {
+        if: ->(rows:, **others) { others.empty? && rows[:kind] == "a" },
+        unless: ->(rows:, **others) { others.any? || rows[:kind] != "a" }
+      }
+      contract = build_contract(
+        side => proc do
+          array :rows do
+            object :_self do
+              string :kind
+              string :title, option => condition.fetch(option)
+            end
+          end
+        end
+      )
+
+      expect(contract.through(side, { rows: [{ kind: "a", title: "Hello" }, { kind: "b", title: "Bye" }] }))
+        .to eq(rows: [{ kind: "a", title: "Hello" }, { kind: "b" }])
+    end
   end
 
   %i[if unless].product(%i[request response]).each do |option, side|

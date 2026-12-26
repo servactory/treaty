@@ -17,7 +17,7 @@ RSpec.describe "Selection of a version" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
-  ["1.0", "1.0.0", " 1 ", 1, 1.0].each do |requested|
+  ["1.0", "1.0.0", " 1 ", 1, 1.0, Gem::Version.new("1.0")].each do |requested|
     it "finds version 1 for #{requested.inspect}", :aggregate_failures do
       result = treaty.call!(version: requested, params: {})
 

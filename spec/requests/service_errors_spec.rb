@@ -516,6 +516,10 @@ RSpec.describe "An answer when the application code fails" do
       "a refusal with a text" => [
         ->(**) { raise Treaty::Exceptions::Failure, "Sold out" }, Treaty::Exceptions::Failure, "Sold out"
       ],
+      "fail! of a service" => [
+        Class.new(ApplicationService::Base) { define_method(:call) { fail!(message: "Sold out") } },
+        Treaty::Exceptions::Failure, "Sold out"
+      ],
       "a breakdown" => [
         ->(**) { raise "No connection" }, Treaty::Exceptions::Execution,
         "TestTreaty, version 1: Service raised RuntimeError"

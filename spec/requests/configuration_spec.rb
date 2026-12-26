@@ -117,6 +117,12 @@ RSpec.describe "Configuration of an application" do
       end
     end
 
+    it "is not an object with the method call in config.version" do
+      reader = Class.new { def call(_controller) = "1" }
+
+      expect { validate(version: reader.new) }.not_to raise_error
+    end
+
     [nil, 0, -1, 5.0, "5"].each do |value|
       it "is Definition for config.attribute_nesting_level = #{value.inspect}" do
         expect { validate(attribute_nesting_level: value) }.to raise_definition(

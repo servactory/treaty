@@ -36,6 +36,17 @@ RSpec.describe "What an error blames" do # rubocop:disable RSpec/DescribeClass
         expect(contract).to reject_request(wrong.merge(valid)).naming(blamed)
       end
     end
+
+    it "is an attribute of a group that is declared before the others" do
+      contract = build_contract(
+        request: proc do
+          object(:_self) { integer :page }
+          string :title
+        end
+      )
+
+      expect(contract).to reject_request({ page: "1", title: 1 }).naming(:page)
+    end
   end
 
   describe "the path of the attribute" do

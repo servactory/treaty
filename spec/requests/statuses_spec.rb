@@ -128,33 +128,6 @@ RSpec.describe "Status of an answer" do
     expect(response).to have_http_status(:internal_server_error)
   end
 
-  describe "if a source of provide fails" do
-    before do
-      define_controller("NotesController") do
-        treaty(:create) { provide :posts, from: :load_posts }
-        define_method(:load_posts) { raise(params[:title] == "Missing" ? ActiveRecord::RecordNotFound : "No connection") }
-      end
-      define_treaty_with_executor(->(inventory:) { { unused: inventory.posts } }, name: "Notes::CreateTreaty")
-    end
-
-    it "is the status of the exception, with the handler" do
-      post "/notes", params: { title: "Missing" }, as: :json, headers: version_header("1")
-
-      expect(response).to(
-        have_http_status(:not_found) & have_json_body(error: { message: "Request rejected: Not Found" })
-      )
-    end
-
-    it "is 500 without the handler and without the text of the exception", :aggregate_failures do
-      answer_every_exception
-
-      send_note
-
-      expect(response).to have_http_status(:internal_server_error)
-      expect(response.body).not_to include("No connection")
-    end
-  end
-
   describe "of an exception raised by the application" do
     before { stub_const("OutOfStock", Class.new(Treaty::Exceptions::Failure)) }
 

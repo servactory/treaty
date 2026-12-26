@@ -129,6 +129,14 @@ RSpec.describe "Values" do
 
       expect_rejection_of(:filters, contract)
     end
+
+    it "become an array if the name ends with brackets" do
+      contract = build_contract(name: "Notes::IndexTreaty", request: proc { array(:tags) { string :_self } })
+
+      get "/notes?tags[]=ruby&tags[]=rails", headers: version_header("1")
+
+      expect(contract.calls).to eq([{ tags: %w[ruby rails] }])
+    end
   end
 
   describe "in the path" do

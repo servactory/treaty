@@ -68,6 +68,7 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
     ].each do |value|
       it "is rejected in place of an object, #{value.class} #{value.inspect[0, 20]}" do
         expect(contract).to reject_response({ post: value, tags: [] })
+          .with_message(a_string_ending_with("Attribute 'post' must be a Hash (object), got #{value.class}"))
       end
     end
   end

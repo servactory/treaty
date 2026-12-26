@@ -16,6 +16,8 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
                       passes: { nil => "not set", Date.new(2025, 1, 15) => "2025-01-15" }
       it_behaves_like "an option on every level", :date, { cast: :string, default: "not set", required: false },
                       passes: { LevelCatalog::ABSENT => "not set" }, levels: LevelCatalog.names - [:self]
+      it_behaves_like "an option on every level", :string, { cast: :integer, default: -> { "7" }, required: false },
+                      passes: { nil => "7", "42" => 42 }
     end
 
     describe "cast, with an empty string" do
@@ -46,6 +48,11 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
                       { required: { is: true, message: "Enter a number" }, cast: :integer },
                       passes: { "42" => 42 }, rejects: [""], message: "Enter a number"
       it_behaves_like "an option on every level", :string, { required: false, cast: :integer }, passes: { "" => nil }
+    end
+
+    describe "in, with an empty string" do
+      it_behaves_like "an option on every level", :string, { required: true, in: %w[draft published] },
+                      rejects: [""], message: "is required but was not provided or is empty"
     end
 
     describe "transform that returns nil" do

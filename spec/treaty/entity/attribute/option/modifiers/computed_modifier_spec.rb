@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
     context "when computed is a lambda" do
       let(:option_schema) { { is: ->(**attributes) { attributes.dig(:user, :name) }, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
     context "when computed is a Proc" do
       let(:option_schema) { { is: proc { |**attributes| attributes.dig(:user, :name) }, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -30,7 +30,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
     context "when computed is not a Proc" do
       let(:option_schema) { { is: "not a proc", message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition that names the class", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to eq(
@@ -78,7 +78,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
         expect(result).to eq(6)
       end
 
-      it "handles nil content gracefully" do
+      it "returns what the lambda makes of nil" do
         context = { post: { content: nil } }
         result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq(0)
@@ -217,7 +217,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
         }
       end
 
-      it "works with arrays in context" do
+      it "passes an array to the lambda" do
         context = { post: { tags: %w[ruby rails api] } }
         result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq("ruby, rails, api")
@@ -239,7 +239,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       end
     end
 
-    context "with empty context" do
+    context "with an empty context" do
       let(:option_schema) do
         {
           is: ->(**attributes) { attributes.dig(:user, :name) || "default" },
@@ -247,7 +247,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
         }
       end
 
-      it "handles empty context gracefully" do
+      it "calls the lambda with nothing" do
         result = modifier.transform_value(nil, build_scope)
         expect(result).to eq("default")
       end

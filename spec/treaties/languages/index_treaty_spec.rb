@@ -400,7 +400,7 @@ RSpec.describe Languages::IndexTreaty do
       }
     end
 
-    context "when version is 1" do
+    context "with version 1, which does not describe its features" do
       let(:version) { "1" }
 
       let(:params) do
@@ -409,14 +409,24 @@ RSpec.describe Languages::IndexTreaty do
 
       let(:expected_data) { { features: nil, meta: nil } }
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "returns nil for the fields that the service left out" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
     end
 
-    context "when version is 2" do
+    context "with version 2, which describes the features" do
       let(:version) { "2" }
 
       let(:params) do
@@ -450,14 +460,24 @@ RSpec.describe Languages::IndexTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the paradigm and the statistics" do
       let(:version) { "3" }
 
       let(:params) do
@@ -471,11 +491,21 @@ RSpec.describe Languages::IndexTreaty do
 
       let(:expected_data) { data_of_version3 }
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
     end
 
     describe "when version was not specified" do
@@ -495,7 +525,7 @@ RSpec.describe Languages::IndexTreaty do
   end
 
   context "when required data for work is invalid" do
-    context "when version is 3" do
+    context "with version 3, which adds the paradigm and the statistics" do
       let(:version) { "3" }
 
       describe "because paradigm value is not in allowed list" do
@@ -507,7 +537,7 @@ RSpec.describe Languages::IndexTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the allowed values", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -530,7 +560,7 @@ RSpec.describe Languages::IndexTreaty do
         {}
       end
 
-      it :aggregate_failures do
+      it "raises VersionNotFound that names the version", :aggregate_failures do
         expect { perform }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::VersionNotFound)

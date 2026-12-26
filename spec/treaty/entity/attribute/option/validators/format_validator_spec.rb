@@ -17,7 +17,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :email" do
         let(:option_schema) { { is: :email, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -25,7 +25,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :uuid" do
         let(:option_schema) { { is: :uuid, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -33,7 +33,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :password" do
         let(:option_schema) { { is: :password, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -41,7 +41,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :date" do
         let(:option_schema) { { is: :date, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -49,7 +49,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :datetime" do
         let(:option_schema) { { is: :datetime, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -57,7 +57,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :time" do
         let(:option_schema) { { is: :time, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -65,7 +65,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :duration" do
         let(:option_schema) { { is: :duration, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -73,7 +73,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :boolean" do
         let(:option_schema) { { is: :boolean, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -81,7 +81,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with unknown format" do
         let(:option_schema) { { is: :unknown_format, message: nil } }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the format", :aggregate_failures do
           expect { validator.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
@@ -98,7 +98,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with integer type" do
         let(:attribute_type) { :integer }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the type", :aggregate_failures do
           expect { validator.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
@@ -111,7 +111,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with boolean type" do
         let(:attribute_type) { :boolean }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the type", :aggregate_failures do
           expect { validator.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")

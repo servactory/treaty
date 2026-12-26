@@ -4,7 +4,6 @@ class PostsController < ApplicationController
   treaty :index do
     provide :posts, from: :load_posts
 
-    # Examples:
     provide :meta_string, from: "String"
     provide :meta_integer, from: 1
     provide :meta_proc, from: -> {}
@@ -14,8 +13,7 @@ class PostsController < ApplicationController
     provide :post, from: :load_post
   end
 
-  # Below are examples of incorrect usage.
-
+  # Wrong on purpose: there is no `Posts::InvalidClassTreaty`.
   treaty :invalid_class
 
   private

@@ -7,12 +7,10 @@ module Users
 
       request do
         object :user do
-          # Example: email format validation
           string :email, format: :email
 
           string :username
 
-          # Example: password format validation with custom message
           string :password,
                  format: {
                    is: :password,
@@ -20,7 +18,6 @@ module Users
                             "lowercase, and uppercase letter"
                  }
 
-          # Example: optional fields with format validation
           string :recovery_email,
                  :optional,
                  format: { is: :email, message: "Recovery email must be valid" }
@@ -28,10 +25,8 @@ module Users
           string :birth_date, :optional, format: :date
           string :preferred_notification_time, :optional, format: :time
 
-          # Example: boolean format validation
           string :email_verified, :optional, format: :boolean
 
-          # Example: UUID format validation
           string :external_id, :optional, format: :uuid
         end
       end

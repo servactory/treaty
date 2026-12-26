@@ -197,7 +197,7 @@ RSpec.describe "An answer when the application code fails" do
     }
   }
 
-  shared_examples "the same answer" do |place|
+  shared_examples "a place that does not change the answer" do |place|
     refusals.each do |title, expected|
       it "is #{expected[:status]} with the reason for #{title}", :aggregate_failures do
         fail_with(expected[:source])
@@ -235,7 +235,7 @@ RSpec.describe "An answer when the application code fails" do
         request_note(ExecutorCatalog.build(kind) { example.instance_exec(&source) })
       end
 
-      it_behaves_like "the same answer", "Notes::CreateTreaty, version 1: Service"
+      it_behaves_like "a place that does not change the answer", "Notes::CreateTreaty, version 1: Service"
     end
 
     describe "in a source of provide that #{title} reads" do
@@ -245,7 +245,7 @@ RSpec.describe "An answer when the application code fails" do
         request_note(service, source: -> { instance_exec(&source) })
       end
 
-      it_behaves_like "the same answer", "Inventory item 'posts'"
+      it_behaves_like "a place that does not change the answer", "Inventory item 'posts'"
     end
   end
 

@@ -2,11 +2,11 @@
 
 module Posts
   class IndexTreaty < ApplicationTreaty # rubocop:disable Metrics/ClassLength
-    version [1, 0, 0, :rc1] do # Just to keep the idea going.
-      deprecated true # as boolean
+    # The same as "1.0.0.rc1".
+    version [1, 0, 0, :rc1] do
+      deprecated true
 
       request do
-        # Query: filters[title], filters[middle_name], filters[summary]
         object :filters, :optional do
           string :title, :optional
           string :summary, :optional
@@ -23,18 +23,13 @@ module Posts
         object :meta, type: Hash
       end
 
-      # Present: title, summary. Missing: middle_name.
       delegate_to ::Posts::V1::IndexService
-
-      # Full example:
-      # delegate_to ::Posts::V1::IndexService => :call, return: lambda(&:data)
     end
 
-    version "1.0.0.rc2" do # Just to keep the idea going.
-      deprecated true # as boolean
+    version "1.0.0.rc2" do
+      deprecated true
 
       request do
-        # Query: filters[title], filters[middle_name], filters[summary]
         object :filters, :optional do
           string :title, :optional
           string :summary, :optional
@@ -51,21 +46,17 @@ module Posts
         object :meta, type: Hash
       end
 
-      # Present: title, summary. Missing: middle_name.
       delegate_to ::Posts::V1::IndexService
-
-      # Full example:
-      # delegate_to ::Posts::V1::IndexService => :call, return: lambda(&:data)
     end
 
-    version 1 do # Also supported: 1.0, 1.0.0.rc1
-      deprecated( # as boolean
+    version 1 do
+      # Ruby computes this condition once, when it loads the class. To check it on requests, write a block.
+      deprecated(
         Gem::Version.new(ENV.fetch("RELEASE_VERSION", "0.0.0")) >=
           Gem::Version.new("17.0.0")
       )
 
       request do
-        # Query: filters[title], filters[middle_name], filters[summary]
         object :filters, :optional do
           string :title, :optional
           string :summary, :optional
@@ -82,22 +73,13 @@ module Posts
         object :meta, type: Hash
       end
 
-      # Present: title, summary. Missing: middle_name.
       delegate_to(lambda do |params:|
-        # NOTE: To avoid using the service for any reason,
-        #       use Proc to work with params locally.
         params
       end)
-
-      # Full example:
-      # delegate_to(lambda do |params:|
-      #   params
-      # end => :call, return: lambda(&:data))
     end
 
-    version 2 do # Also supported: 2.0, 2.0.0.rc1
+    version 2 do
       request do
-        # Query: filters[title], filters[middle_name], filters[summary]
         object :filters, :optional do
           string :title, :optional
           string :summary, :optional
@@ -122,14 +104,10 @@ module Posts
       end
 
       delegate_to ::Posts::Stable::IndexService
-
-      # Full example:
-      # delegate_to ::Posts::Stable::IndexService => :call, return: lambda(&:data)
     end
 
-    version 3 do # Also supported: 2.0, 2.0.0.rc1
+    version 3 do
       request do
-        # Query: filters[title], filters[middle_name], filters[summary]
         object :filters, :optional do
           string :title, :optional, transform: ->(value:) { value.strip.downcase }
           string :summary, :optional
@@ -154,9 +132,6 @@ module Posts
       end
 
       delegate_to ::Posts::Stable::IndexService
-
-      # Full example:
-      # delegate_to ::Posts::Stable::IndexService => :call, return: lambda(&:data)
     end
 
     version 4, default: true do
@@ -165,9 +140,6 @@ module Posts
       response 200, Posts::Index::ResponseEntity
 
       delegate_to ::Posts::Stable::IndexService
-
-      # Full example:
-      # delegate_to ::Posts::Stable::IndexService => :call, return: lambda(&:data)
     end
 
     version 5 do
@@ -177,9 +149,7 @@ module Posts
           string :title, :optional, transform: ->(value:) { value.strip.downcase }
           string :summary, :optional
           string :description, :optional
-          # Cast boolean string to actual boolean
           string :published, :optional, cast: :boolean
-          # Cast ISO 8601 string to datetime
           string :created_after, :optional, cast: :datetime
         end
       end
@@ -191,7 +161,6 @@ module Posts
           string :summary
           string :description
           string :content
-          # Cast datetime to Unix timestamp for efficient API transfer
           time :created_at, cast: :integer
         end
 
@@ -212,11 +181,8 @@ module Posts
           string :title, :optional, transform: ->(value:) { value.strip.downcase }
           string :summary, :optional
           string :description, :optional
-          # Cast date string to Date object
           string :published_on, :optional, cast: :date
-          # Cast time string to Time object
           string :created_at, :optional, cast: :time
-          # Cast ISO 8601 string to datetime
           string :updated_after, :optional, cast: :datetime
         end
       end
@@ -228,11 +194,8 @@ module Posts
           string :summary
           string :description
           string :content
-          # Cast Date to string for API response
           date :published_on, cast: :string
-          # Cast Time to Unix timestamp
           time :created_at, cast: :integer
-          # Cast DateTime to ISO8601 string
           time :updated_at, cast: :string
         end
 

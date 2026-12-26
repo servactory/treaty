@@ -19,7 +19,9 @@ RSpec.shared_examples "an option on every level" do |type, options, passes: {}, 
   raise ArgumentError, "Nothing to check: pass `passes` or `rejects`" if passes.empty? && rejects.empty?
 
   levels.product(sides).each do |level_name, side|
-    context "with the attribute in #{LevelCatalog.fetch(level_name).title} of a #{side}#{' entity' if entity}" do
+    place = "#{LevelCatalog.fetch(level_name).title} of a #{side}#{' entity' if entity}"
+
+    context "with the #{type} attribute in #{place}" do
       let(:level) { LevelCatalog.fetch(level_name) }
       let(:declaration) { level.declare(type, **options, &TypeCatalog.fetch(type).block) }
       let(:contract) { build_contract(side => entity ? define_entity(&declaration) : declaration) }

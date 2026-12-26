@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
     context "when if option is a Lambda" do
       let(:option_schema) { ->(post:) { post[:published_at].present? } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { conditional.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
     context "when if option is a Proc" do
       let(:option_schema) { proc { |post:| post[:published_at].present? } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { conditional.validate_schema! }.not_to raise_error
       end
     end
@@ -36,7 +36,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         end.new
       end
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { conditional.validate_schema! }.not_to raise_error
       end
     end
@@ -45,7 +45,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with String" do
         let(:option_schema) { "not a lambda" }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -59,7 +59,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with Integer" do
         let(:option_schema) { 123 }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -73,7 +73,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with Boolean true" do
         let(:option_schema) { true }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -87,7 +87,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with Boolean false" do
         let(:option_schema) { false }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -98,10 +98,10 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         end
       end
 
-      context "with Hash" do
+      context "with a hash whose value is not a callable" do
         let(:option_schema) { { is: true, message: "error" } }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -115,7 +115,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with Symbol" do
         let(:option_schema) { :some_method }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -129,7 +129,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with nil" do
         let(:option_schema) { nil }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -143,7 +143,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "with Array" do
         let(:option_schema) { [1, 2, 3] }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the class", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
@@ -315,7 +315,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       end
     end
 
-    context "with edge cases" do
+    context "with values that are empty but truthy in Ruby" do
       context "when lambda returns empty string (truthy in Ruby)" do
         let(:option_schema) { ->(**_attrs) { "" } }
         let(:data) { { post: {} } }
@@ -386,9 +386,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         end
       end
 
-      context "with ArgumentError (missing required argument)" do
+      context "with ArgumentError for an argument that Treaty does not know" do
         let(:option_schema) { ->(post:, _user:) { post[:id] } }
-        let(:data) { { post: { id: 1 } } } # missing user
+        let(:data) { { post: { id: 1 } } }
 
         it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
@@ -494,7 +494,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "when data is nil" do
         let(:data) { { post: nil } }
 
-        it "returns false without raising error" do
+        it "returns false" do
           result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
@@ -503,7 +503,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
       context "when nested value is nil" do
         let(:data) { { post: { published_at: nil } } }
 
-        it "returns false without raising error" do
+        it "returns false" do
           result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
@@ -515,15 +515,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
     let(:option_schema) { ->(post:) { post[:published_at].present? } }
 
     context "when called with any value" do
-      it "does not raise error for nil (no-op from Base)" do
+      it "accepts nil" do
         expect { conditional.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for string" do
+      it "accepts a string" do
         expect { conditional.validate_value!("test", build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for integer" do
+      it "accepts an integer" do
         expect { conditional.validate_value!(123, build_scope) }.not_to raise_error
       end
     end
@@ -533,7 +533,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
     let(:option_schema) { ->(post:) { post[:published_at].present? } }
 
     context "when called with any value" do
-      it "returns value unchanged (pass-through from Base)" do
+      it "returns string unchanged" do
         result = conditional.transform_value("test", build_scope)
         expect(result).to eq("test")
       end

@@ -142,7 +142,7 @@ RSpec.describe Showcase::AsTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which renames attributes of the request" do
       let(:version) { "1" }
 
       let(:params) do
@@ -154,27 +154,39 @@ RSpec.describe Showcase::AsTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                name: "John Doe",
-                email: "john@example.com"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            name: "John Doe",
+            email: "john@example.com"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "passes user_name and user_email to the service as name and email" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which renames attributes of the response" do
       let(:version) { "2" }
 
       let(:params) do
@@ -186,23 +198,35 @@ RSpec.describe Showcase::AsTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                user_name: "Jane Smith",
-                user_email: "jane@example.com"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            user_name: "Jane Smith",
+            user_email: "jane@example.com"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "returns name and email as user_name and user_email" do
+        expect(perform.data).to match(expected_data)
       end
     end
   end

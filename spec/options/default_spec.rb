@@ -79,7 +79,7 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
-  describe "with a hash that has other keys next to the value" do
+  describe "with a hash" do
     [{ is: 1, other: 2 }, { is: 1, message: "Own text", other: 2 }, { message: "Own text" }, {}].each do |value|
       it "is the hash itself: #{value}" do
         contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: value })

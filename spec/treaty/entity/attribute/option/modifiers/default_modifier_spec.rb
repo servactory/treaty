@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     context "with static integer value" do
       let(:option_schema) { { is: 12, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     context "with static string value" do
       let(:option_schema) { { is: "pending", message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -30,7 +30,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     context "with Proc value" do
       let(:option_schema) { { is: -> { 42 }, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -38,7 +38,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     context "with nil value" do
       let(:option_schema) { { is: nil, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -181,7 +181,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       end
     end
 
-    describe "edge cases" do
+    describe "nil as the default and repeated calls" do
       context "when default is nil and value is nil" do
         let(:option_schema) { { is: nil, message: nil } }
 

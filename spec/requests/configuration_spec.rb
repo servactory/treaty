@@ -11,7 +11,7 @@ RSpec.describe "Configuration of an application" do
     raise_with_status(Treaty::Exceptions::Definition, 500, message)
   end
 
-  describe "in config.version" do
+  describe "the version" do
     around do |example|
       version = Treaty::Engine.config.treaty.version
       example.run
@@ -102,7 +102,7 @@ RSpec.describe "Configuration of an application" do
     end
   end
 
-  describe "in a wrong value" do
+  describe "the check of values" do
     def validate(**settings)
       configuration = Treaty::Configuration.new
       settings.each { |name, value| configuration.public_send(:"#{name}=", value) }
@@ -110,21 +110,21 @@ RSpec.describe "Configuration of an application" do
     end
 
     { 1 => "Integer", "1" => "String", false => "FalseClass" }.each do |value, type|
-      it "is Definition for config.version = #{value.inspect}" do
+      it "raises Definition for config.version = #{value.inspect}" do
         expect { validate(version: value) }.to raise_definition(
           "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: #{type}"
         )
       end
     end
 
-    it "is not an object with the method call in config.version" do
+    it "accepts an object with the method call as config.version" do
       reader = Class.new { def call(_controller) = "1" }
 
       expect { validate(version: reader.new) }.not_to raise_error
     end
 
     [nil, 0, -1, 5.0, "5"].each do |value|
-      it "is Definition for config.attribute_nesting_level = #{value.inspect}" do
+      it "raises Definition for config.attribute_nesting_level = #{value.inspect}" do
         expect { validate(attribute_nesting_level: value) }.to raise_definition(
           "Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: #{value.inspect}"
         )

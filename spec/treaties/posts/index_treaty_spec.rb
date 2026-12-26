@@ -942,7 +942,7 @@ RSpec.describe Posts::IndexTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, whose service is a lambda" do
       let(:version) { "1" }
 
       let(:params) do
@@ -951,14 +951,24 @@ RSpec.describe Posts::IndexTreaty do
 
       let(:expected_data) { { posts: nil, meta: nil } }
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "returns nil for the fields that the service left out" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
     end
 
-    context "when version is 2" do
+    context "with version 2, which describes the posts" do
       let(:version) { "2" }
 
       let(:params) do
@@ -980,14 +990,24 @@ RSpec.describe Posts::IndexTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
     end
 
-    context "when version is 3" do
+    context "with version 3, which transforms a filter" do
       let(:version) { "3" }
 
       let(:params) do
@@ -1009,14 +1029,24 @@ RSpec.describe Posts::IndexTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
     end
 
-    context "when version is 4" do
+    context "with version 4, which is made of entities" do
       let(:version) { "4" }
 
       let(:params) do
@@ -1039,14 +1069,24 @@ RSpec.describe Posts::IndexTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("4"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("4")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 4" do
+        expect(perform.version).to eq(Gem::Version.new("4"))
+      end
     end
 
-    context "when version is 5" do
+    context "with version 5, which returns the time as a number" do
       let(:version) { "5" }
 
       let(:params) do
@@ -1069,11 +1109,21 @@ RSpec.describe Posts::IndexTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("5"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("5")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 5" do
+        expect(perform.version).to eq(Gem::Version.new("5"))
+      end
     end
 
     describe "when version was not specified" do
@@ -1114,7 +1164,7 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
-      it :aggregate_failures do
+      it "raises VersionNotFound that names the version", :aggregate_failures do
         expect { perform }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::VersionNotFound)

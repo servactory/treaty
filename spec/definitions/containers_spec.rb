@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe "Declaration of blocks" do # rubocop:disable RSpec/DescribeClass
-  # Every way to leave a block without attributes.
   without_attributes = {
     "without a block" => nil,
     "with an empty block" => proc {},

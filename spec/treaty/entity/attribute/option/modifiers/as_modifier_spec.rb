@@ -16,7 +16,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when option value is a Symbol" do
       let(:option_schema) { { is: :username, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -24,7 +24,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when option value is a String" do
       let(:option_schema) { { is: "username", message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition that names the attribute and the class", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("user_handle")
@@ -37,7 +37,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when option value is an Integer" do
       let(:option_schema) { { is: 123, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition that names the attribute and the class", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("user_handle")
@@ -50,7 +50,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when option value is nil" do
       let(:option_schema) { { is: nil, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition that names the attribute and the class", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("user_handle")

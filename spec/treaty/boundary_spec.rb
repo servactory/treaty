@@ -29,7 +29,6 @@ RSpec.describe Treaty::Boundary do
     described_class.call(message, refusal:, refuse:, &)
   end
 
-  # The exception that comes out of the boundary.
   def outcome(...)
     run(...)
     nil

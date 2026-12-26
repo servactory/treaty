@@ -104,7 +104,6 @@ module Movies
       end
 
       delegate_to(lambda do |params:|
-        # Custom filtering logic for films
         params
       end)
     end

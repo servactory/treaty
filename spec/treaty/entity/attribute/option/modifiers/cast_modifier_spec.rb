@@ -24,7 +24,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :string }
       let(:option_schema) { { to: :integer, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -33,7 +33,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :string }
       let(:option_schema) { { to: "integer", message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to eq(
@@ -48,7 +48,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :array }
       let(:option_schema) { { to: :string, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot be used with type 'array'")
@@ -62,7 +62,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :object }
       let(:option_schema) { { to: :string, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot be used with type 'object'")
@@ -75,7 +75,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :string }
       let(:option_schema) { { to: :array, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot cast to 'array'")
@@ -89,7 +89,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       let(:attribute_type) { :boolean }
       let(:option_schema) { { to: :datetime, message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("does not support conversion from 'boolean' to 'datetime'")
@@ -110,7 +110,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       end
     end
 
-    # Integer conversions
     context "when casting integer to string" do
       let(:attribute_type) { :integer }
       let(:option_schema) { { to: :string, message: nil } }
@@ -163,7 +162,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       end
     end
 
-    # String conversions
     context "when casting string to integer" do
       let(:attribute_type) { :string }
       let(:option_schema) { { to: :integer, message: nil } }
@@ -240,12 +238,12 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "converts ISO8601 string to DateTime" do
         result = modifier.transform_value("2024-01-15T10:30:00Z", build_scope)
-        expect(result).to be_a(DateTime)
+        expect(result).to an_instance_of(DateTime).and(eq(DateTime.new(2024, 1, 15, 10, 30, 0)))
       end
 
-      it "converts RFC3339 string to DateTime" do
+      it "converts a string with a space in place of T to DateTime" do
         result = modifier.transform_value("2024-01-15 10:30:00", build_scope)
-        expect(result).to be_a(DateTime)
+        expect(result).to an_instance_of(DateTime).and(eq(DateTime.new(2024, 1, 15, 10, 30, 0)))
       end
 
       it "raises error for invalid date string", :aggregate_failures do
@@ -267,7 +265,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       end
     end
 
-    # Boolean conversions
     context "when casting boolean to string" do
       let(:attribute_type) { :boolean }
       let(:option_schema) { { to: :string, message: nil } }
@@ -308,23 +305,20 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       end
     end
 
-    # DateTime conversions
     context "when casting datetime to string" do
       let(:attribute_type) { :datetime }
       let(:option_schema) { { to: :string, message: nil } }
 
-      it "converts DateTime to ISO8601 string", :aggregate_failures do
+      it "converts DateTime to ISO8601 string" do
         datetime = DateTime.new(2024, 2, 21, 0, 0, 0)
         result = modifier.transform_value(datetime, build_scope)
-        expect(result).to be_a(String)
-        expect(result).to include("2024-02-21")
+        expect(result).to be_a(String).and(eq("2024-02-21T00:00:00+00:00"))
       end
 
-      it "converts Time to ISO8601 string", :aggregate_failures do
+      it "converts Time to ISO8601 string" do
         time = Time.utc(2024, 2, 21, 0, 0, 0)
         result = modifier.transform_value(time, build_scope)
-        expect(result).to be_a(String)
-        expect(result).to include("2024-02-21")
+        expect(result).to be_a(String).and(eq("2024-02-21T00:00:00Z"))
       end
     end
 
@@ -351,7 +345,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       end
     end
 
-    # Custom error messages
     context "when custom error message is provided" do
       let(:attribute_type) { :string }
       let(:option_schema) do

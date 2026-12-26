@@ -155,10 +155,10 @@ RSpec.describe "Posts" do
         )
       end
 
-      it "answers without the tags and the statistics of a private post" do
+      it "answers without the password, the tags and the statistics of a private post" do
         create_post("7", **sent, visibility: "private", password: "Secret123", tags: %w[Ruby RAILS])
 
-        expect_post(**answered, visibility: "private", password: nil)
+        expect_post(**answered, visibility: "private")
       end
     end
 

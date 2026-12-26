@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
     context "when required is true" do
       let(:option_schema) { { is: true, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
     context "when required is false" do
       let(:option_schema) { { is: false, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -33,27 +33,27 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
       let(:option_schema) { { is: true, message: nil } }
 
       context "with present value" do
-        it "does not raise error for non-empty string" do
+        it "accepts a string" do
           expect { validator.validate_value!("hello", build_scope) }.not_to raise_error
         end
 
-        it "does not raise error for non-empty array" do
+        it "accepts an array" do
           expect { validator.validate_value!([1, 2, 3], build_scope) }.not_to raise_error
         end
 
-        it "does not raise error for non-empty hash" do
+        it "accepts a hash" do
           expect { validator.validate_value!({ key: "value" }, build_scope) }.not_to raise_error
         end
 
-        it "does not raise error for integer" do
+        it "accepts an integer" do
           expect { validator.validate_value!(123, build_scope) }.not_to raise_error
         end
 
-        it "does not raise error for false" do
+        it "accepts false" do
           expect { validator.validate_value!(false, build_scope) }.not_to raise_error
         end
 
-        it "does not raise error for zero" do
+        it "accepts zero" do
           expect { validator.validate_value!(0, build_scope) }.not_to raise_error
         end
       end
@@ -120,23 +120,23 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
     context "when required: false" do
       let(:option_schema) { { is: false, message: nil } }
 
-      it "does not raise error for nil value" do
+      it "accepts nil" do
         expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for empty string" do
+      it "accepts an empty string" do
         expect { validator.validate_value!("", build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for empty array" do
+      it "accepts an empty array" do
         expect { validator.validate_value!([], build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for empty hash" do
+      it "accepts an empty hash" do
         expect { validator.validate_value!({}, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for present value" do
+      it "accepts a string" do
         expect { validator.validate_value!("hello", build_scope) }.not_to raise_error
       end
     end
@@ -144,31 +144,31 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
     context "when option_schema is nil" do
       let(:option_schema) { nil }
 
-      it "does not raise error for nil value (treated as optional)" do
+      it "accepts nil, as if it were optional" do
         expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for empty value" do
+      it "accepts an empty string" do
         expect { validator.validate_value!("", build_scope) }.not_to raise_error
       end
     end
 
-    describe "edge cases" do
+    describe "values that look empty" do
       let(:option_schema) { { is: true, message: nil } }
 
-      it "does not raise error for whitespace string (not empty)" do
+      it "accepts a string of spaces" do
         expect { validator.validate_value!("   ", build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for false boolean" do
+      it "accepts false" do
         expect { validator.validate_value!(false, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for zero integer" do
+      it "accepts 0" do
         expect { validator.validate_value!(0, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for zero float" do
+      it "accepts 0.0" do
         expect { validator.validate_value!(0.0, build_scope) }.not_to raise_error
       end
     end

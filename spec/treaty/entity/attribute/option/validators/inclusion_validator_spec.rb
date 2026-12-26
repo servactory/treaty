@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with non-empty array" do
       let(:option_schema) { { in: %w[twitter linkedin github], message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with array containing one element" do
       let(:option_schema) { { in: ["single"], message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -30,7 +30,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with empty array" do
       let(:option_schema) { { in: [], message: nil } }
 
-      it "raises validation error", :aggregate_failures do
+      it "raises Definition that names the attribute", :aggregate_failures do
         expect { validator.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
@@ -42,7 +42,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with nil value" do
       let(:option_schema) { { in: nil, message: nil } }
 
-      it "raises validation error", :aggregate_failures do
+      it "raises Definition that names the attribute", :aggregate_failures do
         expect { validator.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
@@ -54,7 +54,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with String value" do
       let(:option_schema) { { in: "twitter,linkedin,github", message: nil } }
 
-      it "raises validation error", :aggregate_failures do
+      it "raises Definition that names the attribute", :aggregate_failures do
         expect { validator.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
@@ -66,7 +66,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
     context "with Integer value" do
       let(:option_schema) { { in: 123, message: nil } }
 
-      it "raises validation error", :aggregate_failures do
+      it "raises Definition that names the attribute", :aggregate_failures do
         expect { validator.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
@@ -189,7 +189,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       end
     end
 
-    describe "edge cases" do
+    describe "a short list" do
       context "with boolean values" do
         let(:option_schema) { { in: [true, false], message: nil } }
 

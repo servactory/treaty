@@ -14,7 +14,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
     context "when transform is a lambda" do
       let(:option_schema) { { is: ->(value:) { value.upcase }, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -22,7 +22,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
     context "when transform is a Proc" do
       let(:option_schema) { { is: proc { |value:| value.upcase }, message: nil } }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { modifier.validate_schema! }.not_to raise_error
       end
     end
@@ -30,7 +30,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
     context "when transform is not a Proc" do
       let(:option_schema) { { is: "not a proc", message: nil } }
 
-      it "raises a validation error", :aggregate_failures do
+      it "raises Definition that names the class", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to eq(

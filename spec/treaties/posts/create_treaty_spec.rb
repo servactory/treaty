@@ -1594,14 +1594,6 @@ RSpec.describe Posts::CreateTreaty do
                                 },
                                 attributes: {}
                               },
-                              password: {
-                                type: :string,
-                                options: {
-                                  required: { is: false, message: nil },
-                                  unless: { is: Proc, message: nil }
-                                },
-                                attributes: {}
-                              },
                               tags: {
                                 type: :array,
                                 options: {
@@ -2296,7 +2288,7 @@ RSpec.describe Posts::CreateTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which accepts any post" do
       let(:version) { "1" }
 
       let(:params) do
@@ -2318,14 +2310,24 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("1"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "returns the post as the service returned it" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
     end
 
-    context "when version is 2" do
+    context "with version 2, which describes the post" do
       let(:version) { "2" }
 
       let(:params) do
@@ -2351,21 +2353,29 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("2"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the author and the tags" do
       let(:version) { "3" }
 
       let(:params) do
         {
-          # Query
           signature: "...",
-          # Body
           post: {
             title: "Title 1",
             summary: "Summary 1",
@@ -2411,11 +2421,21 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("3"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
 
       context "with transform option applied" do
         let(:params) do
@@ -2450,7 +2470,7 @@ RSpec.describe Posts::CreateTreaty do
       end
     end
 
-    context "when version is 6" do
+    context "with version 6, whose fields depend on the status" do
       let(:version) { "6" }
 
       context "with published post" do
@@ -2472,8 +2492,29 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it "processes successfully" do
-          expect { perform }.not_to raise_error
+        let(:expected_data) do
+          {
+            post: {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description",
+              content: "Content",
+              status: "published",
+              featured: nil,
+              published_at: "2024-01-15T10:00:00+00:00",
+              tags: %w[ruby rails],
+              author: { name: "John Doe", bio: "Developer", socials: nil },
+              rating: 0,
+              views: 0,
+              created_at: "2025-01-15T10:30:00Z",
+              updated_at: 1_736_937_000
+            }
+          }
+        end
+
+        it "answers with the time, the tags and the statistics" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("6"))
         end
       end
 
@@ -2495,13 +2536,73 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it "processes successfully without published_at and tags" do
-          expect { perform }.not_to raise_error
+        let(:expected_data) do
+          {
+            post: {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description",
+              content: "Content",
+              status: "draft",
+              featured: nil,
+              draft_notes: "Need to review",
+              author: { name: "John Doe", bio: "Developer", socials: nil },
+              created_at: "2025-01-15T10:30:00Z",
+              updated_at: 1_736_937_000
+            }
+          }
+        end
+
+        it "answers with the notes, but without the time, the tags and the statistics" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("6"))
         end
       end
     end
 
-    context "when version is 8" do
+    context "with version 7, whose fields depend on the visibility" do
+      let(:version) { "7" }
+
+      let(:params) do
+        {
+          signature: "...",
+          post: {
+            title: "Title 1",
+            summary: "Summary 1",
+            content: "Content",
+            visibility: "private",
+            password: "Secret123",
+            author: {
+              name: "John Doe",
+              bio: "Developer"
+            }
+          }
+        }
+      end
+
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Title 1",
+            summary: "Summary 1",
+            description: "Description",
+            content: "Content",
+            visibility: "private",
+            featured: nil,
+            author: { name: "John Doe", bio: "Developer", socials: nil },
+            created_at: "2025-01-15T10:30:00Z",
+            updated_at: 1_736_937_000
+          }
+        }
+      end
+
+      it "answers without the password of a private post" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("7"))
+      end
+    end
+
+    context "with version 8, which computes fields" do
       let(:version) { "8" }
 
       let(:params) do
@@ -2520,8 +2621,36 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
-      it "processes successfully" do
-        expect { perform }.not_to raise_error
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Hello World Post",
+            summary: "Summary 1",
+            description: "Description",
+            content: "This is a sample content with multiple words",
+            published: nil,
+            featured: nil,
+            tags: [],
+            author: {
+              first_name: "John",
+              last_name: "Doe",
+              full_name: "John Doe",
+              bio: "Developer",
+              socials: nil
+            },
+            slug: "hello-world-post",
+            word_count: 8,
+            rating: 0,
+            views: 0,
+            created_at: "2025-01-15T10:30:00Z",
+            updated_at: "2025-01-15T10:30:00Z"
+          }
+        }
+      end
+
+      it "answers with the computed fields among the others" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("8"))
       end
 
       it "computes full_name from first_name and last_name", :aggregate_failures do
@@ -2540,7 +2669,7 @@ RSpec.describe Posts::CreateTreaty do
       end
     end
 
-    context "when version is 9 (use_entity for nested structures)" do
+    context "with version 9, which takes the author from an entity" do
       let(:version) { "9" }
 
       let(:params) do
@@ -2564,24 +2693,53 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Title 1",
+            summary: "Summary 1",
+            content: "Content",
+            tags: [],
+            author: {
+              name: "John Doe",
+              bio: "Developer",
+              socials: [{ provider: "twitter", handle: "johndoe" }]
+            },
+            created_at: "2025-01-15T10:30:00Z",
+            updated_at: "2025-01-15T10:30:00Z"
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("9")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("9"))
+      end
 
-      it "returns expected author structure from entity", :aggregate_failures do
-        result = perform
-        expect(result.data[:post][:author][:name]).to eq("John Doe")
-        expect(result.data[:post][:author][:bio]).to eq("Developer")
-        expect(result.data[:post][:author][:socials]).to be_a(Array)
-        expect(result.data[:post][:author][:socials].first[:handle]).to eq("johndoe")
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 9" do
+        expect(perform.version).to eq(Gem::Version.new("9"))
+      end
+
+      it "returns the author as the entity describes it" do
+        expect(perform.data[:post][:author]).to eq(
+          name: "John Doe",
+          bio: "Developer",
+          socials: [{ provider: "twitter", handle: "johndoe" }]
+        )
       end
     end
   end
 
   context "when required data for work is invalid" do
-    context "when version is 2" do
+    context "with version 2, which describes the post" do
       let(:version) { "2" }
 
       describe "because request data is incorrect" do
@@ -2591,7 +2749,7 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the missing attribute", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -2604,18 +2762,16 @@ RSpec.describe Posts::CreateTreaty do
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the author and the tags" do
       let(:version) { "3" }
 
       describe "because required attribute is missing" do
         let(:params) do
           {
-            # Query
             signature: "...",
-            # Body
             post: {
               title: "Title 1",
-              summary: nil, # problem with this attribute
+              summary: nil,
               description: "Description 1",
               content: "...",
               tags: %w[tag1 tag2 tag3],
@@ -2633,7 +2789,7 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the missing attribute", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -2648,9 +2804,7 @@ RSpec.describe Posts::CreateTreaty do
       describe "because there is invalid value in tag attribute" do
         let(:params) do
           {
-            # Query
             signature: "...",
-            # Body
             post: {
               title: "Title 1",
               summary: "Summary 1",
@@ -2671,7 +2825,7 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the element and its class", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -2684,18 +2838,16 @@ RSpec.describe Posts::CreateTreaty do
       end
     end
 
-    context "when version is 4" do
+    context "with version 4, which casts dates and times" do
       let(:version) { "4" }
 
       describe "because required attribute is missing" do
         let(:params) do
           {
-            # Query
             signature: "...",
-            # Body
             post: {
               title: "Title 1",
-              summary: nil, # problem with this attribute
+              summary: nil,
               description: "Description 1",
               content: "...",
               tags: %w[tag1 tag2 tag3],
@@ -2713,7 +2865,7 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the missing attribute", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -2728,9 +2880,7 @@ RSpec.describe Posts::CreateTreaty do
       describe "because there is invalid value in tag attribute" do
         let(:params) do
           {
-            # Query
             signature: "...",
-            # Body
             post: {
               title: "Title 1",
               summary: "Summary 1",
@@ -2751,7 +2901,7 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the element and its class", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -2771,7 +2921,7 @@ RSpec.describe Posts::CreateTreaty do
         {}
       end
 
-      it :aggregate_failures do
+      it "raises VersionNotFound that names the version", :aggregate_failures do
         expect { perform }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::VersionNotFound)
@@ -2790,7 +2940,7 @@ RSpec.describe Posts::CreateTreaty do
         {}
       end
 
-      it :aggregate_failures do
+      it "raises SpecifiedVersionNotFound", :aggregate_failures do
         expect { perform }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::SpecifiedVersionNotFound)

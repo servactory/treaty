@@ -20,8 +20,6 @@ module Showcase
       end
 
       delegate_to(lambda do |params:|
-        # NOTE: To avoid using the service for any reason,
-        #       use Proc to work with params locally.
         params
       end)
     end
@@ -44,8 +42,6 @@ module Showcase
       end
 
       delegate_to(lambda do |params:|
-        # NOTE: To avoid using the service for any reason,
-        #       use Proc to work with params locally.
         params
       end)
     end

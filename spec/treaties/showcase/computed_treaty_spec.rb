@@ -334,7 +334,7 @@ RSpec.describe Showcase::ComputedTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which computes an attribute of the request" do
       let(:version) { "1" }
 
       let(:params) do
@@ -347,28 +347,40 @@ RSpec.describe Showcase::ComputedTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                first_name: "John",
-                last_name: "Doe",
-                full_name: "John Doe"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            first_name: "John",
+            last_name: "Doe",
+            full_name: "John Doe"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "fills in the full name from the first and the last one" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which computes an attribute of the response" do
       let(:version) { "2" }
 
       let(:params) do
@@ -380,28 +392,40 @@ RSpec.describe Showcase::ComputedTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                first_name: "Jane",
-                last_name: "Smith",
-                full_name: "Jane Smith"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            first_name: "Jane",
+            last_name: "Smith",
+            full_name: "Jane Smith"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "fills in the full name from the first and the last one" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which writes computed in the full form" do
       let(:version) { "3" }
 
       let(:params) do
@@ -414,28 +438,40 @@ RSpec.describe Showcase::ComputedTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                first_name: "Bob",
-                last_name: "Wilson",
-                full_name: "Bob Wilson"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            first_name: "Bob",
+            last_name: "Wilson",
+            full_name: "Bob Wilson"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
+
+      it "fills in the full name from the first and the last one" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 4" do
+    context "with version 4, which gives computed a message of its own" do
       let(:version) { "4" }
 
       context "when data is valid" do
@@ -450,25 +486,37 @@ RSpec.describe Showcase::ComputedTreaty do
           }
         end
 
-        it { expect { perform }.not_to raise_error }
-
-        it { expect(perform.data).to be_a(Hash) }
-        it { expect(perform.status).to eq(200) }
-        it { expect(perform.version).to eq(Gem::Version.new("4")) }
-
-        it do
-          expect(perform.data).to match(
-            {
-              showcase: match(
-                {
-                  first_name: "Alice",
-                  last_name: "Brown",
-                  full_name: "Alice Brown",
-                  initials: "AB"
-                }
-              )
+        let(:expected_data) do
+          {
+            showcase: {
+              first_name: "Alice",
+              last_name: "Brown",
+              full_name: "Alice Brown",
+              initials: "AB"
             }
-          )
+          }
+        end
+
+        it "accepts the request" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("4"))
+        end
+
+        it "leaves out an attribute that the contract does not declare" do
+          params[:showcase][:unknown] = "Value"
+
+          expect(perform.data).to match(expected_data)
+        end
+
+        it "answers with the status 200" do
+          expect(perform.status).to eq(200)
+        end
+
+        it "runs version 4" do
+          expect(perform.version).to eq(Gem::Version.new("4"))
+        end
+
+        it "fills in the full name and the initials" do
+          expect(perform.data).to match(expected_data)
         end
       end
     end

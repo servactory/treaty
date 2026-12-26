@@ -66,7 +66,7 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       true, false, "Hello", :hello, 1, 1.5, 3r, BigDecimal("1.5"),
       Date.new(2025, 1, 15), Time.utc(2025, 1, 15), DateTime.new(2025, 1, 15), String, Kernel, proc {}
     ].each do |value|
-      it "is rejected in place of an object, #{value.class} #{value.inspect[0, 20]}" do
+      it "is rejected in place of an object, #{value.class}" do
         expect(contract).to reject_response({ post: value, tags: [] })
           .with_message(a_string_ending_with("Attribute 'post' must be a Hash (object), got #{value.class}"))
       end
@@ -140,7 +140,7 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       end
     end
 
-    shared_examples "an object that is read" do
+    shared_examples "a source of fields" do
       let(:object) { model.new(title: "Hello", admin: true) }
 
       it "is read in the root" do
@@ -178,14 +178,14 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       describe title do
         let(:model) { model }
 
-        it_behaves_like "an object that is read"
+        it_behaves_like "a source of fields"
       end
     end
 
     describe "OpenStruct" do
       let(:model) { open_struct }
 
-      it_behaves_like "an object that is read"
+      it_behaves_like "a source of fields"
     end
 
     it "is read inside of objects of other classes" do

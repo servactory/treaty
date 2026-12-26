@@ -29,6 +29,9 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
   describe "with a list of true and false" do
     it_behaves_like "an option on every level", :boolean, { in: [true, false] },
                     passes: { true => true, false => false }, rejects: ["true", 1], levels: %i[root]
+  end
+
+  describe "with a list of true alone" do
     it_behaves_like "an option on every level", :boolean, { in: [true] },
                     passes: { true => true }, rejects: [false], levels: %i[root]
   end

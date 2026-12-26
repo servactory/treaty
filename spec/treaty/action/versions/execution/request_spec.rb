@@ -44,8 +44,8 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "converts path segments to proper constant names" do
-        expect { request.execute! }.not_to raise_error
+      it "returns what the class with that name returned" do
+        expect(request.execute!).to eq({ success: true })
       end
     end
 
@@ -72,7 +72,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "converts snake_case to CamelCase correctly" do
+      it "converts snake_case to CamelCase" do
         request.execute!
 
         expect(Posts::V1::CreateService).to(
@@ -105,7 +105,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "resolves the constant string correctly" do
+      it "resolves the string to the constant" do
         request.execute!
 
         expect(Posts::Stable::CreateService).to(
@@ -215,7 +215,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "raises a Definition exception with a clear message", :aggregate_failures do
+      it "raises Definition that names the class", :aggregate_failures do
         expect { request.execute! }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::Definition)
@@ -255,7 +255,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         expect(result).to eq("Posts::V1::CreateService")
       end
 
-      it "handles symbols" do
+      it "converts a symbol" do
         result = request.send(:normalize_constant_name, :"posts/stable/service")
         expect(result).to eq("Posts::Stable::Service")
       end
@@ -274,12 +274,12 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
     end
 
     context "with simple class names" do
-      it "handles single segment names" do
+      it "keeps a single name in CamelCase" do
         result = request.send(:normalize_constant_name, "CreateService")
         expect(result).to eq("CreateService")
       end
 
-      it "handles snake_case class names" do
+      it "keeps snake_case without a path" do
         result = request.send(:normalize_constant_name, "create_service")
         expect(result).to eq("create_service")
       end

@@ -16,7 +16,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :integer" do
       let(:attribute_type) { :integer }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -24,7 +24,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :string" do
       let(:attribute_type) { :string }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -32,7 +32,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :boolean" do
       let(:attribute_type) { :boolean }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -40,7 +40,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :object" do
       let(:attribute_type) { :object }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -48,7 +48,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :array" do
       let(:attribute_type) { :array }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -56,7 +56,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :date" do
       let(:attribute_type) { :date }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -64,7 +64,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :time" do
       let(:attribute_type) { :time }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -72,7 +72,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with allowed type :datetime" do
       let(:attribute_type) { :datetime }
 
-      it "does not raise an error" do
+      it "accepts it" do
         expect { validator.validate_schema! }.not_to raise_error
       end
     end
@@ -80,7 +80,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
     context "with unknown type :unknown" do
       let(:attribute_type) { :unknown }
 
-      it "raises validation error", :aggregate_failures do
+      it "raises Definition that names the type and the attribute", :aggregate_failures do
         expect { validator.validate_schema! }.to(
           raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("unknown")

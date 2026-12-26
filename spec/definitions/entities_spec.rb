@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe "Declaration with a wrong entity" do # rubocop:disable RSpec/DescribeClass
-  # What is not an entity, and how the text shows it.
   wrong = {
     "another class" => [String, "Class: String"],
     "the base class" => [Treaty::Entity::Base, "Class: Treaty::Entity::Base"],

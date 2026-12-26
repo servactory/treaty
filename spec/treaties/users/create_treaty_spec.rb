@@ -337,14 +337,6 @@ RSpec.describe Users::CreateTreaty do
                                 },
                                 attributes: {}
                               },
-                              password: {
-                                type: :string,
-                                options: {
-                                  required: { is: true, message: nil },
-                                  format: { is: :password, message: Proc }
-                                },
-                                attributes: {}
-                              },
                               role: {
                                 type: :string,
                                 options: {
@@ -427,7 +419,7 @@ RSpec.describe Users::CreateTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which describes the user in blocks" do
       let(:version) { "1" }
 
       let(:params) do
@@ -462,14 +454,24 @@ RSpec.describe Users::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("1"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
     end
 
-    context "when version is 2" do
+    context "with version 2, which is made of entities" do
       let(:version) { "2" }
 
       let(:params) do
@@ -497,7 +499,6 @@ RSpec.describe Users::CreateTreaty do
             email: "user@example.com",
             username: "johndoe",
             recovery_email: "recovery@example.com",
-            password: "SecurePass123",
             role: "admin",
             last_login_at: "2025-01-14T08:00:00Z",
             birth_date: "1990-01-15",
@@ -511,16 +512,26 @@ RSpec.describe Users::CreateTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 201, version: Gem::Version.new("2"))
+      end
 
-      it { expect(perform.data).to match(expected_data) }
-      it { expect(perform.status).to eq(201) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 201" do
+        expect(perform.status).to eq(201)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
     end
   end
 
   context "when required data for work is invalid" do
-    context "when version is 1" do
+    context "with version 1, which describes the user in blocks" do
       let(:version) { "1" }
 
       describe "because email has invalid format" do
@@ -534,7 +545,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -557,7 +568,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation with the message of the contract", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -581,7 +592,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -605,7 +616,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -629,7 +640,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -642,7 +653,7 @@ RSpec.describe Users::CreateTreaty do
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which is made of entities" do
       let(:version) { "2" }
 
       {
@@ -658,7 +669,9 @@ RSpec.describe Users::CreateTreaty do
             { user: { email: "user@example.com", username: "johndoe", password: "SecurePass123", attribute => value } }
           end
 
-          it { expect { perform }.to raise_error(Treaty::Exceptions::Validation, /\b#{attribute}'/) }
+          it "raises Validation that names the attribute" do
+            expect { perform }.to raise_error(Treaty::Exceptions::Validation, /\b#{attribute}'/)
+          end
         end
       end
 
@@ -672,7 +685,9 @@ RSpec.describe Users::CreateTreaty do
             { user: { email: "user@example.com", username: "johndoe", password: "SecurePass123", attribute => value } }
           end
 
-          it { expect { perform }.to raise_error(Treaty::Exceptions::Validation, message) }
+          it "raises Validation with that message" do
+            expect { perform }.to raise_error(Treaty::Exceptions::Validation, message)
+          end
         end
       end
 
@@ -689,7 +704,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -714,7 +729,7 @@ RSpec.describe Users::CreateTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the attribute and the format", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)

@@ -47,27 +47,27 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::Base do
 
   describe "#validate_value!" do
     context "when called with any value" do
-      it "does not raise error for nil" do
+      it "accepts nil" do
         expect { conditional.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for string" do
+      it "accepts a string" do
         expect { conditional.validate_value!("test", build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for integer" do
+      it "accepts an integer" do
         expect { conditional.validate_value!(123, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for hash" do
+      it "accepts a hash" do
         expect { conditional.validate_value!({ key: "value" }, build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for array" do
+      it "accepts an array" do
         expect { conditional.validate_value!([1, 2, 3], build_scope) }.not_to raise_error
       end
 
-      it "does not raise error for boolean" do
+      it "accepts a boolean" do
         expect { conditional.validate_value!(true, build_scope) }.not_to raise_error
       end
     end

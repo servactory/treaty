@@ -13,7 +13,8 @@ module Treaty
           # An attribute with `default:` or `computed:` does not have to be sent.
           #
           # `:required` is short for `required: true`, and `:optional` for `required: false`. Without either
-          # an attribute is required in a `request` block and in an entity, and optional in a `response` block.
+          # an attribute is required in a `request` block and in an entity, and optional in a `response` block. A helper
+          # can stand next to the option if both say the same: `:required, required: { is: true, message: "Enter it" }`.
           #
           # @example
           #   string :title, required: { is: true, message: "Enter a title" }
@@ -22,10 +23,18 @@ module Treaty
           #   # { "title": "" }
           #   # raises Validation: Enter a title
           class RequiredValidator < Treaty::Entity::Attribute::Option::Base
-            # Any value is allowed. Anything but `true` makes the attribute optional.
-            #
             # @return [void]
-            def validate_schema!; end
+            # @raise [Exceptions::Definition] if the value is not `true` or `false`, or if there is only a `message:`
+            def validate_schema!
+              value = option_value
+
+              case value
+              when true, false then return
+              when Hash then reject_declaration!("treaty.attributes.validators.required.value_missing")
+              end
+
+              reject_declaration!("treaty.attributes.validators.required.invalid_type", type: value.class.to_s)
+            end
 
             # @param value [Object]
             # @param scope [Validation::Scope]

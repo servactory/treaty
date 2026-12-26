@@ -19,9 +19,12 @@ module Treaty
                        :each_with_object, :each,
                        :select, :reject, :size,
                        :find, :first,
-                       :empty?
+                       :empty?, :to_a
 
-        # @param container [Base, nil] the attribute whose block these attributes stand in, `nil` for a root
+        # @return [Base, nil] the attribute whose block these attributes stand in, `nil` for a root
+        attr_reader :container
+
+        # @param container [Base, nil] see {#container}
         def initialize(container = nil)
           @container = container
           @collection = Set.new
@@ -42,7 +45,7 @@ module Treaty
         # @return [self]
         # @raise (see #<<)
         def replace(previous, attribute)
-          Tools::CollectionRules.check!(self, attribute)
+          Tools::CollectionRules.check!(self, attribute, replaced: previous)
 
           @collection = @collection.to_set { |declared| declared.equal?(previous) ? attribute : declared }
           self
@@ -90,11 +93,15 @@ module Treaty
         # @return [Array<Array(Base, Array<Base>)>] every attribute with a name of its own on this level and the groups
         #   it stands in, from the outer one to the inner one
         def fields
-          @collection.flat_map do |attribute|
-            next [[attribute, []]] unless group?(attribute)
+          @collection.flat_map { |attribute| fields_of(attribute) }
+        end
 
-            attribute.collection_of_attributes.fields.map { |field, groups| [field, [attribute, *groups]] }
-          end
+        # @param attribute [Base] an attribute that stands on this level or is going to
+        # @return [Array<Array(Base, Array<Base>)>] its part of {#fields}: itself or, if it is a group, its attributes
+        def fields_of(attribute)
+          return [[attribute, []]] unless group?(attribute)
+
+          attribute.collection_of_attributes.fields.map { |field, groups| [field, [attribute, *groups]] }
         end
 
         # @return [Array<Symbol>] the names of {#fields}

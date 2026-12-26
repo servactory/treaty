@@ -11,8 +11,9 @@ module Treaty
           # a response the service returns the name from the contract and the client gets the one from `as:`. Lambdas
           # and errors use the name from the contract.
           #
-          # Two attributes can get the same name if they have `if:` or `unless:` and the condition of only one of them
-          # is met. If both are in the result, {Exceptions::Definition} is raised.
+          # Two attributes can get the same name only if each has `if:` or `unless:`, its own or that of its group.
+          # {Exceptions::Definition} is raised while the contract is being loaded if one has no condition, and on
+          # a request if the conditions of both are met.
           #
           # @example
           #   request do

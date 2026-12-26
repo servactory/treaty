@@ -74,10 +74,139 @@ RSpec.describe "Declaration of blocks" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
-    it "does not help an array or a group", :aggregate_failures do
-      expect { build_contract(request: proc { array :rows, type: Hash }) }.to be_wrong(array_text("rows"))
+    it "does not help a group" do
       expect { build_contract(request: proc { object :_self, type: Hash }) }.to be_wrong(group_text("_self"))
     end
+  end
+
+  describe "of a type that takes no block" do
+    TypeCatalog.scalar_types.each do |type|
+      it "is an error for #{type}", :aggregate_failures do
+        text = "of type '#{type}' cannot have a block. Blocks are only supported for: object, array"
+
+        expect { build_contract(request: proc { attribute(:field, type) { string :title } }) }
+          .to be_wrong("Attribute 'field' #{text}")
+        expect { define_entity { array(:rows) { attribute(:_self, type) { string :title } } } }
+          .to be_wrong("Attribute 'rows[]' #{text}")
+      end
+    end
+
+    it "names an unknown type rather than its block" do
+      expect { build_contract(request: proc { attribute(:post, :objct) { string :title } }) }.to be_wrong(
+        "Unknown type 'objct' for attribute 'post'. " \
+        "Allowed types: integer, string, boolean, object, array, date, time, datetime"
+      )
+    end
+  end
+
+  describe "of an array with several elements" do
+    {
+      "two values" => proc do
+        string :_self
+        integer :_self
+      end,
+      "the same value twice" => proc do
+        string :_self
+        string :_self
+      end,
+      "two objects" => proc do
+        object(:_self) { string :title }
+        object(:_self) { string :slug }
+      end,
+      "a value and an attribute" => proc do
+        string :_self
+        string :title
+      end,
+      "an attribute and an object" => proc do
+        string :title
+        object(:_self) { string :slug }
+      end,
+      "an entity with a group and an attribute" => proc { use_entity MixedEntity }
+    }.each do |title, block|
+      it "is an error with #{title}", :aggregate_failures do
+        stub_const("MixedEntity", Class.new(Treaty::Entity::Base) do
+          object(:_self) { string :slug }
+          string :title
+        end)
+        text = "must declare either one _self or named fields, not both"
+
+        expect { build_contract(request: proc { array(:tags, &block) }) }.to be_wrong("Attribute 'tags' #{text}")
+        expect { build_contract(response: proc { object(:post) { array(:tags, &block) } }) }
+          .to be_wrong("Attribute 'post.tags' #{text}")
+        expect { define_entity { array(:rows) { array(:_self, &block) } } }.to be_wrong("Attribute 'rows[]' #{text}")
+      end
+    end
+  end
+
+  describe "of a group with an option" do
+    call = ->(**) { true }
+
+    {
+      { type: Hash } => "type",
+      { in: [{ title: "Hello" }] } => "inclusion",
+      { transform: ->(value:) { value } } => "transform",
+      { computed: call } => "computed",
+      { default: { title: "Hello" } } => "default",
+      { as: :post } => "as",
+      { as: :post, required: true, if: call, default: {} } => "as, default"
+    }.each do |options, unsupported|
+      it "is an error with #{options.keys.join(', ')}", :aggregate_failures do
+        group = proc { object(:_self, **options) { string :title } }
+        text = "#{unsupported}. Supported options: required, if, unless"
+
+        expect { build_contract(request: group) }.to be_wrong("Unsupported options for '_self': #{text}")
+        expect { build_contract(response: proc { object(:post, &group) }) }
+          .to be_wrong("Unsupported options for 'post._self': #{text}")
+        expect { define_entity(&group) }.to be_wrong("Unsupported options for '_self': #{text}")
+      end
+    end
+
+    it "is allowed with required and with conditions" do
+      declaration = proc do
+        object(:_self, :optional) { string :title }
+        object(:_self, :required) { string :slug }
+        object(:_self, required: true, if: ->(**) { true }) { string :note }
+        object(:_self, unless: ->(**) { true }) { string :kind }
+      end
+
+      expect { build_contract(request: declaration, response: declaration) }.not_to raise_error
+    end
+  end
+
+  describe "of an array whose element has an option" do
+    call = ->(**) { true }
+
+    { { as: :value } => "as", { if: call } => "if", { unless: call } => "unless" }.each do |options, unsupported|
+      it "is an error with #{unsupported}", :aggregate_failures do
+        text = "#{unsupported}. " \
+               "Supported options: type, required, inclusion, format, transform, cast, computed, default"
+        entity = define_entity("ValueEntity") { string :_self, **options }
+
+        expect { build_contract(request: proc { array(:tags) { string :_self, **options } }) }
+          .to be_wrong("Unsupported options for 'tags[]': #{text}")
+        expect { build_contract(response: proc { array(:rows) { object(:_self, **options) { string :title } } }) }
+          .to be_wrong("Unsupported options for 'rows[]': #{text}")
+        expect { build_contract(request: proc { object(:post) { array(:rows) { use_entity entity } } }) }
+          .to be_wrong("Unsupported options for 'post.rows[]': #{text}")
+      end
+    end
+  end
+
+  it "takes a scalar named :_self outside of an array for an attribute like any other" do
+    declaration = proc { string :_self, as: :value, if: ->(**) { true } }
+
+    expect(build_contract(request: declaration).request({ _self: "Hello" })).to eq(value: "Hello")
+  end
+
+  it "lets a scalar named :_self stand next to groups, in any order" do
+    declaration = proc do
+      object(:_self) { string :title }
+      string :_self
+      object(:_self) { string :slug }
+    end
+    data = { title: "Hello", _self: "me", slug: "hello" }
+
+    expect(build_contract(request: declaration).request(data)).to eq(data)
   end
 
   it "allows a request and a response without attributes" do

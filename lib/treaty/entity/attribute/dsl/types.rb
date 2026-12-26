@@ -34,7 +34,7 @@ module Treaty
           #   an entity and in `request`, and optional in `response`.
           # @param options [Hash] `required:`, `type:`, `in:`, `format:`, `transform:`, `cast:`, `computed:`,
           #   `default:`, `as:`, `if:` and `unless:`, see the classes in {Option}
-          # @yield declares the attributes of an `object` or of the elements of an `array`
+          # @yield declares the attributes of an `object` or of the elements of an `array`. Other types take no block.
           # @return [void]
           #
           # @example
@@ -107,7 +107,8 @@ module Treaty
           #
           # An object without attributes is an error. To accept any hash as it is, write `type: Hash` and no block.
           #
-          # `object :_self` outside of an `array` is a group: its attributes stand where the group does.
+          # `object :_self` outside of an `array` is a group: its attributes stand where the group does. It takes only
+          # `required:`, `if:` and `unless:`.
           #
           # @param (see #string)
           # @yield (see #string)
@@ -129,8 +130,9 @@ module Treaty
 
           # A list. It accepts an `Array` and, in a response, also a collection, such as a relation of `ActiveRecord`.
           #
-          # The block declares the element: `:_self` for a value, attributes for an object. An array without a block is
-          # an error. For any hashes write `object :_self, type: Hash` in the block.
+          # The block declares the element: one `:_self` for a value or attributes for an object, not both. `:_self`
+          # takes no `as:`, `if:` and `unless:`. An array without a block is an error. For any hashes write
+          # `object :_self, type: Hash` in the block.
           #
           # @param (see #string)
           # @yield (see #string)
@@ -157,7 +159,8 @@ module Treaty
           # @yield (see #string)
           # @return [void]
           # @raise [Exceptions::Definition] if there is no such type, if an option is declared incorrectly, if
-          #   an `object` or an `array` has no attributes, or if the attribute is nested too deep
+          #   an `object` or an `array` has no attributes, if another type has a block, if the name is taken, or if
+          #   the attribute is nested too deep
           #
           # @example
           #   { name: :string, age: :integer }.each { |name, type| attribute name, type }
@@ -170,7 +173,8 @@ module Treaty
           #
           # @param entity_class [Class] a subclass of {Entity::Base}
           # @return [void]
-          # @raise [Exceptions::Definition] if it is not an entity or if its attributes are nested too deep here
+          # @raise [Exceptions::Definition] if it is not an entity or if its attributes cannot stand here: their names
+          #   are taken or they are nested too deep
           #
           # @example
           #   request do

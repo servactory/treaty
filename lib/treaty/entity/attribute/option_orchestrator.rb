@@ -41,13 +41,14 @@ module Treaty
         # Checks how the options are declared.
         #
         # @return [void]
-        # @raise [Exceptions::Definition] if there is no such option, if two options contradict each other or if one of
-        #   them has a wrong value
+        # @raise [Exceptions::Definition] if there is no such option, if two options contradict each other, if one of
+        #   them has a wrong value or if a constant `default:` does not suit the others
         def validate_schema!
           validate_known_options!
           validate_conditionals!
 
           @processors.each_value(&:validate_schema!)
+          @default&.validate_with!(options_around_default)
         end
 
         # @param value [Object] what was sent for the attribute
@@ -100,6 +101,14 @@ module Treaty
               option_schema: options.fetch(option_name)
             )
           end
+        end
+
+        # The default takes the place of what `cast:` and `transform:` give. The type after `cast:` is known, the one
+        # after `transform:` is not. Without them the default has to be a value that could have been sent.
+        def options_around_default
+          return [@cast] if @cast
+
+          @transform ? [] : @validators
         end
 
         def processors_of(registered)

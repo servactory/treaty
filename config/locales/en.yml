@@ -8,9 +8,13 @@ en:
       validators:
         required:
           blank: "Attribute '%{attribute}' is required but was not provided or is empty"
+          conflict: "Attribute '%{attribute}' is declared both required and optional"
+          value_missing: "Option 'required' for attribute '%{attribute}' is a hash without the key 'is'"
+          invalid_type: "Option 'required' for attribute '%{attribute}' must be true or false. Got: %{type}"
 
         type:
           unknown_type: "Unknown type '%{type}' for attribute '%{attribute}'. Allowed types: %{allowed}"
+          conflicting_type: "Option 'type' for attribute '%{attribute}' must be :%{declared} (a class is allowed only for an object). Got: %{value}"
           mismatch:
             integer: "Attribute '%{attribute}' must be an Integer, got %{actual_type}"
             string: "Attribute '%{attribute}' must be a String, got %{actual_type}"
@@ -24,6 +28,7 @@ en:
 
         inclusion:
           invalid_schema: "Option 'inclusion' for attribute '%{attribute}' must have a non-empty array of allowed values"
+          type_mismatch: "Option 'inclusion' for attribute '%{attribute}' has no value of type '%{type}', so every value is rejected. Allowed values: %{allowed}"
           not_included: "Attribute '%{attribute}' must be one of: %{allowed_values}. Got: '%{value}'"
 
         format:
@@ -40,6 +45,10 @@ en:
       # Attribute options
       options:
         unknown: "Unknown options for attribute '%{attribute}': %{unknown}. Known options: %{known}"
+        unknown_helpers: "Unknown helpers for attribute '%{attribute}': %{unknown}. Known helpers: %{known}"
+        unknown_keys: "Unknown keys in option '%{option}' for attribute '%{attribute}': %{unknown}. Known keys: %{known}"
+        same_option: "Options %{names} for attribute '%{attribute}' are one option. Keep one of them"
+        unsupported_for_self: "Unsupported options for '%{attribute}': %{unsupported}. Supported options: %{supported}"
         message_evaluation_error: "Custom message evaluation failed for attribute '%{attribute}'"
 
       # Attribute modifiers
@@ -57,6 +66,10 @@ en:
           attribute_error: "%{treaty}, version %{version}: Option 'computed' returned a wrong value. %{message}"
 
         default:
+          invalid_type: "Option 'default' for attribute '%{attribute}' must be a value of type '%{expected}'. Got: %{type}"
+          invalid_cast_type: "Option 'default' for attribute '%{attribute}' must be a value of type '%{expected}', the target of 'cast'. Got: %{type}"
+          not_included: "Option 'default' for attribute '%{attribute}' must be one of: %{allowed}. Got: '%{value}'"
+          format_mismatch: "Option 'default' for attribute '%{attribute}' has invalid %{format_name} format. Got: '%{value}'"
           execution_error: "Default failed for attribute '%{attribute}'"
           attribute_error: "%{treaty}, version %{version}: Option 'default' does not match its block. %{message}"
 
@@ -88,10 +101,15 @@ en:
 
       # Attribute-level errors
       errors:
+        invalid_name: "Attribute name must be a Symbol, got %{type}: %{value}"
+        block_not_supported: "Attribute '%{attribute}' of type '%{type}' cannot have a block. Blocks are only supported for: %{allowed}"
+        already_declared: "Attribute '%{attribute}' is already declared at %{location}"
         object_fields_missing: "Attribute '%{attribute}' has no fields. Declare them in a block, or accept any hash with `object :%{name}, type: Hash`"
         array_elements_missing: "Attribute '%{attribute}' has no elements. Declare them in a block, or accept any hashes with `array(:%{name}) { object :_self, type: Hash }`"
+        array_elements_conflict: "Attribute '%{attribute}' must declare either one _self or named fields, not both"
         self_fields_missing: "Group '%{attribute}' has no fields. Declare them in a block"
         nesting_level_exceeded: "Nesting level %{level} exceeds maximum allowed level of %{max_level}"
+        target_name_taken: "Attributes '%{other}' and '%{attribute}' have the same result name '%{name}'. Two attributes can share a name only if each has 'if' or 'unless'"
         target_name_conflict: "%{treaty}, version %{version}: Attributes '%{other}' and '%{attribute}' have the same result name '%{name}', and the conditions of both are met"
 
     # ============================================================================

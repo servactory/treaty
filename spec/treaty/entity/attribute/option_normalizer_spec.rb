@@ -158,6 +158,25 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
       end
     end
 
+    it "takes the key of the value from the option" do
+      result = described_class.normalize(cast: { to: :integer }, format: { is: :email }, in: { is: 1 })
+
+      expect(result).to eq(
+        cast: { to: :integer, message: nil },
+        format: { is: :email, message: nil },
+        inclusion: { in: { is: 1 }, message: nil }
+      )
+    end
+
+    it "takes a hash with any other key for the value" do
+      expect(described_class.normalize(default: { is: 1, other: 2 }))
+        .to eq(default: { is: { is: 1, other: 2 }, message: nil })
+    end
+
+    it "keeps the order of the options" do
+      expect(described_class.normalize(as: :id, required: true, in: [1]).keys).to eq(%i[as required inclusion])
+    end
+
     describe "edge cases" do
       it "handles empty hash" do
         result = described_class.normalize({})
@@ -182,6 +201,17 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
 
         expect(result).to eq(inclusion: { in: [], message: nil })
       end
+    end
+  end
+
+  describe ".keys_of" do
+    it "gives the keys of the full form, for either name of an option" do
+      expect(%i[in inclusion cast required].map { |key| described_class.keys_of(key) })
+        .to eq([%i[in message], %i[in message], %i[to message], %i[is message]])
+    end
+
+    it "gives nil for an option that does not exist" do
+      expect(described_class.keys_of(:requred)).to be_nil
     end
   end
 end

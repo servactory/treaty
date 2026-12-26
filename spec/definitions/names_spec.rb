@@ -19,6 +19,99 @@ RSpec.describe "Declaration of names" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  def be_wrong(text)
+    raise_with_status(Treaty::Exceptions::Definition, 500, text)
+  end
+
+  places = {
+    "a request" => ->(spec, block) { spec.build_contract(request: block) },
+    "a response" => ->(spec, block) { spec.build_contract(response: block) },
+    "an entity" => ->(spec, block) { spec.define_entity(&block) }
+  }
+
+  describe "a name that is not a Symbol" do
+    { "title" => 'String: "title"', nil => "NilClass: nil", 1 => "Integer: 1" }.each do |name, shown|
+      places.each do |place, declare|
+        it "is an error in #{place}: #{name.inspect}", :aggregate_failures do
+          text = "Attribute name must be a Symbol, got #{shown}"
+
+          expect { declare.call(self, proc { string name }) }.to be_wrong(text)
+          expect { declare.call(self, proc { array(:rows) { attribute(name, :object) { string :id } } }) }
+            .to be_wrong(text)
+        end
+      end
+    end
+  end
+
+  describe "a name declared twice" do
+    call = ->(**) { true }
+
+    {
+      "with other options" => proc do
+        string :title
+        integer :title, :optional
+      end,
+      "in exactly the same way" => proc do
+        string :title
+        string :title
+      end,
+      "with a condition on both" => proc do
+        string :title, if: call
+        string :title, unless: call
+      end,
+      "with other result names" => proc do
+        string :title, as: :a
+        string :title, as: :b
+      end
+    }.each do |title, fields|
+      places.each do |place, declare|
+        it "is an error in #{place} #{title}", :aggregate_failures do
+          location = "#{__FILE__}:#{fields.source_location.last + 1}"
+
+          expect { declare.call(self, fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+          expect { declare.call(self, proc { array(:rows) { object(:post, &fields) } }) }
+            .to be_wrong("Attribute 'rows[].post.title' is already declared at #{location}")
+        end
+      end
+    end
+
+    it "is an error on one line as well: in a block, in a request and in a response", :aggregate_failures do
+      fields = proc { 2.times { string :title } }
+      location = "#{__FILE__}:#{__LINE__ - 1}"
+
+      expect { build_contract(request: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+      expect { build_contract(response: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+      expect { define_entity { object(:post, &fields) } }
+        .to be_wrong("Attribute 'post.title' is already declared at #{location}")
+    end
+
+    it "is an error if one of them comes from an entity", :aggregate_failures do
+      entity = define_entity("PostEntity") { object(:post) { string :title } }
+      text = "Attribute 'post' is already declared at #{__FILE__}:#{__LINE__ - 1}"
+      own = proc { object(:post) { string :slug } }
+
+      expect { define_treaty { version(1) { request(entity, &own) } } }.to be_wrong(text)
+      expect { define_treaty { version(1) { response(200, entity, &own) } } }.to be_wrong(text)
+      expect { define_treaty { version(1) { 2.times { request entity } } } }.to be_wrong(text)
+      expect do
+        define_entity do
+          use_entity entity
+          instance_eval(&own)
+        end
+      end.to be_wrong(text)
+    end
+
+    it "is allowed on different levels" do
+      declaration = proc do
+        string :title
+        object(:post) { string :title }
+        array(:posts) { string :title }
+      end
+
+      expect { build_contract(request: declaration, response: declaration) }.not_to raise_error
+    end
+  end
+
   %i[request response].each do |side|
     describe "one result name in a #{side}" do
       it "is allowed for two attributes with conditions" do
@@ -47,6 +140,86 @@ RSpec.describe "Declaration of names" do # rubocop:disable RSpec/DescribeClass
 
         expect { build_contract(side => declaration) }.not_to raise_error
       end
+    end
+  end
+
+  describe "one result name without a condition on each attribute" do
+    call = ->(**) { true }
+
+    def taken(other, attribute, name)
+      "Attributes '#{other}' and '#{attribute}' have the same result name '#{name}'. " \
+        "Two attributes can share a name only if each has 'if' or 'unless'"
+    end
+
+    {
+      "two attributes" => [%i[title login name], proc do
+        string :title, as: :name
+        string :login, as: :name
+      end],
+      "an attribute with a condition and one without" => [%i[title login name], proc do
+        string :title, as: :name, if: call
+        string :login, as: :name
+      end],
+      "an attribute without a condition and one with it" => [%i[title login name], proc do
+        string :title, as: :name
+        string :login, as: :name, unless: call
+      end],
+      "an attribute that takes the name of another one" => [%i[name login name], proc do
+        string :name
+        string :login, as: :name
+      end],
+      "an attribute and one of a group" => [%i[title login name], proc do
+        string :title, as: :name
+        object(:_self) { string :login, as: :name }
+      end],
+      "one of a group and an attribute with a condition" => [%i[title login name], proc do
+        object(:_self) { object(:_self) { string :title, as: :name } }
+        string :login, as: :name, if: call
+      end],
+      "attributes of two groups" => [%i[title login name], proc do
+        object(:_self) { string :title, as: :name }
+        object(:_self) { string :login, as: :name }
+      end],
+      "one attribute in two groups" => [%i[title title title], proc do
+        object(:_self) { string :title }
+        object(:_self) { string :title }
+      end],
+      "one attribute in two groups, one of them with a condition" => [%i[title title title], proc do
+        object(:_self, if: call) { string :title }
+        object(:_self) { string :title }
+      end],
+      "two attributes of one group with a condition" => [%i[title login name], proc do
+        object :_self, if: call do
+          string :title, as: :name
+          string :login, as: :name
+        end
+      end]
+    }.each do |title, ((other, attribute, name), fields)|
+      places.each do |place, declare|
+        it "is an error in #{place} for #{title}", :aggregate_failures do
+          expect { declare.call(self, fields) }.to be_wrong(taken(other, attribute, name))
+          expect { declare.call(self, proc { array(:rows) { object(:post, &fields) } }) }
+            .to be_wrong(taken("rows[].post.#{other}", "rows[].post.#{attribute}", name))
+        end
+      end
+    end
+
+    it "is allowed if one condition is on the attribute and the other on its group" do
+      declaration = proc do
+        string :title, as: :name, if: ->(**) { true }
+        object(:_self, unless: ->(**) { true }) { string :login, as: :name }
+      end
+
+      expect { build_contract(request: declaration, response: declaration) }.not_to raise_error
+    end
+
+    it "is allowed for attributes that swap their names" do
+      declaration = proc do
+        string :title, as: :name
+        string :name, as: :title
+      end
+
+      expect(build_contract(request: declaration).request({ title: "a", name: "b" })).to eq(name: "a", title: "b")
     end
   end
 

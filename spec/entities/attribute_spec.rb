@@ -92,9 +92,10 @@ RSpec.describe "A declared attribute" do # rubocop:disable RSpec/DescribeClass
     it "takes no attributes after its block, on any level", :aggregate_failures do
       author = entity.collection_of_attributes.first
       name = author.collection_of_attributes.first
+      title = define_entity("PostEntity") { string :title }.collection_of_attributes.first
 
-      expect { author.collection_of_attributes << name }.to raise_error(FrozenError)
-      expect { name.collection_of_attributes << name }.to raise_error(FrozenError)
+      expect { author.collection_of_attributes << title }.to raise_error(FrozenError)
+      expect { name.collection_of_attributes << title }.to raise_error(FrozenError)
     end
 
     it "gives a service a default that can be changed" do

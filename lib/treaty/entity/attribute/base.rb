@@ -50,13 +50,14 @@ module Treaty
         # @param helpers [Array<Symbol>] `:required` or `:optional`
         # @param options [Hash]
         # @yield declares the attributes of an `object` or an `array`, see {Builder}
-        # @raise [Exceptions::Definition] if an option or the block is declared incorrectly
+        # @raise [Exceptions::Definition] if the name, a helper, an option or the block is declared incorrectly
         def initialize(level, name, type, *helpers, **options, &block)
           @name = name
           @type = type
           @location = Treaty::Location.current
 
           place_on(level)
+          Tools::DeclarationRules.check!(path:, name:, type:, helpers:, options:, block:)
           apply_options(helpers, options)
           build_block(&block)
           Tools::AttributeRules.check!(self, level)
@@ -104,8 +105,7 @@ module Treaty
         end
 
         def apply_options(helpers, options)
-          known_helpers = helpers.select { |helper| HelperMapper.helper?(helper) }
-          options = OptionNormalizer.normalize(HelperMapper.map(known_helpers).merge(options))
+          options = OptionNormalizer.normalize(HelperMapper.map(helpers).merge(options, declared_type_in(options)))
 
           # The rule of the side makes an attribute look as if the author had written `required:`.
           @optional = options.key?(:required) && options.dig(:required, :is) != true
@@ -114,6 +114,13 @@ module Treaty
           @options = frozen_copy_of(options)
           @option_orchestrator = OptionOrchestrator.new(self)
           @option_orchestrator.validate_schema!
+        end
+
+        # `type: { message: "..." }` leaves out the type, because the attribute has it already.
+        def declared_type_in(options)
+          written = options[:type]
+
+          written.is_a?(Hash) ? { type: { is: type, **written } } : {}
         end
 
         def build_block(&block)

@@ -105,23 +105,34 @@ module Treaty
             end
 
             # @param value [String]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another format
+            def validate_default!(value)
+              return if match?(value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.format_mismatch",
+                format_name: option_value,
+                value: value.to_s
+              )
+            end
+
+            # @param value [String]
             # @param scope [Validation::Scope]
             # @return [void]
             # @raise [Exceptions::Base] if the value has another format
             def validate_value!(value, scope)
-              return if value.nil? || value.empty?
+              return if value.nil? || match?(value)
 
-              format_name = option_value
-
-              return if match?(formats.fetch(format_name), value)
-
-              reject!(scope, "treaty.attributes.validators.format.mismatch", value:, format_name:)
+              reject!(scope, "treaty.attributes.validators.format.mismatch", value:, format_name: option_value)
             end
 
             private
 
-            def match?(format, value)
-              pattern, validator = format.values_at(:pattern, :validator)
+            def match?(value)
+              return true if value.empty?
+
+              pattern, validator = formats.fetch(option_value).values_at(:pattern, :validator)
 
               (pattern && value.match?(pattern)) || validator&.call(value)
             end

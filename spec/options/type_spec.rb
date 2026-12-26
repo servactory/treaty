@@ -9,6 +9,25 @@ RSpec.describe "The type option" do # rubocop:disable RSpec/DescribeClass
     it_behaves_like "an option on every level", :integer, {}, passes: { 1 => 1 }, rejects: ["1"], entity: true
   end
 
+  describe "type: { message: }" do
+    TypeCatalog.types.each do |type|
+      it_behaves_like "an option on every level", type, { type: { message: "Own text" }, required: false },
+                      rejects: [TypeCatalog.fetch(type).invalid.first], message: "Own text"
+    end
+
+    it "still accepts a value of the type" do
+      declaration = proc { integer :age, type: { message: "Own text" } }
+
+      expect(build_contract(request: declaration).request({ age: 30 })).to eq(age: 30)
+    end
+
+    it "is shown together with the type" do
+      entity = define_entity { integer :age, type: { message: "Own text" } }
+
+      expect(entity.info.attributes.dig(:age, :options, :type)).to eq(is: :integer, message: "Own text")
+    end
+  end
+
   { "type: Hash" => Hash, "type: { is: Hash }" => { is: Hash } }.each do |form, type|
     describe form do
       let(:any_hash) { { "source" => "import", nested: { ids: [1, nil] } } }

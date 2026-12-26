@@ -19,6 +19,76 @@ RSpec.describe "Information about a contract" do # rubocop:disable RSpec/Describ
     )
   end
 
+  describe "with several groups on one level" do
+    let(:paid) { ->(plan:) { plan == "paid" } }
+    let(:declaration) do
+      paid = self.paid
+
+      proc do
+        string :plan
+        object(:_self, :optional, if: paid) { string :card_number }
+        object :_self, :optional, unless: paid do
+          string :coupon
+          object(:_self) { string :locale }
+          object(:_self) { string :zone }
+        end
+      end
+    end
+
+    def option(value)
+      { is: value, message: nil }
+    end
+
+    def field(required, **options)
+      { type: :string, options: { required: option(required), **options }, attributes: {} }
+    end
+
+    def group(required, attributes)
+      { type: :object, options: { required: option(required) }, attributes: }
+    end
+
+    it "shows one group with the attributes of all and the options they share", :aggregate_failures do
+      contract = define_treaty_with_executor(->(**) { {} }, request: declaration, response: declaration)
+      version = contract.info.versions.first
+
+      { request: true, response: false }.each do |side, required|
+        inner = group(required, locale: field(required), zone: field(required))
+
+        expect(version.dig(side, :attributes)).to eq(
+          plan: field(required),
+          _self: group(false, card_number: field(required), coupon: field(required), _self: inner)
+        )
+      end
+    end
+
+    it "shows an attribute that stands in two groups with the options they share" do
+      paid = self.paid
+      entity = define_entity do
+        object(:_self, if: paid) { string :note, in: %w[a], as: :text }
+        object(:_self, unless: paid) { string :note, in: %w[b], as: :text }
+      end
+
+      expect(entity.info.attributes).to eq(_self: group(true, note: field(true, as: option(:text))))
+    end
+  end
+
+  it "gives options that cannot be changed", :aggregate_failures do
+    contract = define_treaty_with_executor(
+      ->(**) { {} },
+      request: proc do
+        string :status, in: %w[draft]
+        object(:_self) { string :title }
+        object(:_self) { string :slug }
+      end
+    )
+    options = ->(name) { contract.info.versions.first.dig(:request, :attributes, name, :options) }
+
+    expect { options.call(:status)[:required] = nil }.to raise_error(FrozenError)
+    expect { options.call(:status).dig(:inclusion, :in) << "published" }.to raise_error(FrozenError)
+    expect { options.call(:_self).delete(:required) }.to raise_error(FrozenError)
+    expect(options.call(:status)).to include(inclusion: { in: %w[draft], message: nil })
+  end
+
   describe "with lambdas" do
     let(:called) { [] }
     let(:treaty) do

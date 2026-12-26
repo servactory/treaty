@@ -5,6 +5,52 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
     expect { Rails.application.eager_load! }.not_to raise_error
   end
 
+  describe "of a file that failed once" do
+    # Ruby keeps the class after the failure and runs the file in it again.
+    let!(:entity) { stub_const("PostEntity", Class.new(Treaty::Entity::Base)) }
+    let(:directory) { File.realpath(Dir.mktmpdir) }
+    let(:file) { File.join(directory, "post_entity.rb") }
+    let(:attributes) do
+      <<~RUBY
+        string :title
+        use_entity AuthorEntity
+        object(:_self) { integer :page }
+        object(:_self) { integer :limit, as: :per_page }
+        object(:_self) { object(:_self) { string :locale } }
+        %i[first second].each { |name| object(:_self) { string name } }
+        object(:address) { string :city }
+      RUBY
+    end
+
+    before { define_entity("AuthorEntity") { string :name } }
+    after { FileUtils.remove_entry(directory) }
+
+    def load_with(last_attribute)
+      File.write(file, "class PostEntity < Treaty::Entity::Base\n#{attributes}#{last_attribute}\nend\n")
+      load file
+    end
+
+    it "shows the same error again and loads as soon as it is fixed", :aggregate_failures do
+      3.times do
+        expect { load_with('string :age, cast: "integer"') }.to raise_with_status(
+          Treaty::Exceptions::Definition, 500, "Option 'cast' for attribute 'age' must be a Symbol. Got: String"
+        )
+      end
+      load_with("string :age, cast: :integer")
+
+      expect(entity.collection_of_attributes.names)
+        .to eq(%i[title name page limit locale first second address age])
+    end
+
+    it "is an error if a name is declared on another line, every time", :aggregate_failures do
+      2.times do
+        expect { load_with("string :title") }.to raise_with_status(
+          Treaty::Exceptions::Definition, 500, "Attribute 'title' is already declared at #{file}:2"
+        )
+      end
+    end
+  end
+
   describe "with an error inside of several blocks" do
     let(:declaration) do
       proc do

@@ -4,8 +4,8 @@ module Treaty
   module Entity
     module Attribute
       module Tools
-        # Checks whether an attribute can stand on a level. The attribute may come from an entity, where it was declared
-        # on another level.
+        # Checks whether an attribute can stand on a level, next to those that are there already. The attribute may come
+        # from an entity, where it was declared on another level, so texts name the place where it is being added.
         #
         # @api private
         class CollectionRules
@@ -18,20 +18,110 @@ module Treaty
 
           # @param collection [Collection] the level
           # @param attribute [Base] the attribute to be added to it
-          def initialize(collection, attribute)
+          # @param replaced [Base, nil] the attribute of the level whose place it takes
+          def initialize(collection, attribute, replaced: nil)
             @collection = collection
             @attribute = attribute
+            @others = collection.reject { |declared| declared.equal?(replaced) }
           end
 
           # @return [void]
-          # @raise [Exceptions::Definition] if the attribute, or one inside of it, is nested too deep
+          # @raise [Exceptions::Definition] if the attribute, or one inside of it, is nested too deep, if an array gets
+          #   both `:_self` and other attributes, if `:_self` has an option that does nothing there, or if the name or
+          #   the name in the result is taken
           def check!
+            check_level!
+            check_elements!
+            check_options_of_self!
+            check_name!
+            check_target_names!
+          end
+
+          private
+
+          def check_level!
             level = @collection.nesting_level + @attribute.depth
             max_level = Treaty::Engine.config.treaty.attribute_nesting_level
             return if level <= max_level
 
-            raise Treaty::Exceptions::Definition,
-                  I18n.t("treaty.attributes.errors.nesting_level_exceeded", level:, max_level:)
+            reject!("treaty.attributes.errors.nesting_level_exceeded", level:, max_level:)
+          end
+
+          def check_elements!
+            return if !@collection.elements? || @others.empty?
+            return if [@attribute, *@others].none? { |attribute| attribute.name == :_self }
+
+            reject!("treaty.attributes.errors.array_elements_conflict", attribute: @collection.container.path)
+          end
+
+          def check_options_of_self!
+            supported = supported_options
+            unsupported = @attribute.options.keys - supported
+            return if unsupported.empty?
+
+            reject!(
+              "treaty.attributes.options.unsupported_for_self",
+              attribute: @collection.path_to(:_self),
+              unsupported: unsupported.join(", "),
+              supported: supported.join(", ")
+            )
+          end
+
+          # A group has no value of its own, only its attributes have. An element of an array has a value but no name,
+          # and leaving it out would move the others.
+          def supported_options
+            all = Option::Registry.all_options
+            conditionals = Option::Registry.conditionals.keys
+
+            if @collection.group?(@attribute) then [:required, *conditionals]
+            elsif @collection.elements? && @attribute.name == :_self then all - [:as, *conditionals]
+            else all
+            end
+          end
+
+          def check_name!
+            return if @collection.group?(@attribute)
+
+            namesake = @others.find { |other| other.name == @attribute.name && !@collection.group?(other) }
+            return if namesake.nil?
+
+            reject!(
+              "treaty.attributes.errors.already_declared",
+              attribute: @collection.path_to(@attribute.name),
+              location: namesake.location
+            )
+          end
+
+          def check_target_names!
+            others = @others.flat_map { |other| @collection.fields_of(other) }
+
+            @collection.fields_of(@attribute).product(others).each do |field, other|
+              next if target_name_of(field) != target_name_of(other)
+
+              reject_target_name!(field, other) unless conditional?(field) && conditional?(other)
+            end
+          end
+
+          def reject_target_name!(field, other)
+            reject!(
+              "treaty.attributes.errors.target_name_taken",
+              other: @collection.path_to(other.first.name),
+              attribute: @collection.path_to(field.first.name),
+              name: target_name_of(field)
+            )
+          end
+
+          def target_name_of(field)
+            field.first.option_orchestrator.target_name
+          end
+
+          # A field comes with the groups it stands in, and a condition of a group is a condition of its fields.
+          def conditional?(field)
+            field.flatten.any? { |attribute| attribute.option_orchestrator.conditional }
+          end
+
+          def reject!(key, **details)
+            raise Treaty::Exceptions::Definition, I18n.t(key, **details)
           end
         end
       end

@@ -5,6 +5,12 @@ module Treaty
     module Attribute
       # Lets a class declare attributes and hand them down to its subclasses.
       #
+      # The attributes stay on the class. If its file raises an error, Ruby keeps the class and, when it is needed
+      # again, runs the whole file in it once more. So a name declared again on the same line is the same declaration,
+      # not a repeated one, and the author sees the actual error every time. The price: in the root of an entity
+      # `%i[a a].each { |name| string name }` is not an error, and of several groups `object :_self` declared on one
+      # line with the same attributes only the last one stays, so such groups need different lines.
+      #
       # @api private
       module DSL
         # @param base [Class] a class with the private class method `attribute_class`
@@ -38,10 +44,21 @@ module Treaty
 
           # An attribute takes the place of the inherited one with the same name. Groups have no names, so they add up.
           def declare(attribute)
-            inherited = inherited_namesake_of(attribute)
-            return super if inherited.nil?
+            previous = previous_declaration_of(attribute) || inherited_namesake_of(attribute)
+            return super if previous.nil?
 
-            collection_of_attributes.replace(inherited, attribute)
+            collection_of_attributes.replace(previous, attribute)
+          end
+
+          # Several groups can come from one line, for example from a loop. Their attributes tell them apart.
+          def previous_declaration_of(attribute)
+            collection_of_attributes.find do |declared|
+              declared.location == attribute.location && names_of(declared) == names_of(attribute)
+            end
+          end
+
+          def names_of(attribute)
+            collection_of_attributes.fields_of(attribute).map { |field, _groups| field.name }
           end
 
           def inherited_namesake_of(attribute)

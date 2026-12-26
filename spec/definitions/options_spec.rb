@@ -4,6 +4,7 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
   known = "Known options: type, required, inclusion, format, transform, cast, computed, default, as, if, unless"
   formats = "Allowed formats: uuid, email, password, duration, date, datetime, time, boolean"
   castable = "integer, string, boolean, date, time, datetime"
+  helpers = "Known helpers: :required, :optional"
   only_message = { message: "Own text" }
 
   def be_wrong(text)
@@ -90,6 +91,97 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
     "cast to an unknown type" => [
       proc { string :price, cast: :money },
       "Option 'cast' for attribute 'price' cannot cast to 'money'. Supported target types: #{castable}"
+    ],
+    "an unknown helper" => [
+      proc { string :id, :requird },
+      "Unknown helpers for attribute 'id': :requird. #{helpers}"
+    ],
+    "several unknown helpers" => [
+      proc { string :id, "required", :required, nil },
+      "Unknown helpers for attribute 'id': \"required\", nil. #{helpers}"
+    ],
+    "the helpers required and optional" => [
+      proc { string :title, :required, :optional },
+      "Attribute 'title' is declared both required and optional"
+    ],
+    "the helper required next to required: false" => [
+      proc { string :title, :required, required: false },
+      "Attribute 'title' is declared both required and optional"
+    ],
+    "the helper optional next to the full form of required" => [
+      proc { object(:post) { string :title, :optional, required: { is: true, **only_message } } },
+      "Attribute 'post.title' is declared both required and optional"
+    ],
+    "in next to inclusion" => [
+      proc { string :status, in: %w[draft], inclusion: %w[published] },
+      "Options 'in' and 'inclusion' for attribute 'status' are one option. Keep one of them"
+    ],
+    "inclusion next to in with the same list" => [
+      proc { object(:post) { string :status, inclusion: %w[draft], required: true, in: %w[draft] } },
+      "Options 'inclusion' and 'in' for attribute 'post.status' are one option. Keep one of them"
+    ],
+    "in next to inclusion with an unknown key" => [
+      proc { string :status, in: %w[draft], inclusion: { in: %w[draft], mesage: "Own text" } },
+      "Options 'in' and 'inclusion' for attribute 'status' are one option. Keep one of them"
+    ],
+    "required without a value" => [
+      proc { string :title, required: only_message },
+      "Option 'required' for attribute 'title' is a hash without the key 'is'"
+    ],
+    "a helper and required without a value" => [
+      proc { string :title, :required, required: only_message },
+      "Option 'required' for attribute 'title' is a hash without the key 'is'"
+    ],
+    "required with a string" => [
+      proc { string :title, required: "yes" },
+      "Option 'required' for attribute 'title' must be true or false. Got: String"
+    ],
+    "required with nil" => [
+      proc { string :title, required: nil },
+      "Option 'required' for attribute 'title' must be true or false. Got: NilClass"
+    ],
+    "required with nil in the full form" => [
+      proc { string :title, required: { is: nil, **only_message } },
+      "Option 'required' for attribute 'title' must be true or false. Got: NilClass"
+    ],
+    "the class of another type" => [
+      proc { string :age, type: Integer },
+      "Option 'type' for attribute 'age' must be :string (a class is allowed only for an object). Got: Integer"
+    ],
+    "a class for an array" => [
+      proc { array(:rows, type: Hash) { string :title } },
+      "Option 'type' for attribute 'rows' must be :array (a class is allowed only for an object). Got: Hash"
+    ],
+    "the class of its own type" => [
+      proc { string :title, type: String },
+      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: String"
+    ],
+    "the class of its own type next to a message" => [
+      proc { string :title, type: { is: String, **only_message } },
+      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: String"
+    ],
+    "the name of another type" => [
+      proc { object(:post, type: :string) { string :title } },
+      "Option 'type' for attribute 'post' must be :object (a class is allowed only for an object). Got: :string"
+    ],
+    "the type nil" => [
+      proc { string :title, type: nil },
+      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: nil"
+    ],
+    "in without a value of the type" => [
+      proc { string :page, cast: :integer, in: [10, 20] },
+      "Option 'inclusion' for attribute 'page' has no value of type 'string', so every value is rejected. " \
+      "Allowed values: 10, 20"
+    ],
+    "in with elements in place of arrays" => [
+      proc { array(:ids, in: [1, 2]) { integer :_self } },
+      "Option 'inclusion' for attribute 'ids' has no value of type 'array', so every value is rejected. " \
+      "Allowed values: 1, 2"
+    ],
+    "in with names in place of objects" => [
+      proc { object(:post, in: ["draft", nil, [1]]) { string :title } },
+      "Option 'inclusion' for attribute 'post' has no value of type 'object', so every value is rejected. " \
+      "Allowed values: draft, , [1]"
     ]
   }.each do |title, (declaration, text)|
     it "with #{title} is an error" do
@@ -103,6 +195,86 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
         expect { build_contract(request: proc { string :title, option => value }) }
           .to be_wrong("Option '#{option}' for attribute 'title' must be a Proc or Lambda. Got: #{shown}")
       end
+    end
+  end
+
+  describe "with an unknown key in the full form" do
+    {
+      type: [{ is: :string }, "type", "is"],
+      required: [{ is: true }, "required", "is"],
+      in: [{ in: %w[draft] }, "inclusion", "in"],
+      inclusion: [{ in: %w[draft] }, "inclusion", "in"],
+      format: [{ is: :email }, "format", "is"],
+      transform: [{ is: ->(value:) { value } }, "transform", "is"],
+      cast: [{ to: :integer }, "cast", "to"],
+      computed: [{ is: ->(**) { "Hello" } }, "computed", "is"],
+      as: [{ is: :name }, "as", "is"],
+      if: [{ is: ->(**) { true } }, "if", "is"],
+      unless: [{ is: ->(**) { true } }, "unless", "is"]
+    }.each do |key, (value, option, value_key)|
+      it "is an error in #{key}" do
+        expect { build_contract(request: proc { string :title, key => { **value, mesage: "Own text" } }) }.to be_wrong(
+          "Unknown keys in option '#{option}' for attribute 'title': mesage. Known keys: #{value_key}, message"
+        )
+      end
+    end
+
+    it "is an error if a known key is a string, and the text shows the difference" do
+      declaration = proc { string :title, required: { is: true, "message" => "Own text", foo: 1 } }
+
+      expect { build_contract(request: declaration) }.to be_wrong(
+        "Unknown keys in option 'required' for attribute 'title': \"message\", foo. Known keys: is, message"
+      )
+    end
+
+    it "names an option that does not exist rather than its keys" do
+      expect { build_contract(request: proc { string :title, requred: { is: true, mesage: "Own text" } }) }
+        .to be_unknown_option("requred", "title")
+    end
+  end
+
+  it "does not ask a model for its columns to show it" do
+    stub_const("Account", Class.new { def self.inspect = raise("Asked the database") })
+
+    expect { build_contract(request: proc { string :title, type: Account }) }.to be_wrong(
+      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: Account"
+    )
+  end
+
+  describe "that agree with each other" do
+    it "allows a helper next to the full form with the same value", :aggregate_failures do
+      required = build_contract(request: proc { string :title, :required, required: { is: true, message: "Own text" } })
+      optional = build_contract(request: proc { string :title, :optional, required: { is: false, message: "Unused" } })
+
+      expect(required).to reject_request({}).with_message("Own text")
+      expect(optional.request({ title: nil })).to eq(title: nil)
+    end
+
+    TypeCatalog.types.each do |type|
+      it "allows #{type} to name its own type", :aggregate_failures do
+        block = TypeCatalog.fetch(type).block
+
+        [type, { is: type }, { is: type, message: "Own text" }].each do |named|
+          expect { build_contract(request: proc { attribute(:field, type, type: named, &block) }) }.not_to raise_error
+        end
+      end
+    end
+
+    it "allows a list in which only some values have the type" do
+      expect { build_contract(request: proc { string :page, in: [10, nil, "all"] }) }.not_to raise_error
+    end
+
+    it "allows a list of models for an object and of arrays for an array", :aggregate_failures do
+      free = Struct.new(:name).new("free")
+      contract = build_contract(
+        response: proc do
+          object(:plan, in: [free]) { string :name }
+          array(:ids, in: [[1, 2]]) { integer :_self }
+        end
+      )
+
+      expect(contract.respond({ plan: free, ids: [1, 2] })).to eq(plan: { name: "free" }, ids: [1, 2])
+      expect(contract).to reject_response({ plan: free.dup.tap { _1.name = "paid" }, ids: [1, 2] })
     end
   end
 
@@ -158,6 +330,13 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "with several errors in one attribute" do
+    it "names what is wrong in the declaration before a wrong option", :aggregate_failures do
+      expect { build_contract(request: proc { string("a", :b, foo: 1) { string :title } }) }
+        .to be_wrong('Attribute name must be a Symbol, got String: "a"')
+      expect { build_contract(request: proc { string :a, :b, foo: 1 }) }
+        .to be_wrong("Unknown helpers for attribute 'a': :b. Known helpers: :required, :optional")
+    end
+
     it "names the unknown option first" do
       expect { build_contract(request: proc { object :post, foo: 1, as: "a", if: 1, unless: 1 }) }
         .to be_unknown_option("foo", "post")
@@ -184,7 +363,7 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
     def checks_during(&)
       checks = []
       trace = TracePoint.new(:call) do |call|
-        checks << call.method_id if %i[validate_schema! check!].include?(call.method_id)
+        checks << call.method_id if %i[validate_schema! validate_default! check!].include?(call.method_id)
       end
       trace.enable(&)
 
@@ -195,6 +374,7 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
       proc do
         object(:post) { array(:tags) { string :_self, in: %w[ruby rails] } }
         object(:_self) { string :title, transform: ->(value:) { value.strip } }
+        integer :page, :optional, default: 1
       end
     end
 
@@ -204,7 +384,7 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
       declared = checks_during { contract = build_contract(request: declaration, response: declaration) }
       called = checks_during { 2.times { contract.call(params: data, returns: data) } }
 
-      expect(declared).to contain_exactly(:validate_schema!, :check!)
+      expect(declared).to contain_exactly(:validate_schema!, :validate_default!, :check!)
       expect(called).to be_empty
     end
 

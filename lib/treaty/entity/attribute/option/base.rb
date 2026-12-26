@@ -7,7 +7,8 @@ module Treaty
         # One option of an attribute, such as `required:` or `cast:`.
         #
         # An option is written as a value or, to change the text of its error, as a hash of the value and `message:`.
-        # In the hash the value is under `:is`, for `inclusion:` under `:in` and for `cast:` under `:to`.
+        # In the hash the value is under `:is`, for `inclusion:` under `:in` and for `cast:` under `:to`. Any other key
+        # is an error, except in `default:`: there the hash is the value itself.
         #
         # `message:` is a text or a lambda that returns one. The lambda names the arguments it needs:
         #
@@ -42,6 +43,11 @@ module Treaty
         #
         # @abstract
         class Base
+          # @return [Symbol] the key of the value in the hash of the option
+          def self.value_key
+            :is
+          end
+
           # @param attribute_name [Symbol]
           # @param attribute_path [String] the name with everything around it, such as `post.tags[]`. It stands in
           #   errors of the declaration. In the data the same attribute can have another path, {Validation::Scope}
@@ -53,6 +59,7 @@ module Treaty
             @attribute_path = attribute_path
             @attribute_type = attribute_type
             @option_schema = option_schema
+            @value_key = self.class.value_key
           end
 
           # Checks how the option is declared. It is called once, while the contract is being loaded.
@@ -60,6 +67,14 @@ module Treaty
           # @return [void]
           # @raise [Exceptions::Definition]
           def validate_schema!; end
+
+          # Checks whether a constant `default:` of the same attribute suits this option. It is called once, after
+          # {#validate_schema!} of all options. {OptionOrchestrator} knows which options the default has to suit.
+          #
+          # @param value [Object] never `nil` and never a lambda
+          # @return [void]
+          # @raise [Exceptions::Definition]
+          def validate_default!(value); end
 
           # Checks what was sent for the attribute.
           #
@@ -89,10 +104,8 @@ module Treaty
 
           protected
 
-          # @return [Symbol] the key of the value in the hash of the option
-          def value_key
-            :is
-          end
+          # @return [Symbol] see {.value_key}
+          attr_reader :value_key
 
           # @return [Object] the value of the option without `message:`
           def option_value

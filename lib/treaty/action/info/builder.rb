@@ -3,13 +3,22 @@
 module Treaty
   module Action
     module Info
+      # Describes the versions of a contract as hashes. The attributes of both sides look as they do in the `info` of
+      # an entity, see {Entity::Info::Builder}.
+      #
+      # @api private
       class Builder
+        # @return [Array<Hash>] one for a version, in the order of declaration
         attr_reader :versions
 
+        # @param (see #build)
+        # @return (see #build)
         def self.build(...)
           new.build(...)
         end
 
+        # @param collection_of_versions [Versions::Collection]
+        # @return [self]
         def build(collection_of_versions:)
           build_all(
             versions: collection_of_versions
@@ -25,8 +34,6 @@ module Treaty
             collection: versions
           )
         end
-
-        ##########################################################################
 
         def build_versions_with(collection:) # rubocop:disable Metrics/MethodLength
           @versions = collection.map do |version|
@@ -44,16 +51,12 @@ module Treaty
           end
         end
 
-        ##########################################################################
-
         def build_executor_with(version)
           {
             executor: version.executor.executor,
             method: version.executor.method
           }
         end
-
-        ##########################################################################
 
         def build_request_with(version)
           build_attributes_structure(version.request_factory)
@@ -66,43 +69,13 @@ module Treaty
           }.merge(build_attributes_structure(response_factory))
         end
 
-        ##########################################################################
-
         def build_attributes_structure(factory)
           {
-            attributes: build_attributes_hash(factory.collection_of_attributes)
+            attributes: Treaty::Entity::Info::Builder.build(
+              collection_of_attributes: factory.collection_of_attributes
+            ).attributes
           }
         end
-
-        def build_attributes_hash(collection, current_level = 0)
-          # validate_nesting_level!(current_level)
-
-          collection.to_h do |attribute|
-            [
-              attribute.name,
-              {
-                type: attribute.type,
-                options: attribute.options,
-                attributes: build_nested_attributes(attribute, current_level)
-              }
-            ]
-          end
-        end
-
-        def build_nested_attributes(attribute, current_level)
-          return {} unless attribute.nested?
-
-          build_attributes_hash(attribute.collection_of_attributes, current_level + 1)
-        end
-
-        # def validate_nesting_level!(level)
-        #   return unless level > Treaty::Engine.config.treaty.attribute_nesting_level
-        #
-        #   raise Treaty::Exceptions::NestedAttributes,
-        #         I18n.t("treaty.attributes.errors.nesting_level_exceeded",
-        #                level:,
-        #                max_level: Treaty::Engine.config.treaty.attribute_nesting_level)
-        # end
       end
     end
   end

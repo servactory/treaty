@@ -15,11 +15,19 @@ module Treaty
           # A string, an array and a hash are copied every time, together with those inside them, so a service can
           # change what it gets. An object of any other class is the same in all requests.
           #
-          # The default is applied after `transform:` and `cast:`, so write it in the type they give. It is not
-          # checked, with two exceptions. For an object or an array it goes through the block, which fills in
-          # the defaults inside, and one that does not match the block raises {Exceptions::Definition}. And `nil` does
-          # not fill a required attribute, unless it has `computed:` or stands in an optional group, `object :_self`,
-          # for which nothing was sent; any other default does.
+          # The default is applied after `transform:` and `cast:`, so write it in the type they give. A constant is
+          # checked while the contract is being loaded, and one that does not suit the attribute raises
+          # {Exceptions::Definition}: with `cast:` it must have the target type, with `transform:` alone it may be
+          # anything, otherwise it must suit the type, `in:` and `format:`. `nil` and what a lambda returns are not
+          # checked.
+          #
+          # For an object or an array the default goes through the block, which fills in the defaults inside. If it does
+          # not match the block, {Exceptions::Definition} is raised on a request.
+          #
+          # `nil` does not fill a required attribute, unless it has `computed:` or stands in an optional group,
+          # `object :_self`, for which nothing was sent; any other default does.
+          #
+          # A hash with keys other than `:is` and `:message` is the default itself: `default: { is: 1, other: 2 }`.
           #
           # A failed lambda raises {Exceptions::Execution}, because the client cannot fix it. In a request an exception
           # that has a status in Rails, such as `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that
@@ -29,10 +37,17 @@ module Treaty
           #   integer :page, default: 1
           #   string :starts_on, :optional, cast: :date, default: -> { Date.current }
           class DefaultModifier < Treaty::Entity::Attribute::Option::Base
-            # Any value is allowed.
+            # Checks a constant default. What a lambda returns is known only after it runs.
             #
+            # @param options [Array<Option::Base>] the options it has to suit
             # @return [void]
-            def validate_schema!; end
+            # @raise [Exceptions::Definition] if it does not suit one of them
+            def validate_with!(options)
+              value = option_value
+              return if value.nil? || value.is_a?(Proc)
+
+              options.each { |option| option.validate_default!(value) }
+            end
 
             # @return [Boolean] whether the default is `nil` itself. What a lambda returns is known only after it runs.
             def nil_value?

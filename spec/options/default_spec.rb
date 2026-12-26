@@ -71,9 +71,28 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
   describe "with an object of another class" do
     it "gives the same object every time" do
       plan = Struct.new(:name).new("free")
-      contract = build_contract(request: proc { string :plan, :optional, default: plan })
+      contract = build_contract(
+        request: proc { string :plan, :optional, transform: ->(value:) { value.strip }, default: plan }
+      )
 
       expect(Array.new(2) { contract.request({})[:plan] }).to all(be(plan))
+    end
+  end
+
+  describe "with a hash that has other keys next to the value" do
+    [{ is: 1, other: 2 }, { is: 1, message: "Own text", other: 2 }, { message: "Own text" }, {}].each do |value|
+      it "is the hash itself: #{value}" do
+        contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: value })
+
+        expect(contract.request({})).to eq(meta: value)
+      end
+    end
+
+    it "is the full form if there is only message next to the value" do
+      default = { is: { kind: "note" }, message: "Own text" }
+      contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: })
+
+      expect(contract.request({})).to eq(meta: { kind: "note" })
     end
   end
 
@@ -163,7 +182,6 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
 
     {
       "an attribute of a wrong type" => [{ kind: 1 }, "Attribute 'meta.kind' must be a String, got Integer"],
-      "not an object" => ["note", "Attribute 'meta' must be a Hash (object), got String"],
       "no value for an attribute whose condition is met" => [
         { kind: "coded" },
         "Attribute 'meta.code' is required but was not provided or is empty"

@@ -6,7 +6,7 @@ module Treaty
       module Option
         module Validators
           # Checks that the value has the type of the attribute. It runs for every attribute, the `type:` option is
-          # needed only to give it a `message:` or to name the class of an `object`.
+          # needed only to give it a `message:`, which can stand there alone, or to name the class of an `object`.
           #
           # - `integer` - `Integer`
           # - `string` - `String`
@@ -18,7 +18,8 @@ module Treaty
           # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
           #
           # With `type: Account` an `object` must be an `Account` or its subclass, and with `type: Hash` only a hash.
-          # A module works as well: the object must include it.
+          # A module works as well: the object must include it. Other types take no class:
+          # `boolean :paid, type: TrueClass` would look as if `false` were rejected.
           #
           # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
           # checked, {RequiredValidator} decides about it.
@@ -67,15 +68,48 @@ module Treaty
               CLASSES.fetch(type).any? { |expected| value.is_a?(expected) }
             end
 
+            # Is asked about values from the contract, while it is not known yet whose data they will meet. An `object`
+            # and an `array` accept more on one side than on the other: also a model and a relation.
+            #
+            # @param type [Symbol] one of {ALLOWED_TYPES}
+            # @param value [Object]
+            # @return [Boolean] whether an attribute of this type can accept the value, `false` for `nil`
+            def self.possible?(type, value)
+              case type
+              when :object then !value.nil? && (ALLOWED_TYPES - [:object]).none? { |other| possible?(other, value) }
+              when :array then value.respond_to?(:to_ary)
+              else match?(type, value)
+              end
+            end
+
             # @return [void]
-            # @raise [Exceptions::Definition] if there is no such type
+            # @raise [Exceptions::Definition] if there is no such type, or if the option names another one than
+            #   the attribute has
             def validate_schema!
-              return if ALLOWED_TYPES.include?(@attribute_type)
+              unless ALLOWED_TYPES.include?(@attribute_type)
+                reject_declaration!(
+                  "treaty.attributes.validators.type.unknown_type",
+                  type: @attribute_type.to_s,
+                  allowed: ALLOWED_TYPES.join(", ")
+                )
+              end
+
+              return if @option_schema.nil? || option_value == @attribute_type
+              return if @attribute_type == :object && object_class
+
+              reject_conflict!
+            end
+
+            # @param value [Object]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another type
+            def validate_default!(value)
+              return if object_class ? value.is_a?(object_class) : self.class.possible?(@attribute_type, value)
 
               reject_declaration!(
-                "treaty.attributes.validators.type.unknown_type",
-                type: @attribute_type.to_s,
-                allowed: ALLOWED_TYPES.join(", ")
+                "treaty.attributes.modifiers.default.invalid_type",
+                expected: (object_class || @attribute_type).to_s,
+                type: text_of(value.class)
               )
             end
 
@@ -91,12 +125,23 @@ module Treaty
               mismatch!(value, scope)
             end
 
-            # @return [Module, nil] what `type:` names, `nil` if it names nothing
+            # @return [Module, nil] the class or the module that `type:` names, `nil` if it names none
             def object_class
               option_value if option_value.is_a?(Module)
             end
 
             private
+
+            def reject_conflict!
+              named = option_value
+
+              reject_declaration!(
+                "treaty.attributes.validators.type.conflicting_type",
+                declared: @attribute_type,
+                # `inspect` of a model asks the database for its columns.
+                value: named.is_a?(Module) ? named.to_s : named.inspect
+              )
+            end
 
             def validate_object!(value, scope)
               expected = object_class

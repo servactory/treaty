@@ -93,6 +93,11 @@ module Treaty
             private_constant :CONVERSIONS
 
             class << self
+              # @return [Symbol]
+              def value_key
+                :to
+              end
+
               private
 
               def parse_integer(value)
@@ -140,6 +145,21 @@ module Treaty
               validate_conversion!(@attribute_type, target_type)
             end
 
+            # The default is used as it is, so it must already have the target type.
+            #
+            # @param value [Object]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another type
+            def validate_default!(value)
+              return if Validators::TypeValidator.match?(option_value, value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.invalid_cast_type",
+                expected: option_value,
+                type: text_of(value.class)
+              )
+            end
+
             # @param value [Object] what was sent for the attribute
             # @return [Object, nil] the value to check and to convert: `nil` in place of an empty string that has no
             #   meaning in the target type
@@ -157,13 +177,6 @@ module Treaty
               conversion_for(value).call(value:)
             rescue StandardError => e
               reject_conversion!(scope, value, e)
-            end
-
-            protected
-
-            # @return [Symbol]
-            def value_key
-              :to
             end
 
             private

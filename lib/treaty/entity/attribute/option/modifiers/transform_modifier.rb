@@ -39,7 +39,7 @@ module Treaty
                     I18n.t(
                       "treaty.attributes.modifiers.transform.invalid_type",
                       attribute: @attribute_name,
-                      type: transform_lambda.class
+                      type: transform_lambda.class.to_s
                     )
             end
 

@@ -158,6 +158,9 @@ module Treaty
             )
           end
 
+          # The copy forgets the places that {#nest} has opened. It is made for the value of `default:` or `computed:`,
+          # and the places inside of that value must not get among those of the value that was sent.
+          #
           # @param exception [Class] a subclass of {Exceptions::Base}
           # @param wrapper [String] the key of the text around an error
           # @return [Scope] the same place, whose errors are the fault of someone else

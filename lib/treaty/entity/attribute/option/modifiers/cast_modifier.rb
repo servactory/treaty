@@ -28,8 +28,10 @@ module Treaty
           # in a request with {Exceptions::Validation}, in a response with {Exceptions::Execution}, both with
           # the original exception in `cause`.
           #
-          # The cast runs after all checks and after `transform:`, which may have returned a value of the target type
-          # already.
+          # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
+          # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast
+          # as an `integer`. So is any other number: `7.6` gives the integer `7`. An object of a class that is not in
+          # the list above, such as a model, an array or a symbol, is rejected, and its methods are not called.
           #
           # @example
           #   string :starts_on, cast: :date
@@ -46,7 +48,7 @@ module Treaty
             # From type to type.
             CONVERSIONS = {
               integer: {
-                integer: ->(value:) { value },
+                integer: ->(value:) { Integer(value) },
                 string: ->(value:) { value.to_s },
                 boolean: ->(value:) { value != 0 },
                 date: ->(value:) { Tools::Iso8601.zone.at(value).to_date },
@@ -94,9 +96,6 @@ module Treaty
               private
 
               def parse_integer(value)
-                # `transform:` may have returned a number of another class.
-                return Integer(value) unless value.is_a?(String)
-
                 number = Integer(value, 10)
                 # Even with the base Ruby reads "1_000" and "0d10".
                 reject_value!(value, :integer) if value.match?(/[_d]/i)
@@ -105,7 +104,7 @@ module Treaty
               end
 
               def parse_boolean(value)
-                normalized = value.to_s.downcase.strip
+                normalized = value.downcase.strip
 
                 return true if %w[true 1 yes on].include?(normalized)
                 return false if %w[false 0 no off].include?(normalized)
@@ -114,8 +113,7 @@ module Treaty
               end
 
               def reject_value!(value, type)
-                # I18n calls whatever responds to `call`, and `transform:` may have returned such an object.
-                raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value: value.to_s, type:)
+                raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value:, type:)
               end
 
               def midnight_of(date)
@@ -140,7 +138,7 @@ module Treaty
                       I18n.t(
                         "treaty.attributes.modifiers.cast.invalid_type",
                         attribute: @attribute_name,
-                        type: target_type.class
+                        type: target_type.class.to_s
                       )
               end
 
@@ -189,7 +187,7 @@ module Treaty
             def transform_value(value, scope)
               return value if value.nil?
 
-              CONVERSIONS.dig(type_of(value), option_value).call(value:)
+              conversion_for(value).call(value:)
             rescue StandardError => e
               reject_conversion!(scope, value, e)
             end
@@ -214,9 +212,26 @@ module Treaty
               )
             end
 
-            # The type of the attribute, unless `transform:` has already returned the target type.
+            def conversion_for(value)
+              conversion = CONVERSIONS.dig(type_of(value), option_value)
+              return conversion if conversion
+
+              # The class stands in place of the value, since `to_s` of an unknown object may do anything.
+              raise ArgumentError,
+                    I18n.t(
+                      "treaty.attributes.modifiers.cast.invalid_value",
+                      value: text_of(value.class),
+                      type: option_value
+                    )
+            end
+
+            # A time with a zone is both `time` and `datetime`, so the order matters: the target, then the attribute.
             def type_of(value)
-              Validators::TypeValidator.match?(option_value, value) ? option_value : @attribute_type
+              return option_value if Validators::TypeValidator.match?(option_value, value)
+              return @attribute_type if Validators::TypeValidator.match?(@attribute_type, value)
+              return :integer if value.is_a?(Numeric)
+
+              ALLOWED_CAST_TYPES.find { |type| Validators::TypeValidator.match?(type, value) }
             end
 
             def conversion_supported?(from_type, to_type)

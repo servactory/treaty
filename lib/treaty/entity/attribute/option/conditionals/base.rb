@@ -15,6 +15,8 @@ module Treaty
           # `nil`. `->(**attributes)` takes everything that was sent. The names in the root and those of the objects are
           # symbols, everything inside of a value is as it came.
           #
+          # If the service returned an object and not a hash, the lambda gets only the declared fields of the root.
+          #
           # The lambda runs once for a place in the data, after the attributes without a condition have been checked.
           # Any result but `nil` and `false` counts as true.
           #
@@ -30,7 +32,9 @@ module Treaty
             # @return [Boolean] whether the lambda returned a true value
             # @raise [Exceptions::Base] if the lambda fails
             def truthy?(scope, key)
-              run(scope, key, scope.inputs) ? true : false
+              result = run(scope, key, scope.inputs)
+
+              !!result
             end
           end
         end

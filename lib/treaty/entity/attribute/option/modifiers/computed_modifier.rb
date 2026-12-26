@@ -9,8 +9,9 @@ module Treaty
           #
           # The lambda gets the fields of the root of the request, or of what the service returned, as they came:
           # before `transform:`, `cast:` and `default:`, together with those the contract does not declare.
-          # `->(post:)` takes one of them, `->(**attributes)` all, under symbols. In an element of an array the lambda
-          # sees the whole array, not its element.
+          # `->(post:)` takes one of them, `->(**attributes)` all, under symbols. If the service returned an object and
+          # not a hash, only its declared fields are there. In an element of an array the lambda sees the whole array,
+          # not its element.
           #
           # The result replaces whatever was sent for the attribute. What was sent is not checked, so a required
           # attribute does not need it. The result then goes through `transform:` and `cast:`, and `default:` replaces
@@ -43,7 +44,7 @@ module Treaty
                     I18n.t(
                       "treaty.attributes.modifiers.computed.invalid_type",
                       attribute: @attribute_name,
-                      type: computed_lambda.class
+                      type: computed_lambda.class.to_s
                     )
             end
 

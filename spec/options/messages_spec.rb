@@ -86,4 +86,77 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
       end
     end
   end
+
+  describe "as a lambda that returns something with a call method" do
+    field = proc { attribute(:title, :string, required: { is: true, message: -> { Greeting } }) }
+
+    before { stub_const("Greeting", Class.new { def self.call(*) = raise("Called") }) }
+
+    {
+      "in the root" => [field, { title: "" }, "Greeting"],
+      "in an array" => [
+        proc { array(:posts, &field) }, { posts: [{ title: "" }] }, "Error in array 'posts' at index 0: Greeting"
+      ]
+    }.each do |place, (declaration, data, text)|
+      it "shows its name without calling it in a request, #{place}" do
+        expect { build_contract(request: declaration).request(data) }
+          .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+      end
+
+      it "shows its name without calling it in a response, #{place}" do
+        expect { build_contract(response: declaration).respond(data) }
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1, response: #{text}")
+      end
+    end
+
+    it "shows the text of an object without calling it" do
+      greeting = Class.new do
+        def call(*) = raise("Called")
+        def to_s = "Enter a title"
+      end.new
+      contract = build_contract(request: proc { string :title, required: { is: true, message: -> { greeting } } })
+
+      expect { contract.request({ title: "" }) }
+        .to raise_with_status(Treaty::Exceptions::Validation, 422, "Enter a title")
+    end
+  end
+
+  describe "that is not written" do
+    it "does not ask a value for its text if the usual one does not show it" do
+      author = stub_const("Author", Class.new do
+        def to_s = raise(ActiveRecord::RecordNotFound, "Couldn't find Country")
+      end).new
+      contract = build_contract(response: proc { string :author })
+
+      expect { contract.respond({ author: }) }.to raise_with_status(
+        Treaty::Exceptions::Execution,
+        500,
+        "TestTreaty, version 1, response: Attribute 'author' must be a String, got Author"
+      )
+    end
+
+    describe "in a translation of the application" do
+      around do |example|
+        file = File.expand_path("../support/locales/de.yml", __dir__)
+        I18n.load_path << file
+        I18n.reload!
+        I18n.with_locale(:de) { example.run }
+      ensure
+        I18n.load_path.delete(file)
+        I18n.reload!
+      end
+
+      {
+        "format" => [{ format: :email }, "'ann' passt nicht zum Format email"],
+        "cast" => [{ cast: :integer }, "'ann' passt nicht zu integer"]
+      }.each do |option, (options, text)|
+        it "can show the value that #{option} rejected" do
+          contract = build_contract(request: proc { string :contact, **options })
+
+          expect { contract.request({ contact: "ann" }) }
+            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+        end
+      end
+    end
+  end
 end

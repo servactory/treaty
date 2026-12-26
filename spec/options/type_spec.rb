@@ -133,6 +133,25 @@ RSpec.describe "The type option" do # rubocop:disable RSpec/DescribeClass
         .to raise_mismatch("Attribute 'posts[1]' must be Account, got User")
     end
 
+    it "can be a module", :aggregate_failures do
+      type = stub_const("Publishable", Module.new)
+      account_class.include(type)
+      contract = build_contract(response: proc { object(:post, type:) { string :title } })
+
+      expect(contract.respond({ post: account_class.new("Hello") })).to eq(post: { title: "Hello" })
+      expect { contract.respond({ post: other_class.new("Hello") }) }
+        .to raise_mismatch("Attribute 'post' must be Publishable, got User")
+    end
+
+    it "can be a subclass of Hash", :aggregate_failures do
+      type = stub_const("Settings", Class.new(Hash))
+      contract = build_contract(response: proc { object(:post, type:) { string :title } })
+
+      expect(contract.respond({ post: type[title: "Hello"] })).to eq(post: { title: "Hello" })
+      expect { contract.respond({ post: { title: "Hello" } }) }
+        .to raise_mismatch("Attribute 'post' must be Settings, got Hash")
+    end
+
     it "gives message: both classes" do
       type = { is: account_class, message: ->(expected_type:, actual_type:) { [expected_type, actual_type].inspect } }
       contract = build_contract(response: proc { object(:post, type:) { string :title } })

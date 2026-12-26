@@ -106,7 +106,7 @@ module Treaty
                     I18n.t(
                       "treaty.attributes.validators.format.unknown_format",
                       attribute: @attribute_name,
-                      format_name:,
+                      format_name: format_name.to_s,
                       allowed: formats.keys.join(", ")
                     )
             end

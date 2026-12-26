@@ -13,6 +13,8 @@ module Treaty
           def initialize(attribute)
             @attribute = attribute
             @options = attribute.option_orchestrator
+            default = @options.default
+            @filled_by_default = !default.nil? && !default.nil_value?
             @block = attribute.collection_of_attributes.validator if attribute.nested?
           end
 
@@ -44,14 +46,15 @@ module Treaty
             return if @options.computed
 
             value = @options.incoming_value(value_from(scope))
-            return if value.nil? && @options.default
+            # Whether a lambda fills the attribute is known only when it runs, while the result is being built.
+            return if value.nil? && @filled_by_default
 
             @options.validate_value!(value, scope)
             validate_nested!(value, scope)
           end
 
-          # Checks a value that was not sent but comes from `default:` or `computed:`. Only the block of the attribute
-          # has a say in it, the options do not.
+          # Checks a value that was not sent but comes from `default:` or `computed:`. It has to suit the type,
+          # including the class from `type:`, and the block. The other options do not check it.
           #
           # @param value [Object]
           # @param scope [Scope]

@@ -11,6 +11,26 @@ module Treaty
         #
         # @api private
         class GroupValidator
+          class << self
+            # @param group [Attribute::Base]
+            # @param scope [Scope] the place where the group stands
+            # @return [Boolean] whether the group is optional and none of its attributes was sent
+            def skips?(group, scope)
+              group.optional? && group.collection_of_attributes.fields.none? { |field, _groups| scope.sent?(field) }
+            end
+
+            # The second pass asks this about a `default:` that turned out to be `nil`.
+            #
+            # @param attribute [Attribute::Base]
+            # @param scope [Scope] the place where the attribute stands
+            # @return [Boolean] whether the attribute is in a group that {.skips?} is true for
+            def skips_attribute?(attribute, scope)
+              scope.collection.fields.any? do |field, groups|
+                field.equal?(attribute) && groups.any? { |group| skips?(group, scope) }
+              end
+            end
+          end
+
           # @param attribute [Attribute::Base]
           def initialize(attribute)
             @attribute = attribute
@@ -37,11 +57,7 @@ module Treaty
           private
 
           def validate_fields!(scope)
-            @block.validate!(scope) unless @attribute.optional? && empty?(scope)
-          end
-
-          def empty?(scope)
-            @attribute.collection_of_attributes.fields.none? { |field, _groups| scope.sent?(field) }
+            @block.validate!(scope) unless self.class.skips?(@attribute, scope)
           end
         end
       end

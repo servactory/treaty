@@ -6,9 +6,10 @@ module Treaty
       module Tools
         # Reads dates and times from strings for `format:` and `cast:`, so that both accept the same strings.
         #
-        # A string is read as a whole and nothing in it is guessed: a date needs a year of four digits, a month and
-        # a day. Besides ISO 8601, a space may stand in place of `T`, ` UTC` in place of `Z`, and a time without a date
-        # may be written as `10:30 AM`.
+        # A string is read as a whole and nothing in it is guessed: a date needs a year of four digits and a day, given
+        # by its month (`2025-01-15`), by its week (`2025-W03-3`) or by its number in the year (`2025-015`). Besides
+        # ISO 8601, a space may stand in place of `T`, ` UTC` in place of `Z`, and a time without a date may be written
+        # as `10:30 AM`.
         #
         # A string with an offset keeps it. Without one the time is in `Time.zone`, or in UTC if there is no such zone,
         # as in a process without an application. The zone of the server is never used.

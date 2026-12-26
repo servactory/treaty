@@ -13,7 +13,8 @@ module Treaty
         #
         # - `attribute` - the name of the attribute, a `Symbol`
         # - `value` - what was rejected; `transform:` and `computed:` do not pass it
-        # - `expected_type` and `actual_type` - for the type, a `Symbol` and a `Class`
+        # - `expected_type` and `actual_type` - for the type. The first is the type of the attribute, a `Symbol`, or
+        #   the class or the module that `type:` names, except `Hash`. The second is the class of the value
         # - `allowed_values` - for `in:`
         # - `format_name` - for `format:`
         # - `from` and `to` - for `cast:`, the names of the types
@@ -27,7 +28,7 @@ module Treaty
         # What the client sent is rejected with {Exceptions::Validation}. For what the service returned the same text
         # is raised as {Exceptions::Execution}, together with the class and the version of the contract.
         #
-        # `as:` and `default:` accept `message:` but never use it.
+        # `as:`, `default:`, `if:` and `unless:` accept `message:` but never use it.
         #
         # @example
         #   string :title, required: { is: true, message: "Enter a title" }
@@ -158,9 +159,13 @@ module Treaty
 
           def custom_text_for(scope, details)
             message = custom_message
-            return message unless message.respond_to?(:call)
+            if message.respond_to?(:call)
+              message = Treaty::Arguments.call(message, { attribute: @attribute_name, **details })
+            end
+            return unless message
 
-            Treaty::Arguments.call(message, { attribute: @attribute_name, **details })
+            # The text may become a part of another one, and I18n calls whatever responds to `call`.
+            message.to_s
           rescue StandardError => e
             text = usual_text_for(scope, "treaty.attributes.options.message_evaluation_error", { error: e.message })
             Treaty::Boundary.report(text, e)
@@ -175,9 +180,10 @@ module Treaty
             )
           end
 
-          # I18n calls whatever responds to `call`, so it gets only strings.
+          # I18n calls a lambda only if the text shows its name. So `to_s` of a rejected value does not run, and
+          # cannot fail, unless a text or a translation contains `%{value}`.
           def texts_of(details)
-            details.transform_values { |detail| text_of(detail) }
+            details.transform_values { |detail| ->(*) { text_of(detail) } }
           end
 
           def text_of(detail)

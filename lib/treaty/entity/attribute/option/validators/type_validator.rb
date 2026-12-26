@@ -18,6 +18,7 @@ module Treaty
           # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
           #
           # With `type: Account` an `object` must be an `Account` or its subclass, and with `type: Hash` only a hash.
+          # A module works as well: the object must include it.
           #
           # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
           # checked, {RequiredValidator} decides about it.
@@ -109,7 +110,7 @@ module Treaty
             end
 
             def object_class
-              option_value if option_value.is_a?(Class)
+              option_value if option_value.is_a?(Module)
             end
 
             def mismatch!(value, scope)
@@ -120,6 +121,11 @@ module Treaty
                 expected_type: @attribute_type,
                 actual_type: value.class
               )
+            end
+
+            # In a text any hash is a `Hash`, but the class from `type:` is named exactly: its subclass is expected.
+            def texts_of(details)
+              { **super, expected_type: ->(*) { details.fetch(:expected_type).to_s } }
             end
           end
         end

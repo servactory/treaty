@@ -9,7 +9,7 @@ module Treaty
         # the array.
         #
         # The values are those that were sent, before `transform:`, `cast:` and `default:`, together with undeclared
-        # ones.
+        # ones. Only if the root of a response is an object and not a hash, its undeclared fields are not known.
         #
         # {Arguments} reads only the names a lambda accepts, so nothing is collected in advance.
         #

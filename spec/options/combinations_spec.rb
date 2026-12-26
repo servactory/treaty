@@ -165,33 +165,100 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
                       rejects: ["1,2"], message: "Enter a number"
     end
 
-    describe "with a transform that returns an object with a call method" do
-      it "rejects the request with the text of the object and does not call it", :aggregate_failures do
-        callable = instance_double(Proc, call: "no", to_s: "callable")
-        contract = build_contract(request: proc { string :field, transform: ->(**) { callable }, cast: :boolean })
+    sources = %i[transform computed]
 
-        expect { contract.request({ field: "yes" }) }
-          .to raise_with_status(
-            Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'field' from 'string' to 'boolean'"
-          ).caused_by(ArgumentError, "Cannot convert 'callable' to boolean")
-        expect(callable).not_to have_received(:call)
+    {
+      "\"7\" to an integer" => [:integer, "7", :integer, 7],
+      "7.6 to an integer" => [:integer, 7.6, :integer, 7],
+      "7 to a string" => [:string, 7, :string, "7"],
+      "\"0\" to a boolean" => [:integer, "0", :boolean, false],
+      "a string to a date" => [:date, "2025-01-15", :date, Date.new(2025, 1, 15)],
+      "7 from a date to a string" => [:date, 7, :string, "7"]
+    }.each do |title, (type, returned, to, received)|
+      sources.each do |option|
+        it "converts what #{option} returned by its own class: #{title}", :aggregate_failures do
+          data = { field: TypeCatalog.fetch(type).valid.first }
+          declaration = proc { attribute(:field, type, option => ->(**) { returned }, cast: to) }
+
+          expect(build_contract(request: declaration).request(data)).to eql(field: received)
+          expect(build_contract(response: declaration).respond(data)).to eql(field: received)
+        end
       end
     end
 
-    describe "with a transform that returns a value without the method cast calls" do
-      it "rejects the request and keeps NoMethodError as the cause", :aggregate_failures do
-        contract = build_contract(request: proc { date :starts_on, transform: ->(**) { 1 }, cast: :string })
+    { integer: [1, "abc"], date: [Date.new(2025, 1, 15), "junk"] }.each do |type, (sent, returned)|
+      describe "with #{returned.inspect} in place of #{type}" do
+        let(:lambda_of_contract) { ->(**) { returned } }
+        let(:text) { "Cast failed for attribute 'field' from '#{type}' to '#{type}'" }
 
-        expect { contract.request({ starts_on: Date.new(2025, 1, 15) }) }.to raise_error(
-          an_instance_of(Treaty::Exceptions::Validation).and(having_attributes(cause: a_kind_of(NoMethodError)))
-        )
-        expect(contract).not_to be_called
+        it "rejects the request if transform returned it" do
+          transform = lambda_of_contract
+          contract = build_contract(request: proc { attribute(:field, type, transform:, cast: type) })
+
+          expect { contract.request({ field: sent }) }
+            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+        end
+
+        it "blames the contract and not the client if computed returned it" do
+          computed = lambda_of_contract
+          contract = build_contract(request: proc { attribute(:field, type, computed:, cast: type) })
+
+          expect { contract.request({}) }.to raise_with_status(
+            Treaty::Exceptions::Execution,
+            500,
+            "TestTreaty, version 1: Option 'computed' returned a wrong value. #{text}"
+          )
+        end
+      end
+    end
+
+    describe "with a value of a class that cast does not know" do
+      let(:account) do
+        stub_const("Account", Class.new do
+          %i[call to_s to_str to_i to_int iso8601 to_date to_time to_datetime].each do |name|
+            define_method(name) { |*| raise ActiveRecord::RecordNotFound, "Called #{name}" }
+          end
+        end).new
+      end
+
+      %i[integer string boolean date time datetime].each do |to|
+        it "rejects the request and does not call the methods of an object, to #{to}" do
+          returned = account
+          contract = build_contract(request: proc { string :field, transform: ->(**) { returned }, cast: to })
+
+          expect { contract.request({ field: "Hello" }) }.to raise_with_status(
+            Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'field' from 'string' to '#{to}'"
+          ).caused_by(ArgumentError, "Cannot convert 'Account' to #{to}")
+        end
       end
 
       it "rejects the response" do
-        contract = build_contract(response: proc { date :starts_on, transform: ->(**) { 1 }, cast: :string })
+        returned = account
+        contract = build_contract(response: proc { date :field, transform: ->(**) { returned }, cast: :string })
 
-        expect(contract).to reject_response({ starts_on: Date.new(2025, 1, 15) })
+        expect { contract.respond({ field: Date.new(2025, 1, 15) }) }.to raise_with_status(
+          Treaty::Exceptions::Execution,
+          500,
+          "TestTreaty, version 1, response: Cast failed for attribute 'field' from 'date' to 'string'"
+        ).caused_by(ArgumentError, "Cannot convert 'Account' to string")
+      end
+
+      { "an array" => [["1"], "Array"], "a symbol" => [:yes, "Symbol"] }.each do |title, (returned, name)|
+        it "rejects #{title}" do
+          contract = build_contract(request: proc { string :field, transform: ->(**) { returned }, cast: :boolean })
+
+          expect { contract.request({ field: "Hello" }) }.to raise_with_status(
+            Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'field' from 'string' to 'boolean'"
+          ).caused_by(ArgumentError, "Cannot convert '#{name}' to boolean")
+        end
+      end
+
+      it "rejects a value of a known class if there is no such conversion" do
+        contract = build_contract(request: proc { string :field, transform: ->(**) { true }, cast: :date })
+
+        expect { contract.request({ field: "Hello" }) }.to raise_with_status(
+          Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'field' from 'string' to 'date'"
+        ).caused_by(ArgumentError, "Cannot convert 'TrueClass' to date")
       end
     end
   end
@@ -213,6 +280,21 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
       it_behaves_like "an option on every level", :string,
                       { computed: ->(**) { "unknown" }, format: :email, required: false },
                       passes: { "ann@example.com" => "unknown" }
+    end
+  end
+
+  describe "computed next to a required attribute whose default is nil" do
+    title = proc { string :title, :required, default: nil }
+    slug = proc { string :slug, computed: ->(title:) { title.upcase } }
+
+    { "after" => [title, slug], "before" => [slug, title] }.each do |place, fields|
+      it "does not run if that attribute was not sent, #{place} it" do
+        contract = build_contract(request: proc { fields.each { |field| instance_eval(&field) } })
+
+        expect { contract.request({}) }.to raise_with_status(
+          Treaty::Exceptions::Validation, 422, "Attribute 'title' is required but was not provided or is empty"
+        )
+      end
     end
   end
 

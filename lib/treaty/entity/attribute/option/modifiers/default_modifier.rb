@@ -18,7 +18,8 @@ module Treaty
           # The default is applied after `transform:` and `cast:`, so write it in the type they give. It is not
           # checked, with two exceptions. For an object or an array it goes through the block, which fills in
           # the defaults inside, and one that does not match the block raises {Exceptions::Definition}. And `nil` does
-          # not fill a required attribute, unless it has `computed:`; any other default does.
+          # not fill a required attribute, unless it has `computed:` or stands in an optional group, `object :_self`,
+          # for which nothing was sent; any other default does.
           #
           # A failed lambda raises {Exceptions::Execution}, because the client cannot fix it. In a request an exception
           # that has a status in Rails, such as `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that
@@ -32,6 +33,11 @@ module Treaty
             #
             # @return [void]
             def validate_schema!; end
+
+            # @return [Boolean] whether the default is `nil` itself. What a lambda returns is known only after it runs.
+            def nil_value?
+              option_value.nil?
+            end
 
             # @param value [Object]
             # @param scope [Validation::Scope]

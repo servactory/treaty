@@ -75,11 +75,15 @@ module Treaty
             value = default.transform_value(nil, scope)
 
             if value.nil?
-              @options.required.validate_value!(nil, scope) unless @options.computed
+              @options.required.validate_value!(nil, scope) if required?(scope)
               return
             end
 
             through_block(value, default.scope_for(scope))
+          end
+
+          def required?(scope)
+            @options.required.required? && !@options.computed && !GroupValidator.skips_attribute?(@attribute, scope)
           end
 
           def through_block(value, scope)

@@ -14,6 +14,43 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
 
   def in_response(text) = "TestTreaty, version 1, response: #{text}"
 
+  describe "with a definition whose class has a call method" do
+    before { stub_const("Slug", Class.new { def self.call(*) = raise("Called") }) }
+
+    {
+      transform: "Option 'transform' for attribute 'title' must be a Proc or Lambda. Got: Slug",
+      computed: "Option 'computed' for attribute 'title' must be a Proc or Lambda. Got: Slug",
+      if: "Option 'if' for attribute 'title' must be a Proc or Lambda. Got: Slug",
+      unless: "Option 'unless' for attribute 'title' must be a Proc or Lambda. Got: Slug",
+      as: "Option 'as' for attribute 'title' must be a Symbol. Got: Slug",
+      cast: "Option 'cast' for attribute 'title' must be a Symbol. Got: Slug"
+    }.each do |option, text|
+      it "names the class for #{option} and does not call it" do
+        contract = build_contract(request: proc { string :title, option => Slug.new })
+
+        expect { contract.request({ title: "Hello" }) }
+          .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+      end
+    end
+
+    {
+      "a class" => -> { Slug },
+      "a lambda" => -> { ->(value) { value.start_with?("a") } }
+    }.each do |title, format|
+      it "shows what is written for format and does not call it: #{title}" do
+        format = format.call
+        contract = build_contract(request: proc { string :title, format: })
+
+        expect { contract.request({ title: "Hello" }) }.to raise_with_status(
+          Treaty::Exceptions::Validation,
+          422,
+          "Unknown format '#{format}' for attribute 'title'. " \
+          "Allowed formats: uuid, email, password, duration, date, datetime, time, boolean"
+        )
+      end
+    end
+  end
+
   describe "with a value that does not match" do
     checks = {
       "required" => [

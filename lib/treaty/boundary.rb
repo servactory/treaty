@@ -17,8 +17,12 @@ module Treaty
   #
   # @api private
   module Boundary
-    # Compared by the exact class: a nested contract raises only these. Their subclasses belong to the application,
-    # which raises them to reject the request itself.
+    # What a nested contract raises when it does not accept the data or the version it was called with. Its caller
+    # passed them, so the client of the outer contract is not to blame.
+    #
+    # {Exceptions::Rejection} and {Exceptions::Failure} also come out of a nested contract, but they are left out on
+    # purpose: there code of the application has refused, and the outer request is refused too. Classes are compared
+    # exactly for the same reason: only the application raises subclasses of these.
     NESTED_REJECTIONS = [
       Exceptions::Validation,
       Exceptions::SpecifiedVersionNotFound,

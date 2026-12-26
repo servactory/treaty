@@ -30,7 +30,7 @@ module Treaty
                     I18n.t(
                       "treaty.attributes.conditionals.unless.invalid_type",
                       attribute: @attribute_name,
-                      type: conditional_lambda.class
+                      type: conditional_lambda.class.to_s
                     )
             end
 

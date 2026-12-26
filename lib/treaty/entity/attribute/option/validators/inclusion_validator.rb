@@ -63,7 +63,7 @@ module Treaty
 
             # The usual text lists the values. An array in the list is one of them and keeps its brackets.
             def texts_of(details)
-              { **super, allowed_values: option_value.map { |allowed| text_of(allowed) }.join(", ") }
+              { **super, allowed_values: ->(*) { option_value.map { |allowed| text_of(allowed) }.join(", ") } }
             end
           end
         end

@@ -4,3 +4,8 @@ de:
       validators:
         required:
           blank: "Das Feld '%{attribute}' fehlt"
+        format:
+          mismatch: "'%{value}' passt nicht zum Format %{format_name}"
+      modifiers:
+        cast:
+          conversion_error: "'%{value}' passt nicht zu %{to}"

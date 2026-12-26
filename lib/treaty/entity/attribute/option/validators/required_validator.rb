@@ -38,13 +38,14 @@ module Treaty
               reject!(scope, "treaty.attributes.validators.required.blank", value:)
             end
 
-            private
-
+            # @return [Boolean]
             def required?
               return false if @option_schema.nil?
 
               option_value == true
             end
+
+            private
 
             def present?(value)
               case value

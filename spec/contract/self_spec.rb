@@ -118,6 +118,46 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
+    { "nil" => nil, "a lambda that returns nil" => -> {} }.each do |title, default|
+      describe "if it is optional and the default of a required attribute is #{title}" do
+        let(:declaration) do
+          proc do
+            object :_self, :optional do
+              string(:note, :required, default:)
+              string :kind, :optional
+            end
+          end
+        end
+        let(:text) { "Attribute 'note' is required but was not provided or is empty" }
+
+        it "fills in nil if nothing was sent" do
+          expect(build_contract(request: declaration).request({})).to eq(note: nil)
+        end
+
+        it "fills in nil in a response" do
+          expect(build_contract(response: declaration).respond({})).to eq(note: nil, kind: nil)
+        end
+
+        it "fills in nil for an attribute of a group inside of it" do
+          contract = build_contract(
+            request: proc { object(:_self, :optional) { object(:_self) { string(:note, :required, default:) } } }
+          )
+
+          expect(contract.request({})).to eq(note: nil)
+        end
+
+        it "requires the attribute if another one was sent" do
+          expect { build_contract(request: declaration).request({ kind: "draft" }) }
+            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+        end
+
+        it "requires the attribute in a response if the service returned another one" do
+          expect { build_contract(response: declaration).respond({ kind: "draft" }) }
+            .to raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1, response: #{text}")
+        end
+      end
+    end
+
     it "is required in a response too unless the author made it optional" do
       contract = build_contract(response: proc { object(:_self) { string :signature, :required } })
 

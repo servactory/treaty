@@ -290,7 +290,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
   describe "of a value whose own method raises" do
     it "rejects the request and keeps the error as the cause", :aggregate_failures do
       error = RuntimeError.new("Calendar is closed")
-      broken = Object.new.tap { |object| object.define_singleton_method(:iso8601) { raise error } }
+      broken = Class.new(Date) { define_method(:iso8601) { raise error } }.new(2025, 1, 15)
       contract = build_contract(request: proc { time :starts_at, transform: ->(**) { broken }, cast: :string })
 
       expect { contract.request({ starts_at: Time.utc(2025, 1, 15, 10, 30) }) }.to raise_error(

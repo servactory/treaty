@@ -1,8 +1,18 @@
 # frozen_string_literal: true
 
-require "treaty/support/loader"
+require "forwardable"
+require "uri"
 
-module Treaty
-end
+require "zeitwerk"
+
+require "active_support/all"
+
+loader = Zeitwerk::Loader.for_gem
+loader.inflector.inflect(
+  "dsl" => "DSL"
+)
+loader.setup
+
+module Treaty; end
 
 require "treaty/engine" if defined?(Rails::Engine)

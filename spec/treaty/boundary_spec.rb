@@ -1,0 +1,455 @@
+# frozen_string_literal: true
+
+RSpec.describe Treaty::Boundary do
+  let(:log) { StringIO.new }
+  let(:reports) { [] }
+  let(:subscriber) do
+    reports = self.reports
+
+    Class.new do
+      define_method(:report) { |error, handled:, **| reports << { error:, handled: } }
+    end.new
+  end
+
+  let(:message) do
+    lambda do |exception:, **|
+      I18n.t("treaty.execution.service_error", treaty: "Posts::ShowTreaty", version: "2", exception:)
+    end
+  end
+
+  before do
+    logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
+    allow(Rails).to receive(:logger).and_return(logger)
+    Rails.error.subscribe(subscriber)
+  end
+
+  after { Rails.error.unsubscribe(subscriber) }
+
+  def run(refusal: true, refuse: nil, &)
+    described_class.call(message, refusal:, refuse:, &)
+  end
+
+  # The exception that comes out of the boundary.
+  def outcome(...)
+    run(...)
+    nil
+  rescue StandardError => e
+    e
+  end
+
+  def fail_service(&block)
+    Class.new(ApplicationService::Base) do
+      make :run
+      define_method(:run, &block)
+      private :run
+    end
+  end
+
+  def wrap_service(&block)
+    Class.new(ApplicationService::Base) do
+      stage do
+        wrap_in ->(methods:, **) { methods.call }
+        make :run
+      end
+
+      define_method(:run, &block)
+      private :run
+    end
+  end
+
+  def define_error(name, parent = StandardError)
+    stub_const(name, Class.new(parent))
+  end
+
+  it "returns what the block returns" do
+    expect(run { { id: "1" } }).to eq(id: "1")
+  end
+
+  it "does not ask for the message if nothing fails" do
+    expect(described_class.call(->(**) { raise "not expected" }) { :ok }).to eq(:ok)
+  end
+
+  shared_examples "a silent outcome" do
+    it "writes nothing to the log and reports nothing", :aggregate_failures do
+      result
+
+      expect(log.string).to eq("")
+      expect(reports).to be_empty
+    end
+  end
+
+  describe "a refusal of the service" do
+    describe "fail! of Servactory" do
+      let(:service) { fail_service { fail!(:conflict, message: "Sold out", meta: { id: 1 }) } }
+
+      context "when a refusal is possible" do
+        subject(:result) { outcome { service.call! } }
+
+        it "is a Failure with the same text", :aggregate_failures do
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(message: "Sold out")
+          expect(result.cause).to be_a(Servactory::Exceptions::Failure) & have_attributes(type: :conflict)
+        end
+
+        it_behaves_like "a silent outcome"
+      end
+
+      context "when the service has already answered" do
+        subject(:result) { outcome(refusal: false) { service.call! } }
+
+        it "is an Execution" do
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised ApplicationService::Exceptions::Failure",
+            cause: a_kind_of(Servactory::Exceptions::Failure)
+          )
+        end
+
+        it_behaves_like "a silent outcome"
+      end
+    end
+
+    describe "a Failure raised by hand" do
+      let(:failure) { Treaty::Exceptions::Failure.new("Sold out") }
+
+      context "when a refusal is possible" do
+        subject(:result) { outcome { raise failure } }
+
+        it "passes through" do
+          expect(result).to equal(failure)
+        end
+
+        it_behaves_like "a silent outcome"
+      end
+
+      context "when the service has already answered" do
+        subject(:result) { outcome(refusal: false) { raise failure } }
+
+        it "is an Execution without a cause" do
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Failure (Sold out)",
+            cause: nil
+          )
+        end
+
+        it_behaves_like "a silent outcome"
+      end
+
+      it "passes through as a subclass, even of an exception that a nested contract raises" do
+        quota = define_error("QuotaExceeded", Treaty::Exceptions::Deprecated).new("No more posts today")
+
+        expect(outcome { raise quota }).to equal(quota)
+      end
+    end
+
+    it "passes a Rejection of a nested contract through with its cause" do
+      missing = ActiveRecord::RecordNotFound.new("Couldn't find Post")
+      nested = outcome { run { raise missing } }
+
+      expect(nested).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(cause: missing)
+    end
+  end
+
+  describe "an exception with a status in Rails" do
+    let(:missing) { ActiveRecord::RecordNotFound.new("Couldn't find Post with 'id'=7") }
+
+    context "when a refusal is possible" do
+      subject(:result) { outcome { raise missing } }
+
+      it "is a Rejection with that status", :aggregate_failures do
+        expect(result).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(
+          message: "Request rejected: Not Found",
+          cause: missing
+        )
+        expect(result.status).to eq(404)
+      end
+
+      it "writes the reason and the place to the log and reports nothing", :aggregate_failures do
+        result
+
+        expect(log.string).to match(
+          /\AINFO\ Posts::ShowTreaty,\ version\ 2:\ Service\ raised\ ActiveRecord::RecordNotFound
+          \ \(Couldn't\ find\ Post\ with\ 'id'=7\),\ #{Regexp.escape(__FILE__)}:\d+:in\ [^\n]+\n\z/x
+        )
+        expect(reports).to be_empty
+      end
+    end
+
+    context "when the service has already answered" do
+      subject(:result) { outcome(refusal: false) { raise missing } }
+
+      it "is an Execution without a cause that keeps the backtrace", :aggregate_failures do
+        expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+          message: "Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound " \
+                   "(Couldn't find Post with 'id'=7)",
+          cause: nil
+        )
+        expect(result.backtrace).to eq(missing.backtrace)
+      end
+
+      it_behaves_like "a silent outcome"
+    end
+
+    it "shows the line of the application in the log rather than the one of a library" do
+      missing.set_backtrace(["/gems/core.rb:1:in 'find'", "#{Rails.root}/app/services/show.rb:7:in 'call'"])
+
+      outcome { raise missing }
+
+      expect(log.string).to end_with("(Couldn't find Post with 'id'=7), app/services/show.rb:7:in 'call'\n")
+    end
+
+    it "adds the exception to a text that does not name it" do
+      result = begin
+        described_class.call(->(**) { "Computed failed for attribute 'author'" }, refusal: false) { raise missing }
+      rescue Treaty::Exceptions::Execution => e
+        e
+      end
+
+      expect(result.message).to eq(
+        "Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
+      )
+    end
+
+    it "is found by the status the application gave it" do
+      define_error("OutOfStock")
+      statuses = ActionDispatch::ExceptionWrapper.rescue_responses
+      statuses["OutOfStock"] = 404
+
+      expect(outcome { raise OutOfStock }).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(
+        message: "Request rejected: Not Found",
+        status: 404
+      )
+    ensure
+      statuses.delete("OutOfStock")
+    end
+  end
+
+  describe "a request rejected by a nested contract" do
+    let(:contract) { build_contract(request: proc { string :title, :required }) }
+    let(:text) { "Attribute 'title' is required but was not provided or is empty" }
+
+    [true, false].each do |refusal|
+      context "with refusal: #{refusal}" do
+        subject(:result) { outcome(refusal:) { contract.call } }
+
+        it "is an Execution without a cause" do
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Validation (#{text})",
+            cause: nil
+          )
+        end
+
+        it_behaves_like "a silent outcome"
+
+        it "is an Execution for a version that cannot be used" do
+          errors = [
+            Treaty::Exceptions::SpecifiedVersionNotFound,
+            Treaty::Exceptions::VersionNotFound,
+            Treaty::Exceptions::Deprecated
+          ]
+
+          expect(errors.map { |error| outcome(refusal:) { raise error, "No version" } })
+            .to all(be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil))
+        end
+      end
+    end
+  end
+
+  describe "any other StandardError" do
+    let(:error) { KeyError.new("key not found: :secret") }
+
+    [true, false].each do |refusal|
+      context "with refusal: #{refusal}" do
+        subject(:result) { outcome(refusal:) { raise error } }
+
+        it "is an Execution that shows only the class and keeps the error in cause" do
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised KeyError",
+            cause: error
+          )
+        end
+
+        it_behaves_like "a silent outcome"
+
+        it "has no cause if the error itself was caused by one with a status" do
+          result = outcome(refusal:) do
+            raise ActiveRecord::RecordNotFound
+          rescue ActiveRecord::RecordNotFound
+            raise error
+          end
+
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)",
+            cause: nil
+          )
+        end
+
+        it "passes an Execution and a Definition through", :aggregate_failures do
+          [Treaty::Exceptions::Execution, Treaty::Exceptions::Definition].each do |exception|
+            error = exception.new("Broken")
+
+            expect(outcome(refusal:) { raise error }).to equal(error)
+          end
+        end
+      end
+    end
+
+    it "gives the text of the error to the message" do
+      message = ->(exception:, error:) { "#{exception} | #{error}" }
+
+      expect { described_class.call(message) { raise error } }
+        .to raise_error(Treaty::Exceptions::Execution, "KeyError | key not found: :secret")
+    end
+  end
+
+  describe "an exception that is not a StandardError" do
+    [true, false].each do |refusal|
+      [NotImplementedError, SyntaxError, SystemExit].each do |exception|
+        it "lets #{exception} through with refusal: #{refusal}", :aggregate_failures do
+          error = exception.new
+
+          expect { run(refusal:) { raise error } }.to raise_error(exception) { |raised| expect(raised).to equal(error) }
+          expect(log.string).to eq("")
+          expect(reports).to be_empty
+        end
+      end
+    end
+  end
+
+  describe "fail! that Servactory made of another exception" do
+    it "is judged by the original exception inside wrap_in", :aggregate_failures do
+      broken = wrap_service { raise KeyError, "key not found: :secret" }
+      missing = wrap_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
+
+      expect(outcome { broken.call! }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+        message: "Posts::ShowTreaty, version 2: Service raised KeyError",
+        cause: a_kind_of(KeyError)
+      )
+      expect(outcome { missing.call! }).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(
+        message: "Request rejected: Not Found",
+        cause: a_kind_of(ActiveRecord::RecordNotFound)
+      )
+    end
+
+    it "stays a Failure if fail! was called inside wrap_in", :aggregate_failures do
+      service = wrap_service { fail!(message: "Sold out") }
+      by_hand = wrap_service { raise Treaty::Exceptions::Failure, "Sold out" }
+
+      expect([outcome { service.call! }, outcome { by_hand.call! }])
+        .to all(be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(message: "Sold out"))
+    end
+
+    it "is an Execution for a nested contract inside wrap_in" do
+      contract = build_contract(request: proc { string :title, :required })
+      service = wrap_service { contract.call }
+
+      expect(outcome { service.call! })
+        .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil)
+    end
+
+    it "is judged by the original exception if fail_on! kept its text" do
+      service = fail_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
+      service.class_eval { fail_on! ActiveRecord::RecordNotFound }
+
+      expect(outcome { service.call! })
+        .to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(status: 404)
+    end
+
+    it "is a Failure if fail_on! gave it a text" do
+      service = fail_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
+      service.class_eval { fail_on!(ActiveRecord::RecordNotFound) { |exception:| "No post: #{exception.class}" } }
+
+      expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(
+        message: "No post: ActiveRecord::RecordNotFound"
+      )
+    end
+
+    it "is an Execution for a misspelled output of a result" do
+      service = Class.new(ApplicationService::Base) do
+        output :post, type: String
+        make :assign_post
+        define_method(:assign_post) { outputs.post = "Post" }
+      end
+
+      expect(outcome { service.call!.psot }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+        message: "Posts::ShowTreaty, version 2: Service raised NoMethodError",
+        cause: a_kind_of(NoMethodError)
+      )
+    end
+
+    it "is a Failure if the service wrote something else in meta" do
+      service = fail_service { fail!(message: "Sold out", meta: "none") }
+
+      expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure)
+    end
+  end
+
+  describe "refuse" do
+    let(:asked) { [] }
+    let(:refuse) do
+      lambda do |error, status|
+        asked << [error.class, status]
+        "Enter another title"
+      end
+    end
+
+    it "turns an exception into a Validation with its text", :aggregate_failures do
+      result = outcome(refuse:) { raise KeyError, "key not found: :secret" }
+
+      expect(result).to be_an_instance_of(Treaty::Exceptions::Validation) & have_attributes(
+        message: "Enter another title",
+        cause: a_kind_of(KeyError)
+      )
+      expect(asked).to eq([[KeyError, false]])
+      expect(log.string).to start_with(
+        "INFO Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret), #{__FILE__}:"
+      )
+      expect(log.string.lines.size).to eq(1)
+      expect(reports).to be_empty
+    end
+
+    it "is told that the exception has a status in Rails", :aggregate_failures do
+      expect(outcome(refuse:) { raise ActiveRecord::RecordNotFound }).to be_an_instance_of(Treaty::Exceptions::Validation)
+      expect(asked).to eq([[ActiveRecord::RecordNotFound, true]])
+    end
+
+    it "is told that a request rejected by a nested contract has no status", :aggregate_failures do
+      result = outcome(refuse:) { raise Treaty::Exceptions::Validation, "Nested" }
+
+      expect(result).to have_attributes(message: "Enter another title", cause: have_attributes(message: "Nested"))
+      expect(asked).to eq([[Treaty::Exceptions::Validation, false]])
+    end
+
+    it "changes nothing if it returns nil", :aggregate_failures do
+      refuse = ->(_error, _status) {}
+
+      expect(outcome(refuse:) { raise KeyError }).to be_an_instance_of(Treaty::Exceptions::Execution)
+      expect(outcome(refuse:) { raise ActiveRecord::RecordNotFound })
+        .to be_an_instance_of(Treaty::Exceptions::Rejection)
+    end
+
+    it "is not asked about a refusal of the service", :aggregate_failures do
+      service = fail_service { fail!(message: "Sold out") }
+
+      expect(outcome(refuse:) { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure)
+      expect(asked).to be_empty
+    end
+
+    it "is not asked once the service has answered", :aggregate_failures do
+      expect(outcome(refusal: false, refuse:) { raise KeyError }).to be_an_instance_of(Treaty::Exceptions::Execution)
+      expect(asked).to be_empty
+    end
+  end
+
+  describe ".report" do
+    it "writes one error to the log and reports it as handled", :aggregate_failures do
+      error = outcome { raise Treaty::Exceptions::Failure, "No text" }
+
+      described_class.report("Message of 'title' failed", error)
+
+      expect(log.string).to start_with(
+        "ERROR Message of 'title' failed. Treaty::Exceptions::Failure (No text), #{__FILE__}:"
+      )
+      expect(log.string.lines.size).to eq(1)
+      expect(reports).to eq([{ error:, handled: true }])
+    end
+  end
+end

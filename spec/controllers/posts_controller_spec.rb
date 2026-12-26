@@ -323,19 +323,8 @@ RSpec.describe PostsController do
   describe "#invalid_class" do
     subject(:perform) { get :invalid_class }
 
-    let(:expectation) do
-      {
-        error: {
-          message: "Invalid class name: Posts::InvalidClassTreaty"
-        }
-      }
-    end
-
-    it "renders HTTP 500 Internal Server Error" do
-      expect(perform).to(
-        have_http_status(:internal_server_error) &
-          have_json_body(expectation)
-      )
+    it "raises an error that the controller does not handle" do
+      expect { perform }.to raise_error(Treaty::Exceptions::ClassName, "Invalid class name: Posts::InvalidClassTreaty")
     end
   end
 end

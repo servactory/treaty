@@ -144,6 +144,8 @@ en:
       servactory_output_error: "%{message}"
       servactory_failure_error: "%{message}"
       regular_service_error: "%{message}"
+      service_error: "%{treaty}, version %{version}: Service raised %{exception}"
+      request_rejected: "Request rejected: %{reason}"
 
     # ============================================================================
     # Controller DSL: Rails controller integration

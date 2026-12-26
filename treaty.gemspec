@@ -27,7 +27,7 @@ Gem::Specification.new do |spec|
   spec.files = Dir["config/**/*", "lib/**/*", "Rakefile", "README.md"]
   spec.require_paths = ["lib"]
 
-  spec.required_ruby_version = Gem::Requirement.new(">= 3.2")
+  spec.required_ruby_version = Gem::Requirement.new(">= 3.3")
 
   spec.add_dependency "i18n", ">= 1.14"
   spec.add_dependency "rails", ">= 7.1"

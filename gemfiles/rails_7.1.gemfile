@@ -4,6 +4,8 @@
 
 source "https://rubygems.org"
 
+gem "json", "< 3"
+gem "ostruct", ">= 0.6"
 gem "rails", "~> 7.1.0"
 gem "sqlite3", ">= 2.1"
 

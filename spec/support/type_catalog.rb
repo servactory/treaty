@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Values of every attribute type. The list of types comes from the library and the values are written by hand:
-# a new type without an entry here raises `KeyError` in the examples that go through all types.
+# Values of every attribute type. The list of types comes from the library and the values are written by hand.
+# While a new type has no entry here, the spec files that go through all types fail to load with `KeyError`.
 module TypeCatalog
   # Values of one type.
   #

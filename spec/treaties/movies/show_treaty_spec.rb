@@ -677,7 +677,7 @@ RSpec.describe Movies::ShowTreaty do
       }
     end
 
-    context "with version 1, whose service finds no movie" do
+    context "with version 1, whose service returns the params instead of a movie" do
       let(:version) { "1" }
 
       let(:params) do

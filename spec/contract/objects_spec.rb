@@ -759,7 +759,7 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       expect(collection.calls).to eq(1)
     end
 
-    it "is read once if the attribute has no block", :aggregate_failures do
+    it "is read once in place of an array of values in a group", :aggregate_failures do
       collection.elements << "ruby"
       contract = build_contract(
         response: proc { object(:_self, :optional) { array(:tags, :required) { string :_self } } }

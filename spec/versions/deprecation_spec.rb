@@ -46,7 +46,7 @@ RSpec.describe "A deprecated version" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
-  it "is asked once, and only if the request names it", :aggregate_failures do
+  it "is asked once, and only if the request names it or gets it by default", :aggregate_failures do
     called = []
     treaty = define_treaty do
       [1, 2].each do |number|

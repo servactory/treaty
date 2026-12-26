@@ -23,7 +23,7 @@ RSpec.describe "The if and unless options" do # rubocop:disable RSpec/DescribeCl
         expect(contract.respond({ note: "Other", title: 1 })).to eq(note: "Other")
       end
 
-      it "works inside of an object, a group and an array" do
+      it "works inside of a group and an array" do
         condition = option == :if ? ->(rows:) { rows[:kind] == "a" } : ->(rows:) { rows[:kind] != "a" }
         contract = build_contract(
           request: proc do

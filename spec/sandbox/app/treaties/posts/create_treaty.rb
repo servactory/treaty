@@ -49,6 +49,8 @@ module Posts
     version 3 do
       summary "Added author and socials to expand post data"
 
+      # Several `request` blocks add up. Here and in the versions below, the first one is meant for the query string
+      # and the second one for the body. Treaty does not tell them apart: it checks all `params` together.
       request do
         object :_self do
           string :signature

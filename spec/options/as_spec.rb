@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe "The as option" do # rubocop:disable RSpec/DescribeClass
-  { "as: name" => :title, "as: { is: name }" => { is: :title } }.each do |form, as|
-    describe form do
+  { "as: :title" => :title, "as: { is: :title }" => { is: :title } }.each do |form, as|
+    describe "#{form}, which renames `field` to `title`," do
       it_behaves_like "an option on every level", :string, { as:, required: false },
                       passes: { "Hello" => "Hello", nil => nil }, as: :title, levels: LevelCatalog.names - [:self]
       it_behaves_like "an option on every level", :string, { as:, required: false },

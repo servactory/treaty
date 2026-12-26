@@ -265,7 +265,7 @@ RSpec.describe Showcase::DefaultTreaty do
                     }
                   ]
 
-  context "when required data for work is valid" do
+  describe ".call!" do
     context "with version 1, which has defaults in the request" do
       let(:version) { "1" }
 
@@ -407,7 +407,7 @@ RSpec.describe Showcase::DefaultTreaty do
         end
       end
 
-      context "when data is invalid with string message" do
+      context "when example1 is nil" do
         let(:params) do
           {
             showcase: {
@@ -417,7 +417,7 @@ RSpec.describe Showcase::DefaultTreaty do
           }
         end
 
-        it "raises error with custom string message", :aggregate_failures do
+        it "raises Validation with the text of the contract", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("Example1 is required")
@@ -426,7 +426,7 @@ RSpec.describe Showcase::DefaultTreaty do
         end
       end
 
-      context "when data is invalid with lambda message" do
+      context "when example2 is nil" do
         let(:params) do
           {
             showcase: {
@@ -436,7 +436,7 @@ RSpec.describe Showcase::DefaultTreaty do
           }
         end
 
-        it "raises error with custom lambda message", :aggregate_failures do
+        it "raises Validation with the text that the lambda of the contract returns", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("example2 cannot be blank")

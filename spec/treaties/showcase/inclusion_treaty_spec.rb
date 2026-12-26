@@ -273,7 +273,7 @@ RSpec.describe Showcase::InclusionTreaty do
                     }
                   ]
 
-  context "when required data for work is valid" do
+  describe ".call!" do
     context "with version 1, which checks the request against lists" do
       let(:version) { "1" }
 
@@ -451,7 +451,7 @@ RSpec.describe Showcase::InclusionTreaty do
         end
       end
 
-      context "when data is invalid with string message" do
+      context "when example1 is not in its list" do
         let(:params) do
           {
             showcase: {
@@ -461,7 +461,7 @@ RSpec.describe Showcase::InclusionTreaty do
           }
         end
 
-        it "raises error with custom string message", :aggregate_failures do
+        it "raises Validation with the text of the contract", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("Invalid option selected")
@@ -470,7 +470,7 @@ RSpec.describe Showcase::InclusionTreaty do
         end
       end
 
-      context "when data is invalid with lambda message" do
+      context "when example2 is not in its list" do
         let(:params) do
           {
             showcase: {
@@ -480,7 +480,7 @@ RSpec.describe Showcase::InclusionTreaty do
           }
         end
 
-        it "raises error with custom lambda message", :aggregate_failures do
+        it "raises Validation with the text that the lambda of the contract returns", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("example2 must be one of: alpha, beta, gamma")

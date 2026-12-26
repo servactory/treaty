@@ -291,7 +291,7 @@ RSpec.describe "Records of ActiveRecord in a response" do # rubocop:disable RSpe
       expect(optional.respond(author.reload)).to eq(posts: [{ title: "Hello" }])
     end
 
-    it "is empty if the attribute is optional" do
+    it "stays empty if the attribute is optional" do
       expect(optional.respond({ posts: RecordCatalog::Post.none })).to eq(posts: [])
     end
 

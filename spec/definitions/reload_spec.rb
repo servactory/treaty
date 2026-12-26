@@ -51,7 +51,7 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
-  describe "of a contract that failed once" do
+  describe "of a contract whose file is loaded again" do
     let!(:treaty) { stub_const("PostTreaty", Class.new(Treaty::Action::Base)) }
     let(:directory) { File.realpath(Dir.mktmpdir) }
     let(:file) { File.join(directory, "post_treaty.rb") }
@@ -106,7 +106,7 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
-    it "takes the version of the last load", :aggregate_failures do
+    it "takes the versions of the last load", :aggregate_failures do
       load_with("")
       loaded = treaty.info.versions.first.dig(:executor, :executor)
       load_with("")

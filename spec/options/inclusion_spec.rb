@@ -62,4 +62,27 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
     it_behaves_like "an option on every level", :string, { in: %w[draft published], required: false },
                     passes: { nil => nil }, rejects: [""]
   end
+
+  %i[request response].each do |side|
+    describe "on an attribute with a block in a #{side}" do
+      let(:rejection) { side == :request ? :reject_request : :reject_response }
+
+      it "compares a whole object, undeclared fields included", :aggregate_failures do
+        declaration = proc { object(:range, in: [{ from: 1 }, { from: 5 }]) { integer :from } }
+
+        expect(build_contract(side => declaration).through(side, { range: { from: 5 } })).to eq(range: { from: 5 })
+        expect(build_contract(side => declaration)).to public_send(rejection, { range: { from: 2 } }).naming(:range)
+        expect(build_contract(side => declaration))
+          .to public_send(rejection, { range: { from: 1, to: 2 } }).naming(:range)
+      end
+
+      it "compares a whole array", :aggregate_failures do
+        declaration = proc { array(:ids, in: [[1, 2], [3]]) { integer :_self } }
+
+        expect(build_contract(side => declaration).through(side, { ids: [1, 2] })).to eq(ids: [1, 2])
+        expect(build_contract(side => declaration)).to public_send(rejection, { ids: [1] })
+          .with_message(a_string_ending_with("Attribute 'ids' must be one of: 1, 2, 3. Got: '1'"))
+      end
+    end
+  end
 end

@@ -119,6 +119,29 @@ RSpec.describe "The computed option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "with an attribute whose condition is true" do
+    let(:sent) { { post: { title: "Hello", draft: "Text" } } }
+    let(:declaration) do
+      proc do
+        object :post do
+          string :title
+          string :draft, if: ->(**) { true }
+          string :summary, :optional, computed: ->(post:) { post[:draft] }
+        end
+      end
+    end
+
+    it "sees its value in a request, and the attribute reaches the service" do
+      expect(build_contract(request: declaration).request(sent))
+        .to eq(post: { title: "Hello", draft: "Text", summary: "Text" })
+    end
+
+    it "sees its value in a response, and the attribute reaches the client" do
+      expect(build_contract(response: declaration).respond(sent))
+        .to eq(post: { title: "Hello", draft: "Text", summary: "Text" })
+    end
+  end
+
   describe "with a lambda that raises and a message" do
     it_behaves_like "an option on every level", :string,
                     { computed: { is: ->(**) { raise "No rate" }, message: "Try another currency" }, required: false },
@@ -182,6 +205,17 @@ RSpec.describe "The computed option" do # rubocop:disable RSpec/DescribeClass
       )
 
       expect(contract.request({})).to eq(meta: { kind: "note", status: "draft" })
+    end
+
+    it "goes through the block of an array" do
+      declaration = proc do
+        array(:rows, :optional, computed: ->(**) { [{ title: " Hello ", admin: true }] }) do
+          string :title, transform: ->(value:) { value.strip }
+        end
+      end
+      contract = build_contract(request: declaration, response: declaration)
+
+      expect([contract.request({}), contract.respond({})]).to eq([{ rows: [{ title: "Hello" }] }] * 2)
     end
   end
 

@@ -42,4 +42,18 @@ RSpec.describe "The as option" do # rubocop:disable RSpec/DescribeClass
       expect(contract).to reject_request({ handle: 1 }).naming(:handle)
     end
   end
+
+  %i[request response].each do |side|
+    it "renames an object and an array with blocks in a #{side}" do
+      contract = build_contract(
+        side => proc do
+          object(:post, as: :article) { string :title }
+          array(:tags, as: :labels) { string :_self }
+        end
+      )
+
+      expect(contract.through(side, { post: { title: "Hello" }, tags: ["ruby"] }))
+        .to eq(article: { title: "Hello" }, labels: ["ruby"])
+    end
+  end
 end

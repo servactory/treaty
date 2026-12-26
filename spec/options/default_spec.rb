@@ -112,6 +112,19 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
       expect(contract.request({})).to eq(meta: { kind: "note", status: "draft" }, rows: [{ title: "Hello" }])
     end
 
+    it "goes through the block if transform gave nil" do
+      declaration = proc do
+        object(:meta, :optional, transform: ->(**) {}, default: { kind: "note" }) do
+          string :kind
+          string :status, :optional, default: "draft"
+        end
+      end
+      contract = build_contract(request: declaration, response: declaration)
+      data = { meta: { kind: "sent" } }
+
+      expect([contract.request(data), contract.respond(data)]).to eq([{ meta: { kind: "note", status: "draft" } }] * 2)
+    end
+
     {
       "an attribute of a wrong type" => [{ kind: 1 }, "Attribute 'meta.kind' must be a String, got Integer"],
       "not an object" => ["note", "Attribute 'meta' must be a Hash (object), got String"],

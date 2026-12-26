@@ -43,7 +43,10 @@ RSpec.describe "What an error blames" do # rubocop:disable RSpec/DescribeClass
       build_contract(
         request: proc do
           object(:_self) { integer :page, :optional }
-          object(:post, :optional) { object(:author) { string :email } }
+          object(:post, :optional) do
+            object(:author, :optional) { string :email }
+            object(:_self, :optional) { string :slug }
+          end
           array(:tags, :optional) { string :_self }
           array(:posts, :optional) { string :title }
           array(:matrix, :optional) { array(:_self) { integer :_self } }
@@ -54,6 +57,7 @@ RSpec.describe "What an error blames" do # rubocop:disable RSpec/DescribeClass
     {
       { page: "1" } => "Attribute 'page' must be an Integer, got String",
       { post: { author: { email: 1 } } } => "Attribute 'post.author.email' must be a String, got Integer",
+      { post: { slug: 1 } } => "Attribute 'post.slug' must be a String, got Integer",
       { tags: ["ruby", 1] } => "Attribute 'tags[1]' must be a String, got Integer",
       { posts: [{ title: "Hello" }, { title: 1 }] } => "Attribute 'posts[1].title' must be a String, got Integer",
       { posts: ["Hello"] } => "Attribute 'posts[0]' must be a Hash (object), got String",

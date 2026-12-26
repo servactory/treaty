@@ -20,4 +20,24 @@ RSpec.describe "String type" do # rubocop:disable RSpec/DescribeClass
 
     expect(contract).to reject_request({ avatar: file }).naming(:avatar)
   end
+
+  describe "with params of a controller in place of a string" do
+    it "calls them a Hash" do
+      contract = build_contract(request: proc { string :title })
+
+      expect(contract).to reject_request(ActionController::Parameters.new({ title: { text: "Hello" } }))
+        .with_message("Attribute 'title' must be a String, got Hash")
+    end
+
+    it "gives the message their own class" do
+      validator = Treaty::Entity::Attribute::Option::Validators::TypeValidator.new(
+        attribute_name: :title,
+        attribute_type: :string,
+        option_schema: { message: ->(actual_type:, **) { "Got #{actual_type}" } }
+      )
+
+      expect { validator.validate_value!({ text: "Hello" }.with_indifferent_access, build_scope) }
+        .to raise_error(Treaty::Exceptions::Validation, "Got ActiveSupport::HashWithIndifferentAccess")
+    end
+  end
 end

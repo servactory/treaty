@@ -35,6 +35,27 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
       expect(contract.respond({ total: 1, post: { title: "Hello" } })).to eq(total: 1, post: { title: "Hello" })
     end
 
+    it "leaves them in the object in which it is" do
+      declaration = proc do
+        object :post do
+          string :title
+          object(:_self) { integer :views, cast: :string }
+        end
+      end
+      data = { post: { title: "Hello", views: 1, extra: 2 } }
+
+      results = [build_contract(request: declaration).request(data),
+                 build_contract(response: declaration).respond(data)]
+
+      expect(results).to all(eq(post: { title: "Hello", views: "1" }))
+    end
+
+    it "passes nothing if all its attributes are optional and nothing was sent" do
+      contract = build_contract(request: proc { object(:_self) { integer :page, :optional } })
+
+      expect(contract.request({})).to eq({})
+    end
+
     it "blames the missing attribute and not the group" do
       contract = build_contract(response: proc { object(:_self) { string :id, :required } })
 
@@ -88,6 +109,10 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
         expect(build_contract(request: declaration).request({})).to eq(page: 1, kind: "note")
       end
 
+      it "does the same in a response" do
+        expect(build_contract(response: declaration).respond({})).to eq(signature: nil, page: 1, kind: "note")
+      end
+
       it "requires its attributes if one of them was sent" do
         expect(build_contract(request: declaration)).to reject_request({ page: 2 }).naming(:signature)
       end
@@ -115,6 +140,39 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
 
       expect(contract.request({ rows: [{ title: " Hello ", admin: true }] }))
         .to eq(rows: [{ name: "Hello", kind: "note" }])
+    end
+
+    {
+      "transform" => [{ transform: ->(value:) { value.keys } }, { title: "Hello", admin: true }, [:title]],
+      "computed" => [
+        { computed: ->(rows:) { { title: rows.size.to_s, admin: true } } }, { title: "Hello" }, { title: "2" }
+      ],
+      "default" => [{ default: { title: "Draft" } }, nil, { title: "Draft" }]
+    }.each do |option, (options, sent, received)|
+      it "takes #{option} for the whole element" do
+        declaration = proc { array(:rows) { object(:_self, **options) { string :title } } }
+        data = { rows: [sent, sent] }
+
+        results = [build_contract(request: declaration).request(data),
+                   build_contract(response: declaration).respond(data)]
+
+        expect(results).to all(eq(rows: [received, received]))
+      end
+    end
+
+    {
+      "required" => [
+        { required: true }, {}, "Attribute 'rows[1]' is required but was not provided or is empty"
+      ],
+      "type" => [{ type: Hash }, "Bye", "Attribute 'rows[1]' must be a Hash (object), got String"],
+      "in" => [{ in: [{ title: "Hello" }] }, { title: "Bye" }, "Attribute 'rows[1]' must be one of: "]
+    }.each do |option, (options, wrong, message)|
+      it "checks the whole element by #{option}" do
+        contract = build_contract(request: proc { array(:rows) { object(:_self, **options) { string :title } } })
+
+        expect(contract).to reject_request({ rows: [{ title: "Hello" }, wrong] })
+          .with_message(a_string_starting_with(message))
+      end
     end
   end
 end

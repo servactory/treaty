@@ -111,6 +111,14 @@ RSpec.describe "Values" do
       expect(contract.calls).to eq([{ page: 1 }])
     end
 
+    it "are rejected if an array stands for a string with a format", :aggregate_failures do
+      contract = build_contract(name: "Notes::IndexTreaty", request: proc { string :email, format: :email })
+
+      get "/notes?email[]=1", headers: version_header("1")
+
+      expect_rejection_of(:email, contract)
+    end
+
     it "are rejected if the elements of an array have indexes", :aggregate_failures do
       contract = build_contract(
         name: "Notes::IndexTreaty",

@@ -51,6 +51,13 @@ module ContractHelper
       call(returns: data).data
     end
 
+    # @param side [Symbol] `:request` or `:response`
+    # @param data [Hash] what comes to this side
+    # @return [Hash] what goes out of it
+    def through(side, data)
+      side == :request ? request(data) : respond(data)
+    end
+
     # @return [Boolean]
     def called?
       calls.any?

@@ -94,4 +94,95 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
       expect(contract.request({})).to eq(seen: "[nil, 1]")
     end
   end
+
+  describe "without arguments" do
+    %i[request response].each do |side|
+      it "works in transform, computed, if and unless of a #{side}" do
+        contract = build_contract(
+          side => proc do
+            string :title, transform: -> { "transformed" }
+            string :summary, :optional, computed: -> { "computed" }
+            string :shown, if: -> { true }
+            string :kept, unless: -> { false }
+          end
+        )
+
+        expect(contract.through(side, { title: "Hello", shown: "a", kept: "b" }))
+          .to eq(title: "transformed", summary: "computed", shown: "a", kept: "b")
+      end
+    end
+  end
+
+  describe "that names one field" do
+    %i[request response].each do |side|
+      it "gets only it in a #{side}, whatever else was sent" do
+        contract = build_contract(
+          side => proc do
+            string :note
+            object(:post) { string :title }
+            string :summary, :optional, computed: ->(post:) { post[:title] }
+            string :shown, if: ->(post:) { post[:title] == "Hello" }
+            string :kept, unless: ->(post:) { post[:title] == "Bye" }
+          end
+        )
+        sent = { note: "Note", post: { title: "Hello" }, shown: "a", kept: "b" }
+
+        expect(contract.through(side, { **sent, extra: 1 })).to eq(**sent, summary: "Hello")
+      end
+    end
+
+    { "params of a controller" => ActionController::Parameters, "a hash with string keys" => Hash }
+      .each do |title, source|
+        it "gives computed the root under symbols from #{title}, and a nested value as it came" do
+          data = { "post" => { "title" => "Hello" }, "extra" => 1 }
+          contract = build_contract(
+            request: proc do
+              object(:post) { string :title }
+              string :by_name, :optional, computed: ->(post:) { post["title"] }
+              string :by_rest, :optional, computed: ->(**attributes) { [attributes.keys, attributes[:post]["title"]] }
+            end
+          )
+
+          expect(contract.request(source == Hash ? data : source.new(data)))
+            .to eq(post: { title: "Hello" }, by_name: "Hello", by_rest: [%i[post extra], "Hello"])
+        end
+      end
+  end
+
+  describe "that names a field nobody sent" do
+    it "gets nil in a condition, its own value for an optional argument, and no key among the rest" do
+      seen = []
+      contract = build_contract(
+        request: proc do
+          integer :flag, :optional
+          string :title, if: ->(flag:) { seen.push(flag) }
+          string :kind, if: ->(flag: 1) { seen.push(flag) }
+          string :note, if: ->(**rest) { seen.push(rest) }
+        end
+      )
+      sent = { title: "Hello", kind: "a", note: "b" }
+
+      expect([contract.request(sent), seen]).to eq([sent, [nil, 1, sent]])
+    end
+
+    {
+      computed: "Computed failed for attribute 'title'",
+      if: "Conditional evaluation failed for attribute 'title'",
+      unless: "Conditional evaluation failed for attribute 'title'"
+    }.each do |option, text|
+      it "is an error of Ruby in #{option} if the field is not declared either" do
+        contract = build_contract(request: proc { string :title, :optional, option => ->(flag:) { flag } })
+
+        expect { contract.request({ title: "Hello" }) }
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
+          .caused_by(ArgumentError, "missing keyword: :flag")
+      end
+    end
+  end
+
+  it "of computed gets an empty hash as its positional argument if nothing was sent" do
+    contract = build_contract(request: proc { string :summary, :optional, computed: ->(attributes) { attributes } })
+
+    expect(contract.request({})).to eq(summary: {})
+  end
 end

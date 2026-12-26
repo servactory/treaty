@@ -91,7 +91,7 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "type and format, with an array in place of a string" do
-    %i[uuid email password boolean].each do |format|
+    %i[uuid email password date datetime time duration boolean].each do |format|
       it "rejects the request because of the type if the format is #{format}" do
         contract = build_contract(request: proc { string :field, format: })
 
@@ -116,6 +116,17 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
       it_behaves_like "an option on every level", :string,
                       { transform: ->(value:) { Date.strptime(value, "%d.%m.%Y") }, cast: :date },
                       passes: { "15.01.2025" => Date.new(2025, 1, 15) }
+    end
+
+    {
+      time: ["2025-01-15T10:30:00Z", ->(value:) { Time.iso8601(value) }, Time.utc(2025, 1, 15, 10, 30)],
+      datetime: [
+        "2025-01-15T10:30:00Z", ->(value:) { DateTime.iso8601(value) }, DateTime.new(2025, 1, 15, 10, 30)
+      ]
+    }.each do |type, (sent, transform, received)|
+      describe "with a transform that returns a #{type} for a cast to it" do
+        it_behaves_like "an option on every level", :string, { transform:, cast: type }, passes: { sent => received }
+      end
     end
 
     describe "with a transform that returns an array" do
@@ -180,6 +191,95 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
 
     it "sees the value and the name the service returned" do
       expect(build_contract(response: declaration).respond(sent)).to eq(received)
+    end
+  end
+
+  describe "type and required, with an empty array in place of a string" do
+    %i[request response].each do |side|
+      it "blames the type in a #{side}" do
+        contract = build_contract(side => proc { string :title, :required })
+        text = "Attribute 'title' must be a String, got Array"
+
+        expect(contract).to(
+          if side == :request
+            reject_request({ title: [] }).with_message(text)
+          else
+            reject_response({ title: [] }).with_message("TestTreaty, version 1, response: #{text}")
+          end
+        )
+      end
+    end
+  end
+
+  shared_examples "a condition next to other options" do |side|
+    it "default, which does not bring back an attribute that is left out" do
+      contract = build_contract(
+        side => proc do
+          string :note
+          string :status, default: "draft", if: ->(note:) { note == "Hello" }
+        end
+      )
+
+      expect(%w[Hello Bye].map { |note| contract.through(side, { note: }) })
+        .to eq([{ note: "Hello", status: "draft" }, { note: "Bye" }])
+    end
+
+    it "computed, whose lambda is not called for an attribute that is left out" do
+      calls = []
+      contract = build_contract(
+        side => proc do
+          string :note
+          string :summary, computed: ->(note:) { calls.push(note).last }, if: ->(note:) { note == "Hello" }
+        end
+      )
+
+      expect([%w[Hello Bye].map { |note| contract.through(side, { note: }) }, calls])
+        .to eq([[{ note: "Hello", summary: "Hello" }, { note: "Bye" }], ["Hello"]])
+    end
+
+    it "default of another attribute, which it does not see" do
+      contract = build_contract(
+        side => proc do
+          string :status, default: "draft"
+          string :title, if: ->(status:) { status.nil? }
+        end
+      )
+
+      expect(contract.through(side, { title: "Hello" })).to eq(status: "draft", title: "Hello")
+    end
+
+    it "cast of another attribute, whose value it sees before the conversion" do
+      contract = build_contract(
+        side => proc do
+          string :page, cast: :integer
+          string :title, if: ->(page:) { page == "5" }
+        end
+      )
+
+      expect(contract.through(side, { page: "5", title: "Hello" })).to eq(page: 5, title: "Hello")
+    end
+
+    it "computed among other attributes, which stay in the order of declaration" do
+      contract = build_contract(
+        side => proc do
+          string :first, if: ->(**) { true }
+          string :second
+          string :third, computed: ->(**) { "computed" }
+          string :fourth, unless: ->(**) { false }
+          string :fifth, default: "default"
+          string :sixth
+        end
+      )
+
+      expect(contract.through(side, { sixth: "6", fourth: "4", second: "2", first: "1" }).to_a).to eq(
+        [[:first, "1"], [:second, "2"], [:third, "computed"], [:fourth, "4"], [:fifth, "default"], [:sixth, "6"]]
+      )
+    end
+  end
+
+  %i[request response].each do |side|
+    describe "a condition in a #{side} and" do
+      it_behaves_like "a condition next to other options", side
     end
   end
 

@@ -47,6 +47,29 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
       end
     end
 
+    {
+      transform: "Transform failed for attribute 'field'",
+      computed: "Computed failed for attribute 'field'"
+    }.each do |option, text|
+      it "of #{option} leaves the usual text and the cause if it returns nil" do
+        failed = ->(**) { raise "Out of stock" }
+        contract = build_contract(request: proc { string :field, option => { is: failed, message: ->(**) {} } })
+
+        expect { contract.request({ field: "Hello" }) }
+          .to raise_with_status(Treaty::Exceptions::Validation, 422, text).caused_by(RuntimeError, "Out of stock")
+      end
+    end
+
+    checks.merge(modifiers).each do |option, (type, definition, value, _details)|
+      it "of #{option} gives the text without taking any arguments", :aggregate_failures do
+        declaration = proc { attribute(:field, type, option => { **definition, message: -> { "Own text" } }) }
+
+        expect(build_contract(request: declaration)).to reject_request({ field: value }).with_message("Own text")
+        expect(build_contract(response: declaration)).to reject_response({ field: value })
+          .with_message("TestTreaty, version 1, response: Own text")
+      end
+    end
+
     checks.each do |option, (type, definition, value, _details)|
       it "of #{option} gives a part of the text in a response" do
         message = ->(attribute:, **) { "Check #{attribute}" }

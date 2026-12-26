@@ -69,4 +69,28 @@ RSpec.describe "The order of checks" do # rubocop:disable RSpec/DescribeClass
       expect(build_contract(request:)).to reject_request(params).with_message(message)
     end
   end
+
+  it "puts an attribute that cast cannot convert before the condition that reads it" do
+    contract = build_contract(
+      request: proc do
+        string :title, :optional, if: ->(page:) { Integer(page).positive? }
+        string :page, cast: :integer
+      end
+    )
+
+    expect(contract).to reject_request({ title: "Hello", page: "abc" })
+      .with_message("Cast failed for attribute 'page' from 'string' to 'integer'")
+  end
+
+  it "puts an attribute without a condition first, even if it is declared later" do
+    contract = build_contract(
+      request: proc do
+        integer :views, if: ->(**) { true }
+        integer :page
+      end
+    )
+
+    expect(contract).to reject_request({ views: "1", page: "2" })
+      .with_message("Attribute 'page' must be an Integer, got String")
+  end
 end

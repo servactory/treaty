@@ -11,4 +11,29 @@ RSpec.describe "A side without attributes" do # rubocop:disable RSpec/DescribeCl
     expect(contract.respond({ password: "secret" })).to eq({})
     expect(contract.respond(nil)).to eq({})
   end
+
+  describe "in a response without a block" do
+    {
+      "nil" => nil,
+      "a hash" => { title: "Hello" },
+      "an array" => [{ title: "Hello" }],
+      "a string" => "Hello",
+      "a number" => 1,
+      "an object whose method fails" => Class.new { def title = raise("Not to be read") }.new
+    }.each do |title, returned|
+      it "is an empty hash if the service returned #{title}" do
+        treaty = define_treaty do
+          version 1 do
+            request { string :title }
+            response 204
+            delegate_to ->(**) { returned }
+          end
+        end
+
+        result = treaty.call!(version: "1", params: { title: "Hello" })
+
+        expect([result.data, result.status]).to eq([{}, 204])
+      end
+    end
+  end
 end

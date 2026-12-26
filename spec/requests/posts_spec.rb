@@ -58,6 +58,21 @@ RSpec.describe "Posts" do
       expect(response).to have_http_status(:created) & have_json_body(post: { id: a_uuid, **attributes })
     end
 
+    it "answers with version 4, published_at left out" do
+      sent = { **text, description: "Description", published: true, author: }
+
+      create_post("4", **sent, title: " Hello World ", tags: %w[Ruby RAILS])
+
+      expect_post(
+        **sent,
+        **statistics,
+        published_at: "2025-01-15T10:30:00Z",
+        tags: %w[ruby rails],
+        created_at: now_in_seconds,
+        updated_at: "2025-01-15T10:30:00Z"
+      )
+    end
+
     it "answers with version 5" do
       sent = { **text, description: "Description", published: true, author: }
 
@@ -79,6 +94,50 @@ RSpec.describe "Posts" do
         created_at: "2025-01-15T10:30:00Z",
         updated_at: now_in_seconds
       )
+    end
+
+    # The service returns neither `status` nor `visibility`, so the conditions of a response see `nil`.
+    describe "with version 6" do
+      let(:sent) { { **text, description: "Description", author: } }
+      let(:answered) do
+        {
+          **sent, status: nil, featured: nil, created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds
+        }
+      end
+
+      it "answers with the tags of a published post" do
+        create_post("6", **sent, status: "published", published_at: "2025-01-14T08:00:00Z", tags: %w[Ruby RAILS])
+
+        expect_post(**answered, tags: %w[ruby rails])
+      end
+
+      it "answers without the tags of a draft, which the service does not receive" do
+        create_post("6", **sent, status: "draft", draft_notes: "Check it", tags: %w[Ruby RAILS])
+
+        expect_post(**answered, tags: [])
+      end
+    end
+
+    describe "with version 7" do
+      let(:sent) { { **text, description: "Description", author: } }
+      let(:answered) do
+        {
+          **sent, **statistics, visibility: nil, password: nil, meta_description: nil,
+                                created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds
+        }
+      end
+
+      it "answers with the tags of a public post" do
+        create_post("7", **sent, visibility: "public", meta_description: "Greeting", tags: %w[Ruby RAILS])
+
+        expect_post(**answered, tags: %w[ruby rails])
+      end
+
+      it "answers without the tags of a private post, which the service does not receive" do
+        create_post("7", **sent, visibility: "private", password: "Secret123", tags: %w[Ruby RAILS])
+
+        expect_post(**answered, tags: [])
+      end
     end
 
     it "answers with version 8" do

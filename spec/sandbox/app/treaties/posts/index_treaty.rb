@@ -179,8 +179,8 @@ module Posts
           string :description, :optional
           # Cast boolean string to actual boolean
           string :published, :optional, cast: :boolean
-          # Cast Unix timestamp to datetime
-          integer :created_after, :optional, cast: :datetime
+          # Cast ISO 8601 string to datetime
+          string :created_after, :optional, cast: :datetime
         end
       end
 
@@ -216,8 +216,8 @@ module Posts
           string :published_on, :optional, cast: :date
           # Cast time string to Time object
           string :created_at, :optional, cast: :time
-          # Cast Unix timestamp to datetime
-          integer :updated_after, :optional, cast: :datetime
+          # Cast ISO 8601 string to datetime
+          string :updated_after, :optional, cast: :datetime
         end
       end
 

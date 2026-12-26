@@ -107,6 +107,21 @@ RSpec.describe "Inventory of a service" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  it "gives all values in to_h and calls every source once, also those that the service has already read" do
+    calls = Hash.new(0)
+    inventory = build_inventory do
+      provide :posts, from: -> { ["Post"].tap { calls[:posts] += 1 } }
+      provide :author, from: -> { "Ann".tap { calls[:author] += 1 } }
+      provide :page, from: 3
+    end
+
+    values = read(inventory) { |provided| [provided.posts, provided.to_h, provided.author] }
+
+    expect([*values, calls]).to eq(
+      [["Post"], { posts: ["Post"], author: "Ann", page: 3 }, "Ann", { posts: 1, author: 1 }]
+    )
+  end
+
   it "calls a lambda that returns nil once", :aggregate_failures do
     calls = 0
     inventory = build_inventory do

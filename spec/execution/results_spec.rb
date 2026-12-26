@@ -13,6 +13,19 @@ RSpec.describe "The result of a service" do # rubocop:disable RSpec/DescribeClas
         define_treaty_with_executor(service, response:).call!(version: "1", params: {}).data
       end
 
+      it "is the hash itself, even if it has the key data" do
+        expect(answer({ data: "of the hash" }, kind, response: proc { string :data })).to eq(data: "of the hash")
+      end
+
+      it "is data of the result of a Servactory service" do
+        report = Class.new(ApplicationService::Base) do
+          output :data, type: Hash
+          define_method(:call) { outputs.data = { id: "of the data" } }
+        end
+
+        expect(answer(report.call!, kind)).to eq(id: "of the data")
+      end
+
       it "is data of an object that has it" do
         report_class = Class.new do
           def id = "of the report"

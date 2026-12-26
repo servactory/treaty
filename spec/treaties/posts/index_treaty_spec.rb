@@ -670,7 +670,7 @@ RSpec.describe Posts::IndexTreaty do
                                 attributes: {}
                               },
                               created_after: {
-                                type: :integer,
+                                type: :string,
                                 options: {
                                   required: { is: false, message: nil },
                                   cast: { to: :datetime, message: nil }
@@ -825,7 +825,7 @@ RSpec.describe Posts::IndexTreaty do
                                 attributes: {}
                               },
                               updated_after: {
-                                type: :integer,
+                                type: :string,
                                 options: {
                                   required: { is: false, message: nil },
                                   cast: { to: :datetime, message: nil }

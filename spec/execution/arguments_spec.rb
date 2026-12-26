@@ -39,6 +39,14 @@ RSpec.describe "Arguments of a service" do # rubocop:disable RSpec/DescribeClass
         expect(calls).to eq([{}])
       end
 
+      it "do not include an optional field that the client has not sent" do
+        treaty = define_treaty_with_executor(service, request: proc { string :title, :optional })
+
+        treaty.call!(version: "1", params: {})
+
+        expect(calls).to eq([{}])
+      end
+
       it "are not passed if the request is rejected", :aggregate_failures do
         treaty = define_treaty_with_executor(service, request: proc { string :title, :required })
 

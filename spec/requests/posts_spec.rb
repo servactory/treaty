@@ -48,6 +48,14 @@ RSpec.describe "Posts" do
 
       expect_posts([{ **listed_post, published_on: nil, created_at: now_in_seconds, updated_at: nil }])
     end
+
+    { "5" => :created_after, "6" => :updated_after }.each do |version, filter|
+      it "accepts the filter #{filter} in version #{version}" do
+        list_posts(version, { **filters, filter => "2025-01-14T08:00:00Z" })
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
   end
 
   describe "POST /posts" do
@@ -102,47 +110,55 @@ RSpec.describe "Posts" do
       )
     end
 
-    # The service returns neither `status` nor `visibility`, so the conditions of a response see `nil`.
     describe "with version 6" do
       let(:sent) { { **text, description: "Description", author: } }
       let(:answered) do
-        {
-          **sent, status: nil, featured: nil, created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds
-        }
+        { **sent, featured: nil, created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds }
       end
 
-      it "answers with the tags of a published post" do
+      it "answers with the time, the tags and the statistics of a published post" do
         create_post("6", **sent, status: "published", published_at: "2025-01-14T08:00:00Z", tags: %w[Ruby RAILS])
 
-        expect_post(**answered, tags: %w[ruby rails])
+        expect_post(
+          **answered,
+          status: "published",
+          published_at: "2025-01-14T08:00:00+00:00",
+          tags: %w[ruby rails],
+          rating: 0,
+          views: 0
+        )
       end
 
-      it "answers without the tags of a draft, which the service does not receive" do
+      it "answers with the notes of a draft" do
         create_post("6", **sent, status: "draft", draft_notes: "Check it", tags: %w[Ruby RAILS])
 
-        expect_post(**answered, tags: [])
+        expect_post(**answered, status: "draft", draft_notes: "Check it")
       end
     end
 
     describe "with version 7" do
       let(:sent) { { **text, description: "Description", author: } }
       let(:answered) do
-        {
-          **sent, **statistics, visibility: nil, password: nil, meta_description: nil,
-                                created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds
-        }
+        { **sent, featured: nil, created_at: "2025-01-15T10:30:00Z", updated_at: now_in_seconds }
       end
 
-      it "answers with the tags of a public post" do
+      it "answers with the tags and the statistics of a public post" do
         create_post("7", **sent, visibility: "public", meta_description: "Greeting", tags: %w[Ruby RAILS])
 
-        expect_post(**answered, tags: %w[ruby rails])
+        expect_post(
+          **answered,
+          visibility: "public",
+          tags: %w[ruby rails],
+          meta_description: nil,
+          rating: 0,
+          views: 0
+        )
       end
 
-      it "answers without the tags of a private post, which the service does not receive" do
+      it "answers without the tags and the statistics of a private post" do
         create_post("7", **sent, visibility: "private", password: "Secret123", tags: %w[Ruby RAILS])
 
-        expect_post(**answered, tags: [])
+        expect_post(**answered, visibility: "private", password: nil)
       end
     end
 

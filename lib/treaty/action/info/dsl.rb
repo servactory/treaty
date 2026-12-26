@@ -35,7 +35,7 @@ module Treaty
           end
 
           # Tells contracts and entities, which have this method too, from other classes. Treaty itself does not call
-          # it. It is for tools that look through the classes of an application.
+          # it. It is for tools that look through the classes of an application, such as Treaty Web.
           #
           # @return [Boolean] always `true`
           #

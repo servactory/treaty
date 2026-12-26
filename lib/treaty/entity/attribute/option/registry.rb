@@ -9,7 +9,9 @@ module Treaty
         #
         # An option is of one of three categories. A `:validator` checks the value, a `:modifier` changes it or gives
         # one, a `:conditional` decides whether the attribute takes part. Validators and modifiers run by `position`,
-        # the lowest first, in whatever order the author of the contract writes them.
+        # the lowest first, in whatever order the author of the contract writes them. The two modifiers that give
+        # a value are an exception: `computed:` runs before the others and `default:` after `cast:`, whatever their
+        # `position` is.
         #
         # The options are registered while this file is being loaded: an entity can be loaded before Rails has started.
         #

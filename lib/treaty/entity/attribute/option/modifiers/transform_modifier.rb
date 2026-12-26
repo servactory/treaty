@@ -18,6 +18,10 @@ module Treaty
           # `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that status, unless the option has
           # a `message:`. In a response any failure is {Exceptions::Execution}.
           #
+          # A result of `computed:` is not what the client sent. In a request {Exceptions::Execution} is then raised in
+          # place of {Exceptions::Validation}, and an exception with a status is {Exceptions::Rejection} even if there
+          # is a `message:`.
+          #
           # The text of an exception that rejects a request goes to the log with the level `info`. Some methods quote
           # the value in it, `Integer(value)` for one, and `config.filter_parameters` does not hide it there. For
           # a secret value raise an exception with a text of your own.

@@ -9,7 +9,7 @@ module Treaty
         # the attributes of an entity.
         #
         # In the root, attributes and entities can be combined in any order. In the block of an `object` or an `array`
-        # `use_entity` must be alone.
+        # there are either attributes or entities, one or several.
         #
         # Whoever includes the module has `attribute_class` and `collection_of_attributes`.
         #
@@ -128,7 +128,8 @@ module Treaty
             attribute(name, :object, *helpers, **options, &block)
           end
 
-          # A list. It accepts an `Array` and, in a response, also a collection, such as a relation of `ActiveRecord`.
+          # A list. It accepts an `Array` and, in a response, also an object with the method `to_ary`, such as
+          # a relation of `ActiveRecord`. A `Set` does not have it and is rejected.
           #
           # The block declares the element: one `:_self` for a value or attributes for an object, not both. `:_self`
           # takes no `as:`, `if:` and `unless:`. An array without a block is an error. For any hashes write

@@ -19,14 +19,17 @@ module Treaty
           #
           # Each of these types can be cast to itself. `object` and `array` cannot be cast.
           #
+          # Whitespace around an integer or a boolean in a string is ignored. Around a date, a time or a datetime it is
+          # an error.
+          #
           # The results are `Date`, `Time` and `DateTime`, never `ActiveSupport::TimeWithZone`. A value with an offset
           # keeps it. A value without one, such as a date, a number or `"2025-01-15T10:30:00"`, is in `Time.zone`.
           # A date becomes midnight, and a time without a date, `"10:30"`, is today.
           #
           # `nil` stays `nil`. An empty string sent for a `string` counts as `nil`, unless the cast is to `string`:
           # an optional attribute is then `nil` or its `default:`. Any other value that cannot be converted is rejected:
-          # in a request with {Exceptions::Validation}, in a response with {Exceptions::Execution}, both with
-          # the original exception in `cause`.
+          # in a request with {Exceptions::Validation}, in a response and for a result of `computed:` with
+          # {Exceptions::Execution}. The original exception is in `cause`.
           #
           # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
           # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast
@@ -45,7 +48,6 @@ module Treaty
           class CastModifier < Treaty::Entity::Attribute::Option::Base # rubocop:disable Metrics/ClassLength
             ALLOWED_CAST_TYPES = %i[integer string boolean date time datetime].freeze
 
-            # From type to type.
             CONVERSIONS = {
               integer: {
                 integer: ->(value:) { Integer(value) },

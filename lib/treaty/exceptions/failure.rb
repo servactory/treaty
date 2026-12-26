@@ -3,7 +3,7 @@
 module Treaty
   module Exceptions
     # Raised when the service itself refuses a valid request: the item is sold out, the period is closed.
-    # Rails answers 422, and the client gets the message as it is written.
+    # Rails answers 422. {Rejection} shows how to send the message to the client.
     #
     # Raise it from the code a contract runs. `fail!` of a Servactory service becomes a `Failure` as well.
     #

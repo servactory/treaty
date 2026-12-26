@@ -28,7 +28,7 @@ module Treaty
         # Gives the service a value under a name: `inventory.posts` for `provide :posts`. A method and a lambda are
         # called when the service reads the value for the first time, and not at all if it never does.
         #
-        # The name of a method that every Ruby object has, such as `:method` or `:hash`, is not allowed: the service
+        # The name of a method that `inventory` itself has, such as `:method` or `:to_h`, is not allowed: the service
         # would call that method instead.
         #
         # @param name [Symbol]

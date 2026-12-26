@@ -7,10 +7,7 @@ module Treaty
       # with everything that requests read from it, so requests in several threads share it safely.
       #
       # In the block there are `summary`, `deprecated`, `request`, `response` and `delegate_to`. The last two are
-      # required. Other methods are for Treaty itself.
-      #
-      # The number of the version is in the texts of errors, the contract is
-      # not: the backtrace shows it.
+      # required.
       #
       # @example
       #   version 1, default: true do
@@ -27,29 +24,37 @@ module Treaty
       #     delegate_to Posts::CreateService
       #   end
       class Factory
+        # @api private
         # @return [Class] the contract this version belongs to
         attr_reader :treaty
 
+        # @api private
         # @return [String] the file and the line of `version`
         attr_reader :location
 
+        # @api private
         # @return [Semantic]
         attr_reader :version
 
+        # @api private
         # @return [String, nil]
         attr_reader :summary_text
 
+        # @api private
         # @return [Executor]
         attr_reader :executor
 
+        # @api private
         # @return [Request::Factory] without attributes if the version has no `request`
         attr_reader :request_factory
 
+        # @api private
         # @return [Response::Factory]
         attr_reader :response_factory
 
+        # @api private
         # @param treaty [Class] the contract
-        # @param version [Integer, String, Array]
+        # @param version [Integer, Float, String, Array] see {DSL::ClassMethods#version}
         # @param default [Boolean, Proc]
         # @raise [Exceptions::Definition] if the number is not a version or `default` is of another type
         def initialize(treaty:, version:, default:)
@@ -62,6 +67,7 @@ module Treaty
           validate_default!(default) unless default.is_a?(Proc)
         end
 
+        # @api private
         # @return [void]
         # @raise [Exceptions::Definition] if `response` or `delegate_to` is missing, or if the version is always
         #   the default one and always deprecated
@@ -74,6 +80,7 @@ module Treaty
         # Closes the version. Both sides prepare the way through their attributes first, see
         # {Entity::Attribute::Collection#freeze}.
         #
+        # @api private
         # @return [self]
         def freeze
           @request_factory.freeze
@@ -82,6 +89,7 @@ module Treaty
           super
         end
 
+        # @api private
         # @return [Boolean] whether the contract says `default: true`, not a lambda
         def always_default?
           @default == true
@@ -89,6 +97,7 @@ module Treaty
 
         # Calls the lambda anew every time.
         #
+        # @api private
         # @return [Boolean] whether this is the default version at this moment
         # @raise [Exceptions::Definition] if the lambda returns neither `true` nor `false`
         # @raise [Exceptions::Rejection] if the lambda fails with an exception that has a status in Rails
@@ -99,7 +108,9 @@ module Treaty
 
         # Calls the lambda anew every time. Whatever it returns counts as in `if`: `nil` and `false` mean no.
         #
+        # @api private
         # @return [Boolean] whether the version is switched off at this moment
+        # @raise [Exceptions::Definition] if the block calls a method that does not exist
         # @raise [Exceptions::Rejection] if the lambda fails with an exception that has a status in Rails
         # @raise [Exceptions::Execution] if the lambda fails otherwise
         def deprecated_result
@@ -126,7 +137,8 @@ module Treaty
         # not have it.
         #
         # A block or a lambda is called on every request for this version, so the version can be switched off without
-        # a restart.
+        # a restart. An expression, such as `deprecated ENV["V1_OFF"] == "true"`, is computed once, when the contract is
+        # loaded.
         #
         # @param condition [Boolean, Proc, nil]
         # @yieldreturn [Boolean] whether the version is switched off, instead of `condition`
@@ -251,10 +263,12 @@ module Treaty
           [true, false].include?(value)
         end
 
+        # What a lambda returns is checked on a request, and the backtrace does not lead to the contract then. That is
+        # why this text names the contract.
         def validate_default!(value)
           return if boolean?(value)
 
-          reject!("treaty.versioning.factory.invalid_default_option", type: value.class.to_s)
+          reject!("treaty.versioning.factory.invalid_default_option", treaty: @treaty.to_s, type: value.class.to_s)
         end
 
         def reject_second_status!(declared)

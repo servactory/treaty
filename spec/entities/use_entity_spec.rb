@@ -40,10 +40,12 @@ RSpec.describe "The use_entity method" do # rubocop:disable RSpec/DescribeClass
 
   describe "together with other attributes in a block" do
     let(:after_attributes) do
-      "use_entity must be the only statement in the block. Cannot call use_entity after defining other attributes."
+      "In the block of an object or an array, use_entity can be combined only with another use_entity. " \
+        "Cannot call use_entity after defining other attributes."
     end
     let(:before_attributes) do
-      "use_entity must be the only statement in the block. Cannot define attributes after calling use_entity."
+      "In the block of an object or an array, use_entity can be combined only with another use_entity. " \
+        "Cannot define attributes after calling use_entity."
     end
 
     %i[object array].each do |type|

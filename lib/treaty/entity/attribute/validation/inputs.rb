@@ -4,12 +4,8 @@ module Treaty
   module Entity
     module Attribute
       module Validation
-        # What a lambda can ask for in a certain place: the fields of the root and every object around the place, under
-        # its name. If two have the same name, the nearest one wins. An element of an array stands under the name of
-        # the array.
-        #
-        # The values are those that were sent, before `transform:`, `cast:` and `default:`, together with undeclared
-        # ones. Only if the root of a response is an object and not a hash, its undeclared fields are not known.
+        # What a lambda can ask for in a certain place. {Option::Conditionals::Base} tells which names there are and
+        # which values they have.
         #
         # {Arguments} asks only for the names a lambda accepts, so nothing is collected in advance.
         #

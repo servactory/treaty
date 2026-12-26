@@ -35,7 +35,7 @@ RSpec.describe "Declaration of inventory" do # rubocop:disable RSpec/DescribeCla
   %i[hash method display presence then to_h inspect].each do |name|
     it "rejects the name #{name}, which the service could not read" do
       expect { build_inventory { provide name, from: "Text" } }.to raise_definition(
-        "Inventory name '#{name}' is reserved, because every Ruby object has this method. Use another name"
+        "Inventory name '#{name}' is reserved, because `inventory` itself has this method. Use another name"
       )
     end
   end

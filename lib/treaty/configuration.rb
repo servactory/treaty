@@ -19,7 +19,8 @@ module Treaty
     # @return [#call, nil] `nil`, the initial value, gives every request the default version
     attr_accessor :version
 
-    # How many objects and arrays an attribute can be nested in. A contract that goes deeper is not loaded.
+    # How many objects and arrays an attribute can be nested in. `object :_self` counts too, although it adds no level
+    # to the data. A contract that goes deeper is not loaded.
     #
     # @return [Integer] 5 initially
     attr_accessor :attribute_nesting_level

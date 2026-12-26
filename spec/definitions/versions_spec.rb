@@ -18,8 +18,7 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
         version(2, default: true, &version_body)
       end
     end.to raise_declaration_error(
-      "Cannot have multiple versions marked as default. Only one version can be the default. " \
-      "Please review your treaty definition and ensure only one version has 'default: true'."
+      "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
     )
   end
 
@@ -50,7 +49,7 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
         end
       end
     end.to raise_declaration_error(
-      "Unknown method 'reqest' in version definition. " \
+      "Unknown method 'reqest' in version 1. " \
       "Available methods: summary, deprecated, request, response, delegate_to"
     )
   end
@@ -105,8 +104,10 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
       it "rejects #{default.inspect}" do
         version_body = body
 
-        expect { define_treaty { version(1, default:, &version_body) } }
-          .to raise_definition("Default option for version must be true, false, or a Proc, got: #{type}")
+        expect { define_treaty { version(1, default:, &version_body) } }.to raise_definition(
+          "TestTreaty, version 1: Option 'default' must be true or false, or a lambda that returns one of them, " \
+          "got: #{type}"
+        )
       end
     end
   end
@@ -119,7 +120,7 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
     }.each do |title, (declaration, type)|
       it "rejects #{title}" do
         expect { define_treaty { version(1, &declaration) } }
-          .to raise_definition("Deprecated option for version must be true, false, or a Proc, got: #{type}")
+          .to raise_definition("Option 'deprecated' of version 1 must be true, false, or a Proc, got: #{type}")
       end
     end
   end
@@ -241,7 +242,8 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
         stub_const("Caller", service.class) if type == "Caller"
 
         expect { define_treaty_with_executor(service) }.to raise_definition(
-          "Invalid executor type: #{type}. Expected Proc, Class, Module, String, or Symbol"
+          "Invalid executor type: #{type}. Expected Proc, Class, Module, String, Symbol, " \
+          "or a Hash with one service and its method name as a Symbol"
         )
       end
     end

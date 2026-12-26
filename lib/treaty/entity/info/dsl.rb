@@ -36,7 +36,9 @@ module Treaty
             Result.new(builder)
           end
 
-          # @return [Boolean] always `true`, see {Action::Info::DSL::ClassMethods#treaty?}
+          # Is for tools such as Treaty Web, see {Action::Info::DSL::ClassMethods#treaty?}.
+          #
+          # @return [Boolean] always `true`
           def treaty?
             true
           end

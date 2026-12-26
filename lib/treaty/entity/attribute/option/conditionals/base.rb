@@ -5,8 +5,8 @@ module Treaty
     module Attribute
       module Option
         module Conditionals
-          # An option that decides whether the attribute takes part at all. Without it the attribute is not checked,
-          # even if it is required, and its name is not in the result.
+          # An option that decides whether the attribute takes part at all. An attribute that does not take part is not
+          # checked, even if it is required, and its name is not in the result.
           #
           # The lambda gets the fields of the root and every object around the attribute under its name: `->(post:)`
           # inside of `object :post` takes the post. If two have the same name, the nearest one wins, and an element of

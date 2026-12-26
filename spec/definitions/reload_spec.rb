@@ -83,8 +83,7 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
       "in a second default version" => [
         "version(4, default: true) { response 204; delegate_to ->(**) {} }",
         Treaty::Exceptions::Definition,
-        "Cannot have multiple versions marked as default. Only one version can be the default. " \
-        "Please review your treaty definition and ensure only one version has 'default: true'."
+        "PostTreaty: Versions 1 and 4 are both the default. Only one version can be the default"
       ]
     }.each do |place, (code, exception, message)|
       it "shows an error #{place} again and loads as soon as it is fixed", :aggregate_failures do

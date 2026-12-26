@@ -7,9 +7,10 @@ module Treaty
     #
     # Attributes of an entity are required unless they are declared `:optional`, in a response too.
     #
-    # A subclass of an entity has all its attributes. It can add others and declare an inherited one again: the new
-    # declaration replaces the old one in the subclass only. An attribute that the parent declares in a group,
-    # `object :_self`, cannot be replaced: the same name is an error, unless both have `if:` or `unless:`.
+    # A subclass starts with the attributes the entity has at that moment. It can add others and declare an inherited
+    # one again: the new declaration replaces the old one in the subclass only. A group, `object :_self`, is added to
+    # the inherited ones, and an attribute inside of an inherited group cannot be replaced: the same name is an error,
+    # unless both have `if:` or `unless:`.
     #
     # @example
     #   class PostEntity < Treaty::Entity::Base

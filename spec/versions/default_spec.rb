@@ -43,11 +43,6 @@ RSpec.describe "The default version" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "given by a lambda" do
-    let(:multiple_defaults) do
-      "Cannot have multiple versions marked as default. Only one version can be the default. " \
-        "Please review your treaty definition and ensure only one version has 'default: true'."
-    end
-
     it "is found anew on every request" do
       current = nil
       treaty = define_treaty_with_defaults({ 1 => -> { current == 1 }, 2 => -> { current == 2 } })
@@ -75,17 +70,30 @@ RSpec.describe "The default version" do # rubocop:disable RSpec/DescribeClass
         it "is an error if #{title} name different versions, but only without a version", :aggregate_failures do
           treaty = define_treaty_with_defaults({ 1 => first, 2 => second })
 
-          expect { treaty.call!(version: nil, params: {}) }
-            .to raise_with_status(Treaty::Exceptions::Definition, 500, multiple_defaults)
+          expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
+            Treaty::Exceptions::Definition, 500,
+            "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
+          )
           expect(treaty.call!(version: "2", params: {}).data).to eq(version: 2)
         end
       end
 
-    it "is an error if the lambda returns neither true nor false" do
-      treaty = define_treaty_with_defaults({ 1 => -> { "yes" } })
+    it "names the versions that are the default at this moment and no others" do
+      treaty = define_treaty_with_defaults({ 1 => -> { false }, "2.1" => -> { true }, 3 => -> { true } })
 
       expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-        Treaty::Exceptions::Definition, 500, "Default option for version must be true, false, or a Proc, got: String"
+        Treaty::Exceptions::Definition, 500,
+        "TestTreaty: Versions 2.1 and 3 are both the default. Only one version can be the default"
+      )
+    end
+
+    it "is an error if the lambda returns neither true nor false" do
+      treaty = define_treaty_with_defaults({ 1 => false, 2 => -> { "yes" } })
+
+      expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
+        Treaty::Exceptions::Definition, 500,
+        "TestTreaty, version 2: Option 'default' must be true or false, or a lambda that returns one of them, " \
+        "got: String"
       )
     end
 

@@ -12,13 +12,15 @@ module Treaty
           # - `string` - `String`
           # - `boolean` - `true` or `false`
           # - `object` - `Hash`, in a response also an object with fields, such as a model
-          # - `array` - `Array`, in a response also a collection, such as a relation of `ActiveRecord`
+          # - `array` - `Array`, in a response also an object with the method `to_ary`, such as a relation of
+          #   `ActiveRecord`, but not a `Set`
           # - `date` - `Date`, but not `DateTime`, which is its subclass
           # - `time` - `Time` or `ActiveSupport::TimeWithZone`
           # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
           #
           # With `type: Account` an `object` must be an `Account` or its subclass, and with `type: Hash` only a hash.
-          # A module works as well: the object must include it. Other types take no class:
+          # A module works as well: the object must include it. In a `request` only `Hash` and what is related to it,
+          # such as its subclasses and `Enumerable`, are allowed. Other types take no class:
           # `boolean :paid, type: TrueClass` would look as if `false` were rejected.
           #
           # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
@@ -76,7 +78,7 @@ module Treaty
 
             # @param value [Object]
             # @return [Boolean] whether the value is a hash or can be an object with fields, such as a model.
-            #   A collection is neither.
+            #   An object with the method `to_ary` is neither.
             def self.fields?(value)
               case value
               when *WITHOUT_FIELDS then false

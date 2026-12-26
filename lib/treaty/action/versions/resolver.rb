@@ -32,7 +32,8 @@ module Treaty
         # @raise [Exceptions::SpecifiedVersionNotFound] if the request names no version and there is no default one
         # @raise [Exceptions::VersionNotFound] if the contract has no such version or the string is not a version
         # @raise [Exceptions::Deprecated] if the version is found but marked `deprecated`
-        # @raise [Exceptions::Definition] if several versions are the default at this moment
+        # @raise [Exceptions::Definition] if several versions are the default at this moment, if a lambda `default:`
+        #   returns neither `true` nor `false`, or if the block of `deprecated` calls a method that does not exist
         # @raise [Exceptions::Execution] if a lambda of a version fails. If the exception has a status in Rails, it is
         #   {Exceptions::Rejection}.
         def resolve!
@@ -63,10 +64,16 @@ module Treaty
         end
 
         def default_version_factory
-          defaults = @collection_of_versions.select(&:default_result)
-          return defaults.first if defaults.size < 2
+          first, second = @collection_of_versions.select(&:default_result).to_a
+          return first if second.nil?
 
-          raise Treaty::Exceptions::Definition, I18n.t("treaty.versioning.factory.multiple_defaults")
+          raise Treaty::Exceptions::Definition,
+                I18n.t(
+                  "treaty.versioning.factory.multiple_defaults",
+                  treaty: first.treaty.to_s,
+                  first: first.version.to_s,
+                  second: second.version.to_s
+                )
         end
 
         # Looks at bytes: a client can send some that are not valid UTF-8, and most methods of a string fail on them.

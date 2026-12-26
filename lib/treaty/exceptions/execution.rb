@@ -6,10 +6,13 @@ module Treaty
     # a source of `provide`, a lambda of the contract, `config.version`. The client has sent a correct request and
     # cannot fix it.
     #
-    # The message names the place, and the original exception with its text is in `cause`. There are three cases:
+    # The message names the place, and the reason is one of these:
     #
-    # - the code failed: `Service raised KeyError`, `Inventory item 'posts' raised KeyError`
+    # - the code failed: `Service raised KeyError`, `Inventory item 'posts' raised KeyError`. The original exception
+    #   with its text is in `cause`
     # - the service returned what the `response` block does not accept
+    # - `computed:` in a request returned a value that the block, `transform:` or `cast:` of its attribute does not
+    #   accept
     # - the service read a name from `inventory` that the controller does not provide
     #
     # `rescue_from` looks through the chain of `cause` as well. If the chain holds a {Rejection} or an exception with

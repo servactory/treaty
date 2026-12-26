@@ -27,7 +27,8 @@ module Treaty
           # `nil` does not fill a required attribute, unless it has `computed:` or stands in an optional group,
           # `object :_self`, for which nothing was sent; any other default does.
           #
-          # A hash with keys other than `:is` and `:message` is the default itself: `default: { is: 1, other: 2 }`.
+          # A hash without `:is`, or with keys other than `:is` and `:message`, is the default itself:
+          # `default: { message: "Hi" }`, `default: { is: 1, other: 2 }`.
           #
           # A failed lambda raises {Exceptions::Execution}, because the client cannot fix it. In a request an exception
           # that has a status in Rails, such as `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that

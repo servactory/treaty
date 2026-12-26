@@ -21,10 +21,7 @@ module Treaty
         # @!method select
         #   @yieldparam factory [Factory]
         #   @return [Set<Factory>]
-        # @!method none?
-        #   @yieldparam factory [Factory]
-        #   @return [Boolean]
-        def_delegators :@collection, :<<, :map, :find, :select, :none?
+        def_delegators :@collection, :<<, :map, :find, :select
 
         def initialize
           @collection = Set.new

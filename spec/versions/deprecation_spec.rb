@@ -94,7 +94,7 @@ RSpec.describe "A deprecated version" do # rubocop:disable RSpec/DescribeClass
 
     expect { treaty.call!(version: "1", params: {}) }.to raise_with_status(
       Treaty::Exceptions::Definition, 500,
-      "Unknown method 'switched_off?' in version definition. " \
+      "Unknown method 'switched_off?' in version 1. " \
       "Available methods: summary, deprecated, request, response, delegate_to"
     )
   end

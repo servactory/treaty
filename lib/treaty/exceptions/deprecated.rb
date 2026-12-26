@@ -2,11 +2,9 @@
 
 module Treaty
   module Exceptions
-    # Raised when a request names a version that the contract marks as `deprecated`, or names none and the default one
-    # is deprecated at this moment. The service is not called. Rails answers 410: the client has to move to another
-    # version.
-    #
-    # `deprecated` switches a version off. A version that still works must not have it.
+    # Raised when a request names a version that {Action::Versions::Factory#deprecated} switches off, or names none and
+    # the default one is switched off at this moment. The service is not called. Rails answers 410: the client has to
+    # move to another version.
     #
     # @example
     #   class Posts::IndexTreaty < ApplicationTreaty

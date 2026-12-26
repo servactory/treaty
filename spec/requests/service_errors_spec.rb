@@ -440,7 +440,7 @@ RSpec.describe "An answer when the application code fails" do
       "a name that every object has" => [
         proc { provide :hash },
         Treaty::Exceptions::Definition,
-        "Inventory name 'hash' is reserved, because every Ruby object has this method. Use another name"
+        "Inventory name 'hash' is reserved, because `inventory` itself has this method. Use another name"
       ],
       "a name that is not a symbol" => [
         proc { provide "posts" },

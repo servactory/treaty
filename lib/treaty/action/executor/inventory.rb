@@ -4,7 +4,8 @@ module Treaty
   module Action
     module Executor
       # What the service receives as `inventory:`: the data that the controller lists with `provide`, see
-      # {Action::Inventory::Factory#provide}. Every name is a method, which ignores its arguments.
+      # {Action::Inventory::Factory#provide}. Every name is a method, which ignores its arguments. A name that
+      # the controller does not provide raises {Exceptions::Execution}, whose text lists those that it does.
       #
       # A value is taken from the controller when it is read for the first time and then kept, `nil` and `false` too.
       # `inspect` shows only the names, so the data do not get into logs.

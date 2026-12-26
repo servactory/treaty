@@ -146,7 +146,8 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     it "is Definition with the class of what was found, also if it responds to call", :aggregate_failures do
       caller = stub_const("Caller", Class.new { def call(params:) = params })
       stub_const("Posts::CALLABLE", caller.new)
-      text = "Expected Proc, Class, Module, String, or Symbol"
+      text = "Expected Proc, Class, Module, String, Symbol, " \
+             "or a Hash with one service and its method name as a Symbol"
 
       expect { call("Posts::CALLABLE") }.to raise_definition("Invalid executor type: Caller. #{text}").without_cause
       expect { call(:RUBY_VERSION) }.to raise_definition("Invalid executor type: String. #{text}").without_cause

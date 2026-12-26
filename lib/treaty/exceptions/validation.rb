@@ -17,10 +17,14 @@ module Treaty
     #   request do
     #     string :title, required: { is: true, message: "Enter a title" }
     #     string :status, in: %w[draft published]
+    #     array(:tags) { string :_self }
     #   end
     #
     #   # { "title": "Hello", "status": "archived" }
     #   # raises Validation: Attribute 'status' must be one of: draft, published. Got: 'archived'
+    #
+    #   # { "title": "Hello", "status": "draft", "tags": ["ruby", 7] }
+    #   # raises Validation: Attribute 'tags[1]' must be a String, got Integer
     #
     #   # { "status": "draft" }
     #   # raises Validation: Enter a title

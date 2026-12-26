@@ -56,6 +56,46 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
       expect(contract.request({})).to eq({})
     end
 
+    describe "in two optional groups with one entity" do
+      let(:contract) do
+        entity = define_entity("AuthorEntity") do
+          string :name, default: -> {}
+          string :email, :optional
+        end
+
+        build_contract(
+          request: proc do
+            string :kind, :optional
+            object(:_self, :optional, if: ->(kind:) { kind == "a" }) { use_entity entity }
+            object(:_self, :optional, if: ->(kind:) { kind != "a" }) { use_entity entity }
+          end
+        )
+      end
+
+      it "requires the attribute if another one of the group was sent" do
+        expect(contract).to reject_request({ kind: "a", email: "ann@example.com" })
+          .with_message("Attribute 'name' is required but was not provided or is empty")
+      end
+
+      it "does not require it if nothing of the group was sent" do
+        expect(contract.request({ kind: "a" })).to eq(kind: "a", name: nil)
+      end
+    end
+
+    it "requires an attribute of a required group although an empty optional one with it is left out" do
+      entity = define_entity("AuthorEntity") { string :name, default: -> {} }
+      contract = build_contract(
+        request: proc do
+          string :kind
+          object(:_self, :optional, if: ->(kind:) { kind == "a" }) { use_entity entity }
+          object(:_self, if: ->(kind:) { kind != "a" }) { use_entity entity }
+        end
+      )
+
+      expect(contract).to reject_request({ kind: "b" })
+        .with_message("Attribute 'name' is required but was not provided or is empty")
+    end
+
     it "blames the missing attribute and not the group" do
       contract = build_contract(response: proc { object(:_self) { string :id, :required } })
 

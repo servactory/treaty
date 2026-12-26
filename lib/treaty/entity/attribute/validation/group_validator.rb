@@ -23,10 +23,13 @@ module Treaty
             #
             # @param attribute [Attribute::Base]
             # @param scope [Scope] the place where the attribute stands
-            # @return [Boolean] whether the attribute is in a group that {.skips?} is true for
+            # @return [Boolean] whether the attribute is in a group that {.skips?} is true for. The same attribute can
+            #   be in several groups, and one whose condition is not met says nothing about it.
             def skips_attribute?(attribute, scope)
               scope.collection.fields.any? do |field, groups|
-                field.equal?(attribute) && groups.any? { |group| skips?(group, scope) }
+                field.equal?(attribute) &&
+                  groups.all? { |group| scope.included?(group) } &&
+                  groups.any? { |group| skips?(group, scope) }
               end
             end
           end

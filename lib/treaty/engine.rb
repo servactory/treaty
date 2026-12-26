@@ -35,11 +35,6 @@ module Treaty
       ActionDispatch::ExceptionWrapper.wrapper_exceptions += ["Treaty::Exceptions::Rejection"]
     end
 
-    initializer "treaty.register_option_processors", before: :load_config_initializers do
-      # Register all option processors (validators and modifiers)
-      require "treaty/entity/attribute/option/registry_initializer"
-    end
-
     initializer "treaty.validate_configuration" do
       config.after_initialize do
         unless config.treaty.valid?

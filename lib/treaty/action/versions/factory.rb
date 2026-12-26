@@ -145,7 +145,7 @@ module Treaty
 
         # Defines request schema
         #
-        # Accepts either an Entity class or a block with attribute definitions.
+        # Accepts an Entity class, a block with attribute definitions or both. Everything declared adds up.
         #
         # @param entity_class [Class, nil] Entity class for request schema
         # @yield Block with request attribute definitions
@@ -153,16 +153,13 @@ module Treaty
         def request(entity_class = nil, &block)
           @request_factory ||= Request::Factory.new
 
-          if entity_class.present?
-            @request_factory.use_entity(entity_class)
-          elsif block_given?
-            @request_factory.instance_eval(&block)
-          end
+          @request_factory.use_entity(entity_class) unless entity_class.nil?
+          @request_factory.instance_eval(&block) if block_given?
         end
 
         # Defines response schema with HTTP status
         #
-        # Accepts status code and either Entity class or block.
+        # Accepts status code and an Entity class, a block or both. Everything declared adds up.
         #
         # @param status [Integer] HTTP status code (200, 201, 404, etc.)
         # @param entity_class [Class, nil] Entity class for response schema
@@ -171,11 +168,8 @@ module Treaty
         def response(status, entity_class = nil, &block)
           @response_factory ||= Response::Factory.new(status)
 
-          if entity_class.present?
-            @response_factory.use_entity(entity_class)
-          elsif block_given?
-            @response_factory.instance_eval(&block)
-          end
+          @response_factory.use_entity(entity_class) unless entity_class.nil?
+          @response_factory.instance_eval(&block) if block_given?
         end
 
         # Configures service delegation

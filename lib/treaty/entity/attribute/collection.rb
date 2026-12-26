@@ -15,7 +15,6 @@ module Treaty
         extend Forwardable
 
         def_delegators :@collection,
-                       :<<,
                        :to_h, :map,
                        :each_with_object, :each,
                        :select, :reject, :size,
@@ -26,6 +25,45 @@ module Treaty
         def initialize(container = nil)
           @container = container
           @collection = Set.new
+        end
+
+        # @param attribute [Base]
+        # @return [self]
+        # @raise [Exceptions::Definition] if the attribute cannot stand on this level
+        def <<(attribute)
+          Tools::CollectionRules.check!(self, attribute)
+
+          @collection << attribute
+          self
+        end
+
+        # @param previous [Base] an attribute of this level
+        # @param attribute [Base] what to put in its place
+        # @return [self]
+        # @raise (see #<<)
+        def replace(previous, attribute)
+          Tools::CollectionRules.check!(self, attribute)
+
+          @collection = @collection.to_set { |declared| declared.equal?(previous) ? attribute : declared }
+          self
+        end
+
+        # @return [Integer] how many attributes are around this level, 0 for a root
+        def nesting_level
+          @container.nil? ? 0 : @container.nesting_level + 1
+        end
+
+        # @return [String, nil] such as `post.author`, `tags[]` for the elements of an array, `nil` for a root
+        def path
+          elements? ? "#{@container.block_path}[]" : @container&.block_path
+        end
+
+        # @param name [Symbol] an attribute of this level
+        # @return [String] such as `post.author`, for `:_self` of an array `tags[]`
+        def path_to(name)
+          return path if elements? && name == :_self
+
+          [path, name].compact.join(".")
         end
 
         # @return [Boolean]

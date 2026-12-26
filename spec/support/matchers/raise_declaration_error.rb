@@ -13,7 +13,7 @@ RSpec::Matchers.define :raise_declaration_error do |message|
   rescue Treaty::Exceptions::Base => e
     @error = e
     [
-      Treaty::Exceptions::NestedAttributes,
+      Treaty::Exceptions::Definition,
       Treaty::Exceptions::MethodName,
       Treaty::Exceptions::Inventory,
       Treaty::Exceptions::VersionMultipleDefaults,

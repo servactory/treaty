@@ -19,4 +19,28 @@ RSpec.describe "Loading of the gem" do # rubocop:disable RSpec/DescribeClass
 
     expect(output.lines(chomp: true)).to eq(["Treaty::Action::Versions::Collection", Treaty::VERSION::STRING])
   end
+
+  it "runs a contract with an entity in a process where Rails is loaded and no application is started" do
+    output = run_ruby(<<~RUBY)
+      require "rails/all"
+      require "treaty"
+
+      class PostEntity < Treaty::Entity::Base
+        string :title, :required, transform: ->(value:) { value.strip }
+        string :status, in: %w[draft published], default: "draft"
+      end
+
+      class PostTreaty < Treaty::Action::Base
+        version 1 do
+          request PostEntity
+          response 200, PostEntity
+          delegate_to ->(params:) { params }
+        end
+      end
+
+      print PostTreaty.call!(version: "1", params: { title: " Hello " }).data.values.join(",")
+    RUBY
+
+    expect(output).to eq("Hello,draft")
+  end
 end

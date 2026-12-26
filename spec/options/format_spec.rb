@@ -104,7 +104,6 @@ RSpec.describe "The format option" do # rubocop:disable RSpec/DescribeClass
       require "rails"
       require "active_model"
       require "treaty"
-      require "treaty/entity/attribute/option/registry_initializer"
 
       class TestTreaty < Treaty::Action::Base
         version 1 do

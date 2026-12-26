@@ -67,8 +67,8 @@ module Treaty
         # @param context [Object] Controller context for evaluation
         # @return [Hash{Symbol => Object}] Hash of evaluated inventory values
         def evaluate(context)
-          @collection.each_with_object({}) do |inventory_item, hash|
-            hash[inventory_item.name] = inventory_item.evaluate(context)
+          @collection.to_h do |inventory_item|
+            [inventory_item.name, inventory_item.evaluate(context)]
           end
         end
       end

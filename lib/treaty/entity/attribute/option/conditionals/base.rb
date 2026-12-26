@@ -23,22 +23,6 @@ module Treaty
           #
           # @abstract
           class Base < Treaty::Entity::Attribute::Option::Base
-            # Conditions do not check values.
-            #
-            # @param _value [Object]
-            # @param _scope [Validation::Scope]
-            # @return [void]
-            def validate_value!(_value, _scope); end
-
-            # Conditions do not change values.
-            #
-            # @param value [Object]
-            # @param _scope [Validation::Scope]
-            # @return [Object] the same value
-            def transform_value(value, _scope)
-              value
-            end
-
             protected
 
             # @param scope [Validation::Scope] the place where the attribute stands

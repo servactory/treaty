@@ -89,14 +89,6 @@ module Treaty
             :is
           end
 
-          # @return [Boolean] whether the value of an option that takes `true` or `false` is `true`
-          def option_enabled?
-            return false if @option_schema.nil?
-            return @option_schema if @option_schema.is_a?(TrueClass) || @option_schema.is_a?(FalseClass)
-
-            @option_schema.fetch(value_key, false)
-          end
-
           # @return [Object] the value of the option without `message:`
           def option_value
             return @option_schema unless @option_schema.is_a?(Hash)
@@ -145,16 +137,6 @@ module Treaty
               refusal: fault.refusal?,
               refuse: (refusal if refuse && fault.client?)
             ) { Treaty::Arguments.call(option_value, known) }
-          end
-
-          # @return [Boolean] whether the option is a hash with its value and `message:`
-          def advanced_mode?
-            @option_schema.is_a?(Hash) && @option_schema.key?(value_key)
-          end
-
-          # @return [Boolean]
-          def simple_mode?
-            !advanced_mode?
           end
 
           private

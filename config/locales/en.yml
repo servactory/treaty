@@ -32,14 +32,8 @@ en:
 
         # Nested structures validation
         nested:
-          # Orchestrator errors
-          orchestrator:
-            collection_not_implemented: "Subclass must implement the collection_of_attributes method"
-
           # Array validation errors
           array:
-            element_validation_error: "Error in array '%{attribute}' at index %{index}: Element must match one of the defined types. Errors: %{errors}"
-            element_type_error: "Error in array '%{attribute}' at index %{index}: Expected Hash but got %{actual}"
             attribute_error: "Error in array '%{attribute}' at index %{index}: %{message}"
 
       # Attribute options

@@ -75,16 +75,6 @@ module Treaty
             def target_name
               option_value
             end
-
-            # AsModifier doesn't modify the value itself, only the name
-            # The renaming is handled by the orchestrator using target_name
-            #
-            # @param value [Object] The value to transform
-            # @param _scope [Validation::Scope] not used
-            # @return [Object] Unchanged value
-            def transform_value(value, _scope)
-              value
-            end
           end
         end
       end

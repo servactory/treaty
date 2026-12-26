@@ -5,7 +5,7 @@ module Treaty
     module Attribute
       # Lets a class declare attributes and hand them down to its subclasses.
       #
-      # A name declared again on the same line is the same declaration, not a repeated one,
+      # A name declared again on the same line is the same declaration, not a repeated one.
       # {Action::Versions::DSL} tells why. The price: in the root of an entity `%i[a a].each { |name| string name }`
       # is not an error, and of several groups `object :_self` declared on one line with the same attributes only
       # the last one stays, so such groups need different lines.

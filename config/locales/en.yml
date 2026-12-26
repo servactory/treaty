@@ -140,9 +140,10 @@ en:
     execution:
       executor_missing: "Executor is not defined for version %{version}"
       executor_empty: "Executor cannot be an empty string"
-      executor_not_found: "Executor class `%{class_name}` not found"
+      executor_not_found: "%{treaty}, version %{version}: Executor class `%{class_name}` not found"
+      executor_invalid_constant: "%{treaty}, version %{version}: Executor `%{name}` must be a Proc, Class or Module, got: %{type}"
       executor_invalid_type: "Invalid executor type: %{type}. Expected Proc, Class, Module, String, Symbol, or a Hash with one service and its method name as a Symbol"
-      method_not_found: "Method '%{method}' not found in class '%{class_name}'"
+      method_not_found: "%{treaty}, version %{version}: Method '%{method}' not found in class '%{class_name}'"
       service_error: "%{treaty}, version %{version}: Service raised %{exception}"
       request_rejected: "Request rejected: %{reason}"
 

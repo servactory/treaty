@@ -5,6 +5,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
     let(:version_factory) do
       instance_double(
         Treaty::Action::Versions::Factory,
+        treaty: Posts::CreateTreaty,
         version: 3,
         executor: executor_instance
       )
@@ -220,7 +221,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::Definition)
             expect(exception.message).to(
-              eq("Executor class `Nonexistent::Path::Service` not found")
+              eq("Posts::CreateTreaty, version 3: Executor class `Nonexistent::Path::Service` not found")
             )
           end
         )

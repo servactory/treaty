@@ -53,7 +53,7 @@ module Treaty
             return service if service?(service)
 
             reject!("treaty.execution.executor_not_found", class_name:) if service.nil?
-            reject!("treaty.execution.executor_invalid_type", type: service.class.to_s)
+            reject!("treaty.execution.executor_invalid_constant", name: class_name, type: service.class.to_s)
           end
 
           def service?(value)
@@ -97,18 +97,16 @@ module Treaty
           end
 
           def failure_text
-            lambda do |exception:, **|
-              I18n.t(
-                "treaty.execution.service_error",
-                treaty: @version_factory.treaty.to_s,
-                version: @version_factory.version.to_s,
-                exception:
-              )
-            end
+            ->(exception:, **) { text_for("treaty.execution.service_error", exception:) }
           end
 
           def reject!(key, **details)
-            raise Treaty::Exceptions::Definition, I18n.t(key, **details)
+            raise Treaty::Exceptions::Definition, text_for(key, **details)
+          end
+
+          # Unless the service is a lambda, the backtrace does not lead to the contract, so every text names it.
+          def text_for(key, **details)
+            I18n.t(key, treaty: @version_factory.treaty.to_s, version: @version_factory.version.to_s, **details)
           end
         end
       end

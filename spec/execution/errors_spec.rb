@@ -132,25 +132,29 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
       "Posts::MissingService", :"Posts::MissingService", "MissingService", "posts-create", "1", "missing_service"
     ].each do |name|
       it "is Definition for #{name.inspect}" do
-        expect { call(name) }.to raise_definition("Executor class `#{name}` not found").without_cause
+        expect { call(name) }
+          .to raise_definition("TestTreaty, version 1: Executor class `#{name}` not found").without_cause
       end
     end
 
     it "is Definition with the name of the class for a path" do
       expect { call("posts/v9/missing_service") }
-        .to raise_definition("Executor class `Posts::V9::MissingService` not found").without_cause
+        .to raise_definition("TestTreaty, version 1: Executor class `Posts::V9::MissingService` not found")
+        .without_cause
     end
   end
 
   describe "whose name belongs to something else" do
-    it "is Definition with the class of what was found, also if it responds to call", :aggregate_failures do
+    it "is Definition with its name and its class, also if it responds to call", :aggregate_failures do
       caller = stub_const("Caller", Class.new { def call(params:) = params })
       stub_const("Posts::CALLABLE", caller.new)
-      text = "Expected Proc, Class, Module, String, Symbol, " \
-             "or a Hash with one service and its method name as a Symbol"
 
-      expect { call("Posts::CALLABLE") }.to raise_definition("Invalid executor type: Caller. #{text}").without_cause
-      expect { call(:RUBY_VERSION) }.to raise_definition("Invalid executor type: String. #{text}").without_cause
+      expect { call("Posts::CALLABLE") }.to raise_definition(
+        "TestTreaty, version 1: Executor `Posts::CALLABLE` must be a Proc, Class or Module, got: Caller"
+      ).without_cause
+      expect { call(:RUBY_VERSION) }.to raise_definition(
+        "TestTreaty, version 1: Executor `RUBY_VERSION` must be a Proc, Class or Module, got: String"
+      ).without_cause
     end
   end
 
@@ -170,7 +174,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
 
     { "is misspelled" => :typo, "is private" => :perform }.each do |title, method_name|
       it "is Definition if it #{title}, and nothing is called", :aggregate_failures do
-        text = "Method '#{method_name}' not found in class 'Posts::ReportService'"
+        text = "TestTreaty, version 1: Method '#{method_name}' not found in class 'Posts::ReportService'"
 
         expect { call(service, method_name) }.to raise_definition(text).without_cause
         expect { call({ service => method_name }) }.to raise_definition(text).without_cause

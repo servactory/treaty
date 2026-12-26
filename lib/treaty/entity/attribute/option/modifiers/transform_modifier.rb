@@ -18,6 +18,10 @@ module Treaty
           # `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that status, unless the option has
           # a `message:`. In a response any failure is {Exceptions::Execution}.
           #
+          # The text of an exception that rejects a request goes to the log with the level `info`. Some methods quote
+          # the value in it, `Integer(value)` for one, and `config.filter_parameters` does not hide it there. For
+          # a secret value raise an exception with a text of your own.
+          #
           # @example
           #   string :title, transform: ->(value:) { value.strip }
           #   string :settings, transform: { is: ->(value:) { JSON.parse(value) }, message: "Send valid JSON" }

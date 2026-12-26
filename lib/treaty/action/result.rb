@@ -2,77 +2,43 @@
 
 module Treaty
   module Action
-    # Value object returned from treaty execution.
+    # What `call!` of a contract returns: everything a controller needs for the answer.
     #
-    # ## Purpose
+    # @example
+    #   result = Posts::CreateTreaty.call!(version: "1", params: { post: { title: "Hello" } })
     #
-    # Encapsulates the result of a treaty call, containing validated
-    # response data, HTTP status code, and resolved version. This is
-    # the primary return type from `Treaty.call!`.
-    #
-    # ## Usage
-    #
-    # Created by:
-    # - Versions::Workspace (at the end of treaty execution)
-    #
-    # Consumed by:
-    # - Controller::DSL (to render JSON response)
-    # - Test assertions (to verify treaty behavior)
-    #
-    # ## Attributes
-    #
-    # | Attribute | Description |
-    # |-----------|-------------|
-    # | `data` | Validated and transformed response hash |
-    # | `status` | HTTP status code from response definition |
-    # | `version` | Resolved Gem::Version object |
-    #
-    # ## Example
-    #
-    #   result = Posts::CreateTreaty.call!(
-    #     version: "1",
-    #     params: { post: { title: "Hello" } }
-    #   )
-    #
-    #   result.data    # => { post: { id: "abc", title: "Hello" } }
-    #   result.status  # => 201
-    #   result.version # => Gem::Version.new("1")
-    #
-    #   # In controller:
-    #   render json: result.data, status: result.status
+    #   result.data         # => { post: { id: "1", title: "Hello" } }
+    #   result.status       # => 201
+    #   result.version.to_s # => "1"
+    #   result.version >= Gem::Version.new("2") # => false
     class Result
-      # @return [Hash] Validated response data
+      # @return [Hash{Symbol => Object}] the attributes from the `response` block, `{}` if it declares none
       attr_reader :data
 
-      # @return [Integer] HTTP status code
+      # @return [Integer, Symbol] the status as it is written in the contract: `201` or `:created`
       attr_reader :status
 
-      # @return [Gem::Version] Resolved API version
+      # @return [Gem::Version] the version that answered, also if the request named none
       attr_reader :version
 
-      # Creates a new result instance
-      #
-      # @param data [Hash] Validated response data
-      # @param status [Integer] HTTP status code
-      # @param version [Gem::Version] Resolved version
+      # @param data [Hash{Symbol => Object}]
+      # @param status [Integer, Symbol]
+      # @param version [Gem::Version]
       def initialize(data:, status:, version:)
         @data = data
         @status = status
         @version = version
       end
 
-      # Returns human-readable representation for debugging
+      # Shows the data too: a log with the result has everything the client gets.
       #
-      # @return [String] Inspection string with all attributes
+      # @return [String]
       def inspect
         "#<#{self.class.name} #{draw_result}>"
       end
 
       private
 
-      # Formats attributes for inspect output
-      #
-      # @return [String] Formatted attribute string
       def draw_result
         "@data=#{@data.inspect}, @status=#{@status.inspect}, @version=#{@version.inspect}"
       end

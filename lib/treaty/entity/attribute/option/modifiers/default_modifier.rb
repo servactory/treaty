@@ -10,7 +10,7 @@ module Treaty
           # An empty array and `false` are values, the default does not replace them. So is an empty string, unless
           # `cast:` turns it into `nil`.
           #
-          # A lambda gets no arguments and runs every time the default is needed. Use one for a value that differs from
+          # A lambda takes no arguments and runs every time the default is needed. Use one for a value that differs from
           # request to request, such as the current time. Only a `Proc` is called, any other object is the value itself.
           # A string, an array and a hash are copied every time, together with those inside them, so a service can
           # change what it gets. An object of any other class is the same in all requests.

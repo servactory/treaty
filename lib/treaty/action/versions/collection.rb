@@ -9,6 +9,21 @@ module Treaty
       class Collection
         extend Forwardable
 
+        # @!method <<(factory)
+        #   @param factory [Factory]
+        #   @return [Set<Factory>]
+        # @!method map
+        #   @yieldparam factory [Factory]
+        #   @return [Array]
+        # @!method find
+        #   @yieldparam factory [Factory]
+        #   @return [Factory, nil]
+        # @!method select
+        #   @yieldparam factory [Factory]
+        #   @return [Set<Factory>]
+        # @!method none?
+        #   @yieldparam factory [Factory]
+        #   @return [Boolean]
         def_delegators :@collection, :<<, :map, :find, :select, :none?
 
         def initialize

@@ -40,6 +40,7 @@ module Treaty
           # Called inside `rescue`, it keeps the rescued exception as `cause`.
           #
           # @param message [String]
+          # @return [void] never returns
           # @raise [Exceptions::Base] always
           def reject!(message)
             raise @exception, text(message)

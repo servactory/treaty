@@ -22,7 +22,8 @@ module Treaty
         #
         # The contract is found by name: `treaty :create` in `PostsController` uses `Posts::CreateTreaty`.
         # If `Admin::PostsController` inherits the action, it uses `Admin::Posts::CreateTreaty`, and if there is
-        # none, `Posts::CreateTreaty`. Pass `treaty_class` to use a class with another name.
+        # none, `Posts::CreateTreaty`. If it calls `treaty :create` itself, only `Admin::Posts::CreateTreaty` will do.
+        # Pass `treaty_class` to use a class with another name, in the controllers that inherit the action too.
         #
         # The block lists the data that the service receives as `inventory:`, see {Action::Inventory::Factory}.
         # `self` in the block is not the controller: refer to a controller method by a symbol or call it

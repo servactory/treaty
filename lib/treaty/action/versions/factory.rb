@@ -6,7 +6,10 @@ module Treaty
       # One version of a contract: `self` in the block of `version`. After the block it is checked and frozen together
       # with everything that requests read from it, so requests in several threads share it safely.
       #
-      # `response` and `delegate_to` are required. The number of the version is in the texts of errors, the contract is
+      # In the block there are `summary`, `deprecated`, `request`, `response` and `delegate_to`. The last two are
+      # required. Other methods are for Treaty itself.
+      #
+      # The number of the version is in the texts of errors, the contract is
       # not: the backtrace shows it.
       #
       # @example
@@ -151,6 +154,9 @@ module Treaty
 
         # Declares what the client sends. Only declared attributes reach the service. Without `request`, and with
         # an empty block, it gets `params: {}`.
+        #
+        # A controller passes all its `params`, so what comes from the route or from the query, such as `id`, is
+        # declared here as well.
         #
         # An entity, a block and a second `request` add up.
         #

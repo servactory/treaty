@@ -11,9 +11,8 @@ module Treaty
       # runs the whole file in it once more. So a version declared again on the same line takes the place of
       # the previous one, and the author sees the actual error every time. The price: `[1, 1].each { |n| version(n) }`
       # is not an error. Attributes in the root of an entity follow the same rule, see {Entity::Attribute::DSL}.
-      #
-      # @api private
       module DSL
+        # @api private
         # @param base [Class]
         # @return [void]
         def self.included(base)
@@ -21,7 +20,7 @@ module Treaty
           base.include(Workspace)
         end
 
-        # @api private
+        # What is available in the class of a contract.
         module ClassMethods
           private
 

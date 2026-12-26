@@ -9,6 +9,10 @@ module Treaty
     # `ActiveRecord::RecordNotFound`. The original exception is in `cause`, and Rails takes the status from it,
     # so a `Rejection` without a `cause` is answered with 500. To reject a request yourself, raise {Failure}.
     #
+    # Any status in `config.action_dispatch.rescue_responses` turns an exception into a `Rejection`, 5xx too. If
+    # an application gives its `Overloaded` the status 503, the handler below answers 503, and the exception gets to
+    # the log with the level `info` but not to `Rails.error`.
+    #
     # Without a handler the status is still correct, but the client does not see the reason. Do not rescue
     # {Definition} and {Execution}: Rails answers 500, logs them and reports them to `Rails.error`.
     #

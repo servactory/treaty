@@ -1,10 +1,6 @@
 en:
   treaty:
-    # ============================================================================
-    # Attributes: Definition, validation, and processing
-    # ============================================================================
     attributes:
-      # Attribute value validators
       validators:
         required:
           blank: "Attribute '%{attribute}' is required but was not provided or is empty"
@@ -36,13 +32,10 @@ en:
           unknown_format: "Unknown format '%{format_name}' for attribute '%{attribute}'. Allowed formats: %{allowed}"
           mismatch: "Attribute '%{attribute}' has invalid %{format_name} format"
 
-        # Nested structures validation
         nested:
-          # Array validation errors
           array:
             attribute_error: "Error in array '%{attribute}' at index %{index}: %{message}"
 
-      # Attribute options
       options:
         unknown: "Unknown options for attribute '%{attribute}': %{unknown}. Known options: %{known}"
         unknown_helpers: "Unknown helpers for attribute '%{attribute}': %{unknown}. Known helpers: %{known}"
@@ -51,7 +44,6 @@ en:
         unsupported_for_self: "Unsupported options for '%{attribute}': %{unsupported}. Supported options: %{supported}"
         message_evaluation_error: "Custom message evaluation failed for attribute '%{attribute}'"
 
-      # Attribute modifiers
       modifiers:
         as:
           invalid_type: "Option 'as' for attribute '%{attribute}' must be a Symbol. Got: %{type}"
@@ -81,7 +73,6 @@ en:
           conversion_error: "Cast failed for attribute '%{attribute}' from '%{from}' to '%{to}'"
           invalid_value: "Cannot convert '%{value}' to %{type}"
 
-      # Attribute conditionals
       conditionals:
         if:
           invalid_type: "Option 'if' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
@@ -93,13 +84,11 @@ en:
 
         mutual_exclusivity_error: "Attribute '%{attribute}' cannot have both 'if' and 'unless' options. Use only one conditional option."
 
-      # Attribute builder DSL
       builder:
         invalid_entity_class: "use_entity expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
         use_entity_after_attributes: "use_entity must be the only statement in the block. Cannot call use_entity after defining other attributes."
         attributes_after_use_entity: "use_entity must be the only statement in the block. Cannot define attributes after calling use_entity."
 
-      # Attribute-level errors
       errors:
         invalid_name: "Attribute name must be a Symbol, got %{type}: %{value}"
         block_not_supported: "Attribute '%{attribute}' of type '%{type}' cannot have a block. Blocks are only supported for: %{allowed}"
@@ -112,20 +101,12 @@ en:
         target_name_taken: "Attributes '%{other}' and '%{attribute}' have the same result name '%{name}'. Two attributes can share a name only if each has 'if' or 'unless'"
         target_name_conflict: "%{treaty}, version %{version}: Attributes '%{other}' and '%{attribute}' have the same result name '%{name}', and the conditions of both are met"
 
-    # ============================================================================
-    # Request: Request definition and structure
-    # ============================================================================
     request:
-      # Request factory DSL
       factory:
         invalid_entity_class: "Request expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
         object_class_not_supported: "Option 'type' for attribute '%{attribute}' cannot be %{type} in a request, which carries only hashes"
 
-    # ============================================================================
-    # Response: Response definition and structure
-    # ============================================================================
     response:
-      # Response factory DSL
       factory:
         invalid_entity_class: "Response expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
         invalid_status: "Response status must be an Integer from 100 to 599 or a Symbol known to Rack, got %{type}: %{value}"
@@ -136,17 +117,12 @@ en:
         field_not_found: "%{treaty}, version %{version}: Attribute '%{attribute}' cannot be read, %{class_name} has no field '%{field}'"
         field_error: "%{treaty}, version %{version}: Attribute '%{attribute}' cannot be read, %{class_name}#%{field} raised %{exception}"
 
-    # ============================================================================
-    # Versioning: API version management and resolution
-    # ============================================================================
     versioning:
-      # Version resolver
       resolver:
         specified_version_required: "Specified version is required for validation"
         version_not_found: "Version %{version} not found in treaty definition"
         version_deprecated: "Version %{version} is deprecated and cannot be used"
 
-      # Version factory
       factory:
         invalid_version: "Version number is invalid, got %{type}: %{value}"
         already_declared: "Version %{version} is already declared as %{declared} at %{location}"
@@ -161,9 +137,6 @@ en:
         default_deprecated_conflict: "Version %{version} cannot be both default and deprecated. A default version must be active and usable. Either remove 'default: true' or remove the 'deprecated' declaration."
         multiple_defaults: "Cannot have multiple versions marked as default. Only one version can be the default. Please review your treaty definition and ensure only one version has 'default: true'."
 
-    # ============================================================================
-    # Execution: Service and executor invocation
-    # ============================================================================
     execution:
       executor_missing: "Executor is not defined for version %{version}"
       executor_empty: "Executor cannot be an empty string"
@@ -173,39 +146,25 @@ en:
       service_error: "%{treaty}, version %{version}: Service raised %{exception}"
       request_rejected: "Request rejected: %{reason}"
 
-    # ============================================================================
-    # Controller DSL: Rails controller integration
-    # ============================================================================
     controller:
       treaty_class_not_found: "Treaty class not found. Tried: %{class_name}"
       invalid_treaty_class: "Action '%{action}' expects a Treaty::Action::Base subclass, got %{type}: %{value}"
 
-    # ============================================================================
-    # Configuration: Settings of the gem
-    # ============================================================================
     configuration:
       invalid_version: "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: %{type}"
       invalid_attribute_nesting_level: "Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: %{value}"
       version_error: "Option 'version' of Treaty configuration raised %{exception}"
 
-    # ============================================================================
-    # Inventory: Controller data provisioning system
-    # ============================================================================
     inventory:
-      # Factory DSL errors
       unknown_method: "Unknown method '%{method}' in treaty block for action '%{action}'. Only 'provide' method is supported. Use: provide :name, from: :source OR provide :name"
       name_must_be_symbol: "Inventory name must be a Symbol, got %{name}. Use: provide :name, from: :source OR provide :name"
       already_declared: "Inventory item '%{name}' is already declared in treaty block for action '%{action}'"
 
-      # Inventory validation errors
       invalid_name: "Inventory name must be a non-empty Symbol, got %{name}"
       reserved_name: "Inventory name '%{name}' is reserved, because every Ruby object has this method. Use another name"
       source_required: "Inventory source cannot be nil. Provide a Symbol (method name), Proc/Lambda, or direct value"
       evaluation_error: "Inventory item '%{name}' raised %{exception}"
 
-    # ============================================================================
-    # Executor: Inventory executor wrapper
-    # ============================================================================
     executor:
       inventory:
         item_not_found: "Inventory item '%{name}' not found. Available items: %{available}"

@@ -3,45 +3,9 @@
 module Treaty
   module Entity
     module Attribute
-      # Maps DSL helper symbols to their simple mode option equivalents.
+      # The helpers `:required` and `:optional`, a short way to write the option `required:`.
       #
-      # ## Purpose
-      #
-      # Helpers provide the most concise syntax for common options.
-      # They are syntactic sugar that gets converted to simple mode options.
-      #
-      # ## Available Helpers
-      #
-      # - `:required` → `required: true`
-      # - `:optional` → `required: false`
-      #
-      # ## Usage Examples
-      #
-      # Helper mode (most concise):
-      #   string :title, :required
-      #   string :bio, :optional
-      #
-      # Equivalent to simple mode:
-      #   string :title, required: true
-      #   string :bio, required: false
-      #
-      # ## Processing Flow
-      #
-      # 1. Helper mode: `string :title, :required`
-      # 2. HelperMapper: `:required` → `required: true`
-      # 3. OptionNormalizer: `required: true` → `{ is: true, message: nil }`
-      # 4. Final: Advanced mode used internally
-      #
-      # ## Adding New Helpers
-      #
-      # To add a new helper:
-      # ```ruby
-      # HELPER_MAPPINGS = {
-      #   required: { required: true },
-      #   optional: { required: false },
-      #   my_helper: { my_option: :smth }  # New helper example
-      # }.freeze
-      # ```
+      # @api private
       class HelperMapper
         HELPER_MAPPINGS = {
           required: { required: true },
@@ -49,20 +13,16 @@ module Treaty
         }.freeze
 
         class << self
-          # Maps helper symbols to their simple mode equivalents
-          #
-          # @param helpers [Array<Symbol>] Array of helper symbols
-          # @return [Hash] Simple mode options hash
+          # @param helpers [Array<Symbol>] only those that {.helper?} knows
+          # @return [Hash{Symbol => Object}] the options they stand for: `{ required: true }` for `[:required]`
           def map(helpers)
             helpers.each_with_object({}) do |helper, result|
               result.merge!(HELPER_MAPPINGS.fetch(helper))
             end
           end
 
-          # Checks if a symbol is a registered helper
-          #
-          # @param symbol [Symbol] Symbol to check
-          # @return [Boolean] True if symbol is a helper
+          # @param symbol [Object] what the author of a contract wrote after the name of an attribute
+          # @return [Boolean]
           def helper?(symbol)
             HELPER_MAPPINGS.key?(symbol)
           end

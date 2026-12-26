@@ -86,7 +86,7 @@ module Treaty
         # Reads the field once, however often it is asked for.
         #
         # @param name [Symbol]
-        # @yield if {#key?} does not know the field
+        # @yield if there is no such field, see {#key?}
         # @return [Object] the value or what the block returns
         # @raise [Exceptions::Execution] if the method fails
         def fetch(name)

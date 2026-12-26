@@ -3,58 +3,37 @@
 module Treaty
   module Action
     module Context
-      # Class methods for calling treaty actions.
-      #
-      # ## Purpose
-      #
-      # Provides the public `call!` class method that serves as the entry
-      # point for treaty execution. Handles instance creation and delegates
-      # to instance methods.
-      #
-      # ## Usage
-      #
-      # Extended into:
-      # - Treaty classes (via Context::DSL)
-      #
-      # Called by:
-      # - Controller integration
-      # - Direct treaty invocation in tests
-      #
-      # ## Call Pattern
-      #
-      # ```ruby
-      # # Public API:
-      # result = Posts::CreateTreaty.call!(
-      #   version: "1",
-      #   params: { post: { title: "Hello" } },
-      #   context: controller,      # optional
-      #   inventory: inventory      # optional
-      # )
-      #
-      # result.data    # => validated response hash
-      # result.status  # => HTTP status code
-      # result.version # => resolved version
-      # ```
-      #
-      # ## Implementation
-      #
-      # Creates a new treaty instance and delegates to `_call!` which
-      # passes through to Workspace, then to Versions::Workspace for
-      # actual execution.
+      # Gives a contract the method {#call!}.
       module Callable
-        # Executes treaty with given parameters
+        # Runs one version of the contract: checks `params`, calls the service once and checks what it returned.
         #
-        # Main entry point for treaty execution. Creates instance
-        # and delegates to instance methods for actual work.
+        # The action that `treaty` defines in a controller does it for every request. Call it yourself in a test of
+        # a contract or outside of a controller.
         #
-        # @param version [String, nil] Requested API version (nil uses default)
-        # @param params [Hash] Request parameters
-        # @param context [Object, nil] Controller context (for inventory evaluation)
-        # @param inventory [Treaty::Action::Inventory::Collection, nil] Inventory items
-        # @return [Treaty::Action::Result] Execution result
-        # @raise [Treaty::Exceptions::VersionNotFound] If version not found
-        # @raise [Treaty::Exceptions::Validation] If validation fails
-        # @raise [Treaty::Exceptions::Execution] If service execution fails
+        # @param version [String, Numeric, Gem::Version, nil] `nil` and a blank string mean the default version
+        # @param params [Hash, ActionController::Parameters, nil] with strings or symbols for keys. A lambda in
+        #   the contract gets a nested hash as it is, so `->(post:) { post[:title] }` does not find `"title"`. The
+        #   params of a controller answer to both.
+        # @param context [Object, nil] the object whose methods `provide` names, usually a controller
+        # @param inventory [Inventory::Collection, nil] the data for `inventory:` of the service, see the second example
+        # @return [Result]
+        # @raise [Exceptions::Rejection] if the request is rejected: {Exceptions::Validation} for `params`,
+        #   {Exceptions::SpecifiedVersionNotFound}, {Exceptions::VersionNotFound} and {Exceptions::Deprecated} for
+        #   the version, {Exceptions::Failure} and `Rejection` itself for a refusal of the service
+        # @raise [Exceptions::Execution] if the code of the application fails or the service returns a wrong result
+        # @raise [Exceptions::Definition] if a mistake in the contract shows only on a request
+        #
+        # @example
+        #   result = Posts::CreateTreaty.call!(version: "1", params: { post: { title: "Hello" } })
+        #
+        #   result.status # => 201
+        #   result.data   # => { post: { id: "1", title: "Hello" } }
+        #
+        # @example With data that a controller provides
+        #   factory = Treaty::Action::Inventory::Factory.new(:index)
+        #   factory.provide :current_user, from: User.new(name: "Ann")
+        #
+        #   Posts::IndexTreaty.call!(version: "1", params: {}, inventory: factory.collection)
         def call!(version:, params:, context: nil, inventory: nil)
           treaty_instance = send(:new)
 
@@ -63,17 +42,6 @@ module Treaty
 
         private
 
-        # Internal call delegation to instance
-        #
-        # Passes all parameters plus class-level collection_of_versions
-        # to the instance's _call! method.
-        #
-        # @param treaty_instance [Object] Treaty instance
-        # @param context [Object, nil] Controller context
-        # @param inventory [Treaty::Action::Inventory::Collection, nil] Inventory items
-        # @param version [String, nil] Requested version
-        # @param params [Hash] Request parameters
-        # @return [Treaty::Action::Result] Execution result
         def _call!(treaty_instance, context:, inventory:, version:, params:)
           treaty_instance.send(
             :_call!,

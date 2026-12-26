@@ -14,6 +14,26 @@ module Treaty
       class Collection
         extend Forwardable
 
+        # @!method map
+        #   @yieldparam attribute [Base]
+        #   @return [Array]
+        # @!method each
+        #   @yieldparam attribute [Base]
+        #   @return [Set<Base>]
+        # @!method reject
+        #   @yieldparam attribute [Base]
+        #   @return [Set<Base>]
+        # @!method size
+        #   @return [Integer]
+        # @!method find
+        #   @yieldparam attribute [Base]
+        #   @return [Base, nil]
+        # @!method first
+        #   @return [Base, nil]
+        # @!method empty?
+        #   @return [Boolean]
+        # @!method to_a
+        #   @return [Array<Base>] in the order of declaration
         def_delegators :@collection,
                        :map, :each,
                        :reject, :size,

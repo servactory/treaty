@@ -11,7 +11,8 @@ module Treaty
           # before `transform:`, `cast:` and `default:`, together with those the contract does not declare.
           # `->(post:)` takes one of them, `->(**attributes)` all, under symbols. If the service returned an object and
           # not a hash, only its declared fields are there. In an element of an array the lambda sees the whole array,
-          # not its element.
+          # not its element. Name the arguments there, `->(rows:)`: for `->(**attributes)` the whole root is copied for
+          # every element, and how many keys it has is up to the client.
           #
           # The result replaces whatever was sent for the attribute. What was sent is not checked, so a required
           # attribute does not need it. The result then goes through `transform:` and `cast:`, and `default:` replaces

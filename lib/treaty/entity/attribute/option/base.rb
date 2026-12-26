@@ -22,12 +22,19 @@ module Treaty
         # - `error` - for `cast:`, `transform:` and `computed:`, the text of the original exception. The usual texts
         #   leave it out, because the client should not see internal details
         #
+        # Inside of an array the place stands in front of the text: `Error in array 'rows' at index 1: Enter a title`.
+        #
         # If the lambda returns `nil` or fails, the usual text is used. The failure is logged and reported to
         # `Rails.error`. The usual texts are the keys of `treaty.attributes`, and a translation can use the same
         # names: `%{format_name}`. There `%{attribute}` is the whole path, such as `post.tags[1]`.
         #
         # What the client sent is rejected with {Exceptions::Validation}. For what the service returned the same text
         # is raised as {Exceptions::Execution}, together with the class and the version of the contract.
+        #
+        # The order in which options are written does not matter. First `if:` and `unless:` decide whether the attribute
+        # takes part. Then the value is checked by its type, `required:`, `in:` and `format:`, and only after that it
+        # goes through `transform:`, `cast:`, `default:` and `as:`. An attribute with `computed:` is not checked and
+        # starts with what the lambda returns.
         #
         # `as:`, `default:`, `if:` and `unless:` accept `message:` but never use it.
         #

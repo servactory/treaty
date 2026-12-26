@@ -97,6 +97,31 @@ module ContractHelper
     end
   end
 
+  # Defines a contract with version 1 that delegates to this service, for examples about the service itself.
+  #
+  # @param executor [Array] the arguments of `delegate_to`
+  # @param request [Proc] a block with attributes
+  # @param response [Proc] a block with attributes
+  # @return [Class] a subclass of {Treaty::Action::Base}
+  def define_treaty_with_executor(*executor, request: UNUSED_SIDE, response: UNUSED_SIDE)
+    define_treaty do
+      version 1 do
+        request(&request)
+        response(200, &response)
+        delegate_to(*executor)
+      end
+    end
+  end
+
+  # Builds what a controller passes to `call!` as `inventory`.
+  #
+  # @param action [Symbol]
+  # @yield the block of `treaty` in a controller, with `provide` in it
+  # @return [Treaty::Action::Inventory::Collection]
+  def build_inventory(action = :index, &block)
+    Treaty::Action::Inventory::Factory.new(action).tap { |factory| factory.instance_eval(&block) }.collection
+  end
+
   # @param name [String] the constant the entity is available under until the end of the example
   # @yield runs in the class of the entity
   # @return [Class] a subclass of {Treaty::Entity::Base}

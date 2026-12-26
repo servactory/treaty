@@ -193,6 +193,8 @@ An exception that has a status keeps it in `request`, unless the option has a `m
 | Any other refusal: wrong data, a version, `Failure` | Treaty writes nothing | No |
 | `message:` fails | One line of the level `error` | Yes, with `handled: true` |
 
+The rows about refusals assume a handler for `Rejection`. Without one Rails writes every refusal to the log like any other exception, and where code reloading is on, as in development, it reports the refusal to `Rails.error` too.
+
 The original exception is in `cause`:
 
 ```text

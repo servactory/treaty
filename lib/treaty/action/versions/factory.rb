@@ -224,12 +224,15 @@ module Treaty
         # The answer is what the service returned. If the result has a method `data`, as a result of Servactory with
         # this output does, the answer is what this method returns. `data` of a model is one of its fields instead.
         #
+        # A class named by a constant has to exist when the contract is loaded, otherwise Ruby raises `NameError`.
+        # A class named by a string or a symbol is looked up only on a request, and so is the method in every form. If
+        # one of them is missing, the request raises {Exceptions::Definition}.
+        #
         # @param executor [Class, Module, String, Symbol, Proc, Hash] a string or a symbol is the name of a class or its
         #   path. A hash holds one service and the name of its method.
         # @param method [Symbol] the method of a class or a module. A service of Servactory always gets `call!`.
         # @return [void]
-        # @raise [Exceptions::Definition] if the service is of another kind or if the version already has one. Whether
-        #   the class and the method exist becomes known on a request.
+        # @raise [Exceptions::Definition] if the service is of another kind or if the version already has one
         #
         # @example
         #   delegate_to Posts::CreateService

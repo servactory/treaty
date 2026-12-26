@@ -20,7 +20,8 @@ module Treaty
     # `cause`: the class and the text are in the message, and the backtrace is the original one.
     #
     # Do not rescue it: Rails answers 500 without the message, logs it and reports it to `Rails.error`. To refuse
-    # a request from a service, raise {Failure}. If the class of the service does not exist, {Definition} is raised.
+    # a request from a service, raise {Failure}. A service that does not exist is another error, see
+    # {Action::Versions::Factory#delegate_to}.
     #
     # @example
     #   class Posts::CreateTreaty < ApplicationTreaty

@@ -10,7 +10,8 @@ module Treaty
         # anything. A service of Servactory gets those that it has inputs for, see {Arguments} for the others. A method
         # with `(...)` accepts everything, even if the code it passes the arguments on to does not.
         #
-        # The class is looked up on every request, because Rails replaces it when its file changes.
+        # A class named by a string or a symbol is looked up on every request, because Rails replaces it when its file
+        # changes.
         #
         # @api private
         class Request

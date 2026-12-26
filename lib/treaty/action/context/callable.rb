@@ -11,9 +11,10 @@ module Treaty
         # a contract or outside of a controller.
         #
         # @param version [String, Numeric, Gem::Version, nil] `nil` and a blank string mean the default version
-        # @param params [Hash, ActionController::Parameters, nil] with strings or symbols for keys. A lambda in
-        #   the contract gets a nested hash as it is, so `->(post:) { post[:title] }` does not find `"title"`. The
-        #   params of a controller answer to both.
+        # @param params [Hash, ActionController::Parameters, nil] with strings or symbols for keys. The lambdas of
+        #   `computed:`, `if:` and `unless:` get a nested hash as it is, so `->(post:) { post[:title] }` does not find
+        #   `"title"`. The params of a controller answer to both. The service, a lambda in `delegate_to` too, gets
+        #   declared attributes under symbols on every level.
         # @param context [Object, nil] the object whose methods `provide` names, usually a controller
         # @param inventory [Inventory::Collection, nil] the data for `inventory:` of the service, see the second example
         # @return [Result]

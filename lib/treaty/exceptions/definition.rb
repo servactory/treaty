@@ -15,7 +15,8 @@ module Treaty
     # - two attributes have one name in the result, and the conditions of both are met
     # - lambdas `default:` of several versions return `true`, or one returns neither `true` nor `false`
     # - the block of `deprecated` calls a method that does not exist
-    # - the class or the method that `delegate_to` names does not exist
+    # - the class that `delegate_to` names by a string or a symbol does not exist, or the service has no such method,
+    #   see {Action::Versions::Factory#delegate_to}
     # - the class of the contract does not exist
     # - a `provide` in a controller is incorrect
     #

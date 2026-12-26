@@ -3,8 +3,8 @@
 module Treaty
   module Action
     module Versions
-      # What `delegate_to` names: a service and the method to call. Whether a class named by a string exists and whether
-      # it has the method becomes known on a request: loading a contract does not load its services.
+      # What `delegate_to` names: a service and the method to call. Neither is looked up here, see {Factory#delegate_to}
+      # for when a missing one is found.
       #
       # @api private
       class Executor

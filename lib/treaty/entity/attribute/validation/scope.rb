@@ -78,6 +78,12 @@ module Treaty
             unwrap(attribute, element?(attribute.name) ? value : validation.read(fields, attribute.name))
           end
 
+          # @param attribute [Attribute::Base] an attribute with a name of its own, not `:_self` of an array
+          # @return [Boolean] whether anything was sent for the attribute. It is not read.
+          def sent?(attribute)
+            validation.sent?(fields, attribute.name)
+          end
+
           # @param attribute [Attribute::Base]
           # @param value [Object]
           # @return [Object] the value in the form in which an attribute of this type is checked

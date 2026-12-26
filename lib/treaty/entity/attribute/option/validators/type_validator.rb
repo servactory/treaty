@@ -6,16 +6,18 @@ module Treaty
       module Option
         module Validators
           # Checks that the value has the type of the attribute. It runs for every attribute, the `type:` option is
-          # needed only to give it a `message:`.
+          # needed only to give it a `message:` or to name the class of an `object`.
           #
           # - `integer` - `Integer`
           # - `string` - `String`
           # - `boolean` - `true` or `false`
-          # - `object` - `Hash`
-          # - `array` - `Array`
+          # - `object` - `Hash`, in a response also an object with fields, such as a model
+          # - `array` - `Array`, in a response also a collection, such as a relation of `ActiveRecord`
           # - `date` - `Date`, but not `DateTime`, which is its subclass
           # - `time` - `Time` or `ActiveSupport::TimeWithZone`
           # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
+          #
+          # With `type: Account` an `object` must be an `Account` or its subclass, and with `type: Hash` only a hash.
           #
           # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
           # checked, {RequiredValidator} decides about it.
@@ -31,6 +33,16 @@ module Treaty
           #
           #   # { "age": 30, "address": "Oslo" }
           #   # raises Validation: Send an object
+          #
+          # @example The class of an object that the service returns
+          #   response 200 do
+          #     object :account, type: Account do
+          #       string :email
+          #     end
+          #   end
+          #
+          #   # the service returned { account: User.new }
+          #   # raises Execution: Posts::ShowTreaty, version 1, response: Attribute 'account' must be Account, got User
           class TypeValidator < Treaty::Entity::Attribute::Option::Base
             CLASSES = {
               integer: [Integer],
@@ -74,8 +86,33 @@ module Treaty
             # @raise [Exceptions::Base] if the value has another type
             def validate_value!(value, scope)
               return if value.nil?
+              return validate_object!(value, scope) if @attribute_type == :object
               return if self.class.match?(@attribute_type, value)
 
+              mismatch!(value, scope)
+            end
+
+            private
+
+            def validate_object!(value, scope)
+              expected = object_class
+              return if scope.object?(value) && (expected.nil? || value.is_a?(expected))
+              return mismatch!(value, scope) if expected.nil? || expected == Hash
+
+              reject!(
+                scope,
+                "treaty.attributes.validators.type.mismatch.object_class",
+                value:,
+                expected_type: expected,
+                actual_type: value.class
+              )
+            end
+
+            def object_class
+              option_value if option_value.is_a?(Class)
+            end
+
+            def mismatch!(value, scope)
               reject!(
                 scope,
                 "treaty.attributes.validators.type.mismatch.#{@attribute_type}",

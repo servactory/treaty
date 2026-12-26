@@ -7,10 +7,13 @@ module Treaty
       # it, so an error is {Exceptions::Execution} and names the contract, which its backtrace does not show.
       # An attribute the service left out is `nil`: the client gets every declared one.
       #
+      # The service can return objects in place of hashes, {Reader} reads their fields. A hash without a key means that
+      # the service left it out, while an object without a field is an error: most likely the name is misspelled.
+      #
       # @api private
       class Validator < Treaty::Entity::Attribute::Validation::Base
         # @param version_factory [Versions::Factory]
-        # @param response_data [Hash, ActionController::Parameters]
+        # @param response_data [Object] what the service returned
         def initialize(version_factory:, response_data: {})
           super(version_factory:)
           @response_data = response_data
@@ -30,7 +33,80 @@ module Treaty
           true
         end
 
+        # @param value [Object]
+        # @return [Boolean] whether the value is a hash or an object with fields
+        def object?(value)
+          super || Reader.readable?(value)
+        end
+
+        # Turns a collection, such as a relation of `ActiveRecord`, into an array. Both passes ask for it, and
+        # a collection may load its elements anew every time, so the array is kept.
+        #
+        # @param value [Object]
+        # @return [Object] an array, or the value itself if it is not a collection
+        # @raise [Exceptions::Execution] if the collection fails
+        def array_of(value)
+          return value if value.is_a?(Array) || !value.respond_to?(:to_ary)
+
+          @arrays ||= {}.compare_by_identity
+          @arrays[value] ||= Treaty::Boundary.call(failure_text, refusal: false) { Array.try_convert(value) } || value
+        end
+
+        # @param value [Object] a value that {#object?} accepts
+        # @param scope [Treaty::Entity::Attribute::Validation::Scope]
+        # @return [Hash, Reader]
+        def fields_of(value, scope)
+          value.is_a?(Hash) ? value : Reader.new(value, scope)
+        end
+
+        # @param fields [Hash, Reader]
+        # @param name [Symbol]
+        # @return [Object] the value or {Treaty::Entity::Attribute::Validation::Scope::MISSING}
+        # @raise [Exceptions::Execution] if the method of an object fails
+        def read(fields, name)
+          return super unless fields.is_a?(Reader)
+
+          fields.key?(name) ? fields.fetch(name) : Treaty::Entity::Attribute::Validation::Scope::MISSING
+        end
+
+        # @param fields [Hash, Reader]
+        # @param name [Symbol]
+        # @return [Boolean]
+        def sent?(fields, name)
+          fields.is_a?(Reader) ? fields.key?(name) : super
+        end
+
+        # @param scope [Treaty::Entity::Attribute::Validation::Scope]
+        # @param name [Symbol]
+        # @return [void]
+        # @raise [Exceptions::Execution] if an object has no such field, whatever `:optional` and `default:` say
+        def missing!(scope, name)
+          fields = scope.fields
+          return unless fields.is_a?(Reader)
+
+          raise Treaty::Exceptions::Execution,
+                I18n.t(
+                  "treaty.response.data.field_not_found",
+                  **contract,
+                  attribute: scope.path_to(name),
+                  class_name: fields.class_name,
+                  field: name.to_s
+                )
+        end
+
+        # An object shows lambdas only its declared fields, a hash everything.
+        #
+        # @param fields [Hash, Reader]
+        # @return [Hash, Reader]
+        def visible(fields)
+          fields.is_a?(Reader) ? fields : super
+        end
+
         private
+
+        def failure_text
+          ->(exception:, **) { I18n.t("treaty.execution.service_error", **contract, exception:) }
+        end
 
         def collection_of_attributes
           @version_factory.response_factory.collection_of_attributes

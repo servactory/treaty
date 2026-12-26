@@ -84,8 +84,67 @@ RSpec.describe "The type option" do # rubocop:disable RSpec/DescribeClass
     }.each do |form, declaration|
       it "is rejected #{form}" do
         expect(build_contract(response: declaration))
-          .to reject_response({ post: account }).with_message(a_string_including("'post'", "Account"))
+          .to reject_response({ post: account })
+          .with_message("TestTreaty, version 1, response: Attribute 'post' must be a Hash (object), got Account")
       end
+    end
+  end
+
+  describe "the class of an object from a service" do
+    let(:account_class) { stub_const("Account", Struct.new(:title)) }
+    let(:other_class) { stub_const("User", Struct.new(:title)) }
+    let(:contract) do
+      type = account_class
+
+      build_contract(response: proc { object(:post, type:) { string :title } })
+    end
+
+    def raise_mismatch(text)
+      raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1, response: #{text}")
+    end
+
+    it "accepts the class itself and its subclass", :aggregate_failures do
+      expect(contract.respond({ post: account_class.new("Hello") })).to eq(post: { title: "Hello" })
+      expect(contract.respond({ post: Class.new(account_class).new("Hello") })).to eq(post: { title: "Hello" })
+    end
+
+    it "rejects another class" do
+      expect { contract.respond({ post: other_class.new("Hello") }) }
+        .to raise_mismatch("Attribute 'post' must be Account, got User")
+    end
+
+    [{ title: "Hello" }, { title: "Hello" }.with_indifferent_access].each do |hash|
+      it "rejects a hash, #{hash.class}" do
+        expect { contract.respond({ post: hash }) }.to raise_mismatch("Attribute 'post' must be Account, got Hash")
+      end
+    end
+
+    it "rejects a value without fields" do
+      expect { contract.respond({ post: "Hello" }) }.to raise_mismatch("Attribute 'post' must be Account, got String")
+    end
+
+    it "is checked in every element of an array", :aggregate_failures do
+      type = account_class
+      contract = build_contract(response: proc { array(:posts) { object(:_self, type:) { string :title } } })
+      account = account_class.new("Hello")
+
+      expect(contract.respond({ posts: [account, account] })).to eq(posts: [{ title: "Hello" }, { title: "Hello" }])
+      expect { contract.respond({ posts: [account, other_class.new("Hello")] }) }
+        .to raise_mismatch("Attribute 'posts[1]' must be Account, got User")
+    end
+
+    it "gives message: both classes" do
+      type = { is: account_class, message: ->(expected_type:, actual_type:) { [expected_type, actual_type].inspect } }
+      contract = build_contract(response: proc { object(:post, type:) { string :title } })
+
+      expect { contract.respond({ post: other_class.new("Hello") }) }.to raise_mismatch("[Account, User]")
+    end
+
+    it "names a class without a name as well" do
+      model = Struct.new(:title)
+
+      expect { contract.respond({ post: model.new("Hello") }) }
+        .to raise_mismatch("Attribute 'post' must be Account, got #{model}")
     end
   end
 end

@@ -16,6 +16,7 @@ en:
             string: "Attribute '%{attribute}' must be a String, got %{actual_type}"
             boolean: "Attribute '%{attribute}' must be a Boolean (true or false), got %{actual_type}"
             object: "Attribute '%{attribute}' must be a Hash (object), got %{actual_type}"
+            object_class: "Attribute '%{attribute}' must be %{expected_type}, got %{actual_type}"
             array: "Attribute '%{attribute}' must be an Array, got %{actual_type}"
             date: "Attribute '%{attribute}' must be a Date, got %{actual_type}"
             time: "Attribute '%{attribute}' must be a Time, got %{actual_type}"
@@ -116,6 +117,8 @@ en:
       data:
         attribute_error: "%{treaty}, version %{version}, response: %{message}"
         invalid_type: "%{treaty}, version %{version}: Service must return a Hash or an object with fields, got %{type}"
+        field_not_found: "%{treaty}, version %{version}: Attribute '%{attribute}' cannot be read, %{class_name} has no field '%{field}'"
+        field_error: "%{treaty}, version %{version}: Attribute '%{attribute}' cannot be read, %{class_name}#%{field} raised %{exception}"
 
     # ============================================================================
     # Versioning: API version management and resolution

@@ -113,6 +113,15 @@ module Treaty
             fields.fetch(name) { fields.fetch(name.name, Scope::MISSING) }
           end
 
+          # Asked where the value itself is not needed yet: a side for which reading has a cost can answer without it.
+          #
+          # @param fields [Hash]
+          # @param name [Symbol]
+          # @return [Boolean] whether there is a value to {#read}
+          def sent?(fields, name)
+            !read(fields, name).equal?(Scope::MISSING)
+          end
+
           # Called when an attribute that is being checked was not sent.
           #
           # @param scope [Scope]

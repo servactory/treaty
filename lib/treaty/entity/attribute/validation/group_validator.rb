@@ -41,9 +41,7 @@ module Treaty
           end
 
           def empty?(scope)
-            @attribute.collection_of_attributes.fields.all? do |field, _groups|
-              scope.read(field).equal?(Scope::MISSING)
-            end
+            @attribute.collection_of_attributes.fields.none? { |field, _groups| scope.sent?(field) }
           end
         end
       end

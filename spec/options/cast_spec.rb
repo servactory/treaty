@@ -217,7 +217,6 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
   it "reads a time without an offset in UTC in a process without an application" do
     output = run_ruby(<<~RUBY)
       require "rails"
-      require "active_model"
       require "treaty"
 
       class TestTreaty < Treaty::Action::Base

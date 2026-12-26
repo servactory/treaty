@@ -5,6 +5,7 @@ require "uri"
 
 require "zeitwerk"
 
+require "rails"
 require "active_support/all"
 
 loader = Zeitwerk::Loader.for_gem
@@ -15,4 +16,4 @@ loader.setup
 
 module Treaty; end
 
-require "treaty/engine" if defined?(Rails::Engine)
+require "treaty/engine"

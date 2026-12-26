@@ -48,7 +48,7 @@ module Treaty
             return executor if service?(executor)
 
             class_name = normalize_constant_name(executor)
-            service = class_name.safe_constantize
+            service = Treaty::Constant.find(class_name)
             return service if service?(service)
 
             reject!("treaty.execution.executor_not_found", class_name:)

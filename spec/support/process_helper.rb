@@ -11,10 +11,11 @@ module ProcessHelper
   private_constant :LIB
 
   # @param script [String]
+  # @param arguments [Array<String>] `ARGV` of the script
   # @return [String] what the script printed
   # @raise [RuntimeError] if the script failed
-  def run_ruby(script)
-    output, errors, status = Open3.capture3(RbConfig.ruby, "-I", LIB, "-e", script)
+  def run_ruby(script, *arguments)
+    output, errors, status = Open3.capture3(RbConfig.ruby, "-I", LIB, "-e", script, *arguments)
     raise "The script failed:\n#{errors}" unless status.success?
 
     output

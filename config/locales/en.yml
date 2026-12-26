@@ -177,7 +177,16 @@ en:
     # Controller DSL: Rails controller integration
     # ============================================================================
     controller:
-      treaty_class_not_found: "%{class_name}"
+      treaty_class_not_found: "Treaty class not found. Tried: %{class_name}"
+      invalid_treaty_class: "Action '%{action}' expects a Treaty::Action::Base subclass, got %{type}: %{value}"
+
+    # ============================================================================
+    # Configuration: Settings of the gem
+    # ============================================================================
+    configuration:
+      invalid_version: "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: %{type}"
+      invalid_attribute_nesting_level: "Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: %{value}"
+      version_error: "Option 'version' of Treaty configuration raised %{exception}"
 
     # ============================================================================
     # Inventory: Controller data provisioning system

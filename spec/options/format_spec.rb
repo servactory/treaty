@@ -102,7 +102,6 @@ RSpec.describe "The format option" do # rubocop:disable RSpec/DescribeClass
   it "reads a duration in a process without an application" do
     output = run_ruby(<<~RUBY)
       require "rails"
-      require "active_model"
       require "treaty"
 
       class TestTreaty < Treaty::Action::Base

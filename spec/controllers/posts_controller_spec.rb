@@ -324,7 +324,9 @@ RSpec.describe PostsController do
     subject(:perform) { get :invalid_class }
 
     it "raises an error that the controller does not handle" do
-      expect { perform }.to raise_error(Treaty::Exceptions::ClassName, "Invalid class name: Posts::InvalidClassTreaty")
+      expect { perform }.to raise_with_status(
+        Treaty::Exceptions::Definition, 500, "Treaty class not found. Tried: Posts::InvalidClassTreaty"
+      )
     end
   end
 end

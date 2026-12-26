@@ -220,7 +220,6 @@ RSpec.describe "Status of an answer" do
     it "is known to an initializer of the application, before ActionView is loaded" do
       output = run_ruby(<<~RUBY)
         require "rails"
-        require "active_model"
         require "treaty"
 
         class Probe < Rails::Application
@@ -242,7 +241,6 @@ RSpec.describe "Status of an answer" do
   it "is the one the application set in `rescue_responses`, in the answer and in `status`" do
     output = run_ruby(<<~RUBY)
       require "action_controller/railtie"
-      require "active_model"
       require "treaty"
 
       class Probe < Rails::Application

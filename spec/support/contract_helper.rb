@@ -139,6 +139,35 @@ module ContractHelper
   def define_entity(name = "TestEntity", &block)
     stub_const(name, Class.new(Treaty::Entity::Base)).tap { |entity| entity.class_eval(&block) }
   end
+
+  # Autoloads constants from files, as Rails does, while the block runs.
+  #
+  # @param files [Hash{String => String}] a path, such as `notes/create_treaty.rb`, and the code of the file
+  # @yield
+  # @return [Object] what the block returns
+  def with_autoloaded(files)
+    directory = File.realpath(Dir.mktmpdir)
+    loader = Zeitwerk::Loader.new.tap(&:enable_reloading)
+    write_files(directory, files)
+    loader.push_dir(directory)
+    loader.setup
+
+    yield
+  ensure
+    loader.unload
+    loader.unregister
+    FileUtils.remove_entry(directory)
+  end
+
+  # @param directory [String]
+  # @param files [Hash{String => String}] a path in the directory and the code of the file
+  # @return [void]
+  def write_files(directory, files)
+    files.each do |path, code|
+      FileUtils.mkdir_p(File.dirname(File.join(directory, path)))
+      File.write(File.join(directory, path), code)
+    end
+  end
 end
 
 RSpec.configure do |config|

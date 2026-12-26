@@ -36,12 +36,10 @@ module Treaty
     end
 
     initializer "treaty.validate_configuration" do
-      config.after_initialize do
-        unless config.treaty.valid?
-          errors = config.treaty.errors.full_messages
-          raise "Invalid Treaty configuration: #{errors.join(', ')}"
-        end
-      end
+      # `after_initialize` alone is too late if the application loads all classes at once: a contract would already
+      # have used a wrong setting.
+      config.before_eager_load { config.treaty.validate! }
+      config.after_initialize { config.treaty.validate! }
     end
 
     initializer "treaty.controller_methods" do

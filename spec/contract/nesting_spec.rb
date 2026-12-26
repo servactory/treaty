@@ -67,4 +67,31 @@ RSpec.describe "Nesting" do
         .to too_deep
     end
   end
+
+  describe "with another attribute_nesting_level" do
+    around do |example|
+      level = Treaty::Engine.config.treaty.attribute_nesting_level
+      example.run
+    ensure
+      Treaty::Engine.configure { |config| config.attribute_nesting_level = level }
+    end
+
+    def limit_to(level)
+      Treaty::Engine.configure { |config| config.attribute_nesting_level = level }
+    end
+
+    it "is allowed up to a higher limit" do
+      limit_to(6)
+      data = { a: { b: { c: { d: { e: { f: { title: "Hello" } } } } } } }
+
+      expect(build_contract(request: six_objects).request(data)).to eq(data)
+    end
+
+    it "is an error above a lower limit" do
+      limit_to(4)
+
+      expect { build_contract(request: five_objects) }
+        .to raise_declaration_error("Nesting level 5 exceeds maximum allowed level of 4")
+    end
+  end
 end

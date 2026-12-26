@@ -3,7 +3,8 @@
 module Treaty
   module Exceptions
     # Raised when the code of the application that a contract calls fails or returns a wrong result: the service,
-    # a source of `provide`, a lambda of the contract. The client has sent a correct request and cannot fix it.
+    # a source of `provide`, a lambda of the contract, `config.version`. The client has sent a correct request and
+    # cannot fix it.
     #
     # The message names the place, and the original exception with its text is in `cause`. There are three cases:
     #

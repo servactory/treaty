@@ -6,7 +6,8 @@ module Treaty
     #
     # A mistake in an attribute or in a version is found when the class is loaded, and the first line of the backtrace
     # outside of the gem is the line of the attribute or of the version. An application that loads all classes at once,
-    # as Rails does in production, does not start.
+    # as Rails does in production, does not start. A second argument of `treaty` that is not a contract is found when
+    # the controller is loaded, and a wrong setting in {Configuration} when the application starts.
     #
     # What depends on data or on a lambda is found only on a request, and Rails answers 500:
     #
@@ -15,6 +16,7 @@ module Treaty
     # - lambdas `default:` of several versions return `true`, or one returns neither `true` nor `false`
     # - the block of `deprecated` calls a method that does not exist
     # - the class or the method that `delegate_to` names does not exist
+    # - the class of the contract does not exist
     # - a `provide` in a controller is incorrect
     #
     # If the contract is correct and the code it calls fails, {Execution} is raised instead.

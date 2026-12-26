@@ -15,7 +15,7 @@ module ControllerHelper
   # @yield runs in the class of the controller
   # @return [Class]
   def define_controller(name, parent: ApplicationController, &block)
-    stub_const(name, Class.new(parent)).tap { |controller| controller.class_eval(&block) }
+    stub_const(name, Class.new(parent)).tap { |controller| controller.class_eval(&block) if block }
   end
 
   # @yield the block of `Rails.application.routes.draw`

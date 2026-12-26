@@ -170,30 +170,33 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "inside of its file" do
-    let(:directory) { File.realpath(Dir.mktmpdir) }
-    let(:loader) { Zeitwerk::Loader.new.tap(&:enable_reloading) }
-
-    after do
-      loader.unload
-      loader.unregister
-      FileUtils.remove_entry(directory)
+    # There is no file for `Reports`, `Reports::V1` and `Reports::V2`, as in most applications.
+    def with_service(code, &)
+      with_autoloaded(
+        {
+          "reports/v1/create_service.rb" => code,
+          "reports/v2/index_service.rb" => "class Reports::V2::IndexService\nend\n"
+        },
+        &
+      )
     end
 
-    # There is no file for `Reports` and `Reports::V1`, as in most applications.
-    def autoload_service(body)
-      FileUtils.mkdir_p(File.join(directory, "reports/v1"))
-      File.write(
-        File.join(directory, "reports/v1/create_service.rb"), "class Reports::V1::CreateService\n  #{body}\nend\n"
+    def raise_service_error(error, message = a_kind_of(String))
+      raise_error(
+        an_instance_of(Treaty::Exceptions::Execution).and(
+          having_attributes(
+            message: "TestTreaty, version 1: Service raised #{error}",
+            cause: an_instance_of(error).and(having_attributes(message:))
+          )
+        )
       )
-      loader.push_dir(directory)
-      loader.setup
     end
 
     ["reports/v1/create_service", "Reports::V1::CreateService"].each do |name|
       it "does not stop #{name} from being found if there is none" do
-        autoload_service("def self.call(**) = {}")
-
-        expect(call(name).data).to eq(unused: nil)
+        with_service("class Reports::V1::CreateService\n  def self.call(**) = {}\nend\n") do
+          expect(call(name).data).to eq(unused: nil)
+        end
       end
 
       {
@@ -201,17 +204,31 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
         "a method" => ["inputt :params", NoMethodError]
       }.each do |title, (body, error)|
         it "is Execution if #{title} in #{name} is misspelled, on every request", :aggregate_failures do
-          autoload_service(body)
-
-          2.times do
-            expect { call(name) }.to raise_error(
-              an_instance_of(Treaty::Exceptions::Execution).and(
-                having_attributes(
-                  message: "TestTreaty, version 1: Service raised #{error}", cause: an_instance_of(error)
-                )
-              )
-            )
+          with_service("class Reports::V1::CreateService\n  #{body}\nend\n") do
+            2.times { expect { call(name) }.to raise_service_error(error) }
           end
+        end
+      end
+
+      it "is Execution if the file of #{name} defines a class with another name" do
+        with_service("class Reports::V1::CreateServise\nend\n") do
+          expect { call(name) }.to raise_service_error(
+            Zeitwerk::NameError,
+            %r{\Aexpected file .+/create_service\.rb to define constant Reports::V1::CreateService, but didn't\z}
+          )
+        end
+      end
+
+      it "is Execution if the parent of #{name} does not exist and has the same last name" do
+        with_service("class Reports::V1::CreateService < Reports::V2::CreateService\nend\n") do
+          expect { call(name) }
+            .to raise_service_error(NameError, "uninitialized constant Reports::V2::CreateService")
+        end
+      end
+
+      it "is Execution if the file of #{name} raises NameError itself" do
+        with_service('raise NameError, "No adapter"') do
+          expect { call(name) }.to raise_service_error(NameError, "No adapter")
         end
       end
     end

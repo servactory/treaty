@@ -10,7 +10,6 @@ RSpec.describe "Loading of the gem" do # rubocop:disable RSpec/DescribeClass
   it "loads every file in a process that has only Rails" do
     output = run_ruby(<<~RUBY)
       require "rails"
-      require "active_model"
       require "treaty"
 
       Zeitwerk::Loader.eager_load_namespace(Treaty)
@@ -42,5 +41,65 @@ RSpec.describe "Loading of the gem" do # rubocop:disable RSpec/DescribeClass
     RUBY
 
     expect(output).to eq("Hello,draft")
+  end
+
+  it "runs an entity in a script that requires nothing but the gem" do
+    output = run_ruby(<<~RUBY)
+      require "treaty"
+
+      class PostEntity < Treaty::Entity::Base
+        string :title
+      end
+
+      class PostTreaty < Treaty::Action::Base
+        version 1, default: true do
+          request PostEntity
+          response 200, PostEntity
+          delegate_to ->(params:) { params }
+        end
+      end
+
+      puts PostEntity.info.attributes.keys.inspect
+      puts PostTreaty.call!(version: nil, params: { title: "Hello" }).data[:title]
+    RUBY
+
+    expect(output.lines(chomp: true)).to eq(["[:title]", "Hello"])
+  end
+
+  describe "before Rails" do
+    let(:script) do
+      <<~RUBY
+        require "treaty"
+        require "action_controller/railtie"
+
+        class Probe < Rails::Application
+          config.eager_load = false
+          config.logger = Logger.new(nil)
+          config.secret_key_base = "secret"
+        end
+
+        Probe.initialize!
+        Probe.routes.draw { get "notes", to: "notes#index" }
+
+        module Notes
+          class IndexTreaty < Treaty::Action::Base
+            version 1, default: true do
+              response(200) { string :title }
+              delegate_to -> { { title: "Hello" } }
+            end
+          end
+        end
+
+        class NotesController < ActionController::API
+          treaty :index
+        end
+
+        puts Rack::MockRequest.new(Probe).get("/notes").body
+      RUBY
+    end
+
+    it "adds treaty to the controllers of the application" do
+      expect(run_ruby(script)).to eq(%({"title":"Hello"}\n))
+    end
   end
 end

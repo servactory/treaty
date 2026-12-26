@@ -19,6 +19,12 @@ RSpec.describe "Status of an answer" do
     post "/notes", params: { title: "Hello" }, as: :json, headers:
   end
 
+  # The test environment answers only exceptions Rails knows, the others reach the example.
+  def answer_every_exception
+    settings = { "action_dispatch.show_exceptions" => :all, "action_dispatch.show_detailed_exceptions" => false }
+    allow(Rails.application).to receive(:env_config).and_return(Rails.application.env_config.merge(settings))
+  end
+
   it "is 204 without a body if the contract declares response 204", :aggregate_failures do
     define_treaty_with_status(204)
 
@@ -106,6 +112,22 @@ RSpec.describe "Status of an answer" do
     end
   end
 
+  it "is 500 if the service breaks the contract" do
+    define_treaty("Notes::CreateTreaty") do
+      version 1 do
+        request { string :title }
+        response(200) { string :id, :required }
+        delegate_to ->(**) { {} }
+      end
+    end
+
+    answer_every_exception
+
+    send_note
+
+    expect(response).to have_http_status(:internal_server_error)
+  end
+
   describe "of an exception raised by the application" do
     before { stub_const("OutOfStock", Class.new(Treaty::Exceptions::Failure)) }
 
@@ -113,12 +135,6 @@ RSpec.describe "Status of an answer" do
       define_controller("NotesController", parent: ActionController::API) { define_method(:create, &) }
       send_note
       response
-    end
-
-    # The test environment answers only exceptions Rails knows, the others reach the example.
-    def answer_every_exception
-      settings = { "action_dispatch.show_exceptions" => :all, "action_dispatch.show_detailed_exceptions" => false }
-      allow(Rails.application).to receive(:env_config).and_return(Rails.application.env_config.merge(settings))
     end
 
     it "is 422 for a Failure" do

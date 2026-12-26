@@ -7,7 +7,10 @@ module Treaty
         module Validators
           # The `required:` option: the attribute must be filled.
           #
-          # `nil`, `""`, `[]` and `{}` are not filled. `" "`, `0` and `false` are.
+          # `nil`, `""`, `[]` and `{}` are not filled. `" "`, `0` and `false` are, and so is an object of any other
+          # class, even if its own `empty?` returns `true`.
+          #
+          # An attribute with `default:` or `computed:` does not have to be sent.
           #
           # `:required` is short for `required: true`, and `:optional` for `required: false`. Without either
           # an attribute is required in a `request` block and in an entity, and optional in a `response` block.
@@ -25,13 +28,14 @@ module Treaty
             def validate_schema!; end
 
             # @param value [Object]
+            # @param scope [Validation::Scope]
             # @return [void]
-            # @raise [Exceptions::Validation] if the attribute is required and the value is not filled
-            def validate_value!(value)
+            # @raise [Exceptions::Base] if the attribute is required and the value is not filled
+            def validate_value!(value, scope)
               return unless required?
               return if present?(value)
 
-              reject!("treaty.attributes.validators.required.blank", value:)
+              reject!(scope, "treaty.attributes.validators.required.blank", value:)
             end
 
             private
@@ -43,10 +47,11 @@ module Treaty
             end
 
             def present?(value)
-              return false if value.nil?
-              return false if value.respond_to?(:empty?) && value.empty?
-
-              true
+              case value
+              when nil then false
+              when String, Array, Hash then !value.empty?
+              else true
+              end
             end
           end
         end

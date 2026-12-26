@@ -37,4 +37,31 @@ RSpec.describe "What an error blames" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "the path of the attribute" do
+    let(:contract) do
+      build_contract(
+        request: proc do
+          object(:_self) { integer :page, :optional }
+          object(:post, :optional) { object(:author) { string :email } }
+          array(:tags, :optional) { string :_self }
+          array(:posts, :optional) { string :title }
+          array(:matrix, :optional) { array(:_self) { integer :_self } }
+        end
+      )
+    end
+
+    {
+      { page: "1" } => "Attribute 'page' must be an Integer, got String",
+      { post: { author: { email: 1 } } } => "Attribute 'post.author.email' must be a String, got Integer",
+      { tags: ["ruby", 1] } => "Attribute 'tags[1]' must be a String, got Integer",
+      { posts: [{ title: "Hello" }, { title: 1 }] } => "Attribute 'posts[1].title' must be a String, got Integer",
+      { posts: ["Hello"] } => "Attribute 'posts[0]' must be a Hash (object), got String",
+      { matrix: [[1], ["2"]] } => "Attribute 'matrix[1][0]' must be an Integer, got String"
+    }.each do |params, message|
+      it "is in the message: #{message}" do
+        expect(contract).to reject_request(params).with_message(message)
+      end
+    end
+  end
 end

@@ -5,38 +5,12 @@ require "forwardable"
 module Treaty
   module Entity
     module Attribute
-      # Collection wrapper for sets of attributes.
+      # The attributes of one level: of the root of a side or an entity, or of the block of an attribute.
       #
-      # ## Purpose
+      # The level gives `:_self` its meaning. Directly in an array it is the element, anywhere else `object :_self` is
+      # a group, whose attributes stand on the same level as the group itself.
       #
-      # Provides a unified interface for working with collections of attributes.
-      # Uses Ruby Set internally for uniqueness but exposes Array-like interface.
-      #
-      # ## Usage
-      #
-      # Used internally by:
-      # - Request/Response factories (to store attributes)
-      # - Attribute::Base (to store nested attributes)
-      #
-      # ## Methods
-      #
-      # Delegates common collection methods to internal Set:
-      # - `<<` - Add attribute
-      # - `each`, `map`, `select`, `reject` - Iteration
-      # - `find`, `first` - Access
-      # - `size`, `empty?` - Size checks
-      # - `to_h` - Convert to hash
-      #
-      # Custom methods:
-      # - `exists?` - Returns true if collection is not empty
-      #
-      # ## Example
-      #
-      #   collection = Collection.new
-      #   collection << Attribute::Base.new(:name, :string)
-      #   collection << Attribute::Base.new(:age, :integer)
-      #   collection.size  # => 2
-      #   collection.exists?  # => true
+      # @api private
       class Collection
         extend Forwardable
 
@@ -48,18 +22,71 @@ module Treaty
                        :find, :first,
                        :empty?
 
-        # Creates a new collection instance
-        #
-        # @param collection [Set] Initial collection (default: empty Set)
-        def initialize(collection = Set.new)
-          @collection = collection
+        # @param container [Base, nil] the attribute whose block these attributes stand in, `nil` for a root
+        def initialize(container = nil)
+          @container = container
+          @collection = Set.new
         end
 
-        # Checks if collection has any elements
-        #
-        # @return [Boolean] True if collection is not empty
+        # @return [Boolean]
         def exists?
           !empty?
+        end
+
+        # @return [Boolean] whether the attributes stand directly in an array
+        def elements?
+          !@container.nil? && @container.array?
+        end
+
+        # @return [Base, nil] `:_self` of an array, `nil` if the elements have attributes of their own
+        def element
+          first if elements? && size == 1 && first.name == :_self
+        end
+
+        # @param attribute [Base] an attribute of this level
+        # @return [Boolean]
+        def group?(attribute)
+          attribute.name == :_self && attribute.object? && !elements?
+        end
+
+        # @return [Array<Array(Base, Array<Base>)>] every attribute with a name of its own on this level and the groups
+        #   it stands in, from the outer one to the inner one
+        def fields
+          @collection.flat_map do |attribute|
+            next [[attribute, []]] unless group?(attribute)
+
+            attribute.collection_of_attributes.fields.map { |field, groups| [field, [attribute, *groups]] }
+          end
+        end
+
+        # @return [Array<Symbol>] the names of {#fields}
+        def names
+          @names ||= fields.map { |field, _groups| field.name }.uniq
+        end
+
+        # @return [Array<Array>] those of {#fields} that get the same name in the result, one list for a name
+        def namesakes
+          fields.group_by { |field, _groups| field.option_orchestrator.target_name }.values.reject(&:one?)
+        end
+
+        # What checks this level. It is built once, on the first request, together with everything inside.
+        #
+        # @return [Validation::NestedObjectValidator, Validation::NestedArrayValidator]
+        # @raise [Exceptions::Validation] if an option is declared incorrectly
+        def validator
+          @validator ||= begin
+            each { |attribute| attribute.option_orchestrator.validate_schema! }
+
+            elements? ? Validation::NestedArrayValidator.new(self) : Validation::NestedObjectValidator.new(self)
+          end
+        end
+
+        # What builds the result of this level. It is built once, like {#validator}.
+        #
+        # @return [Validation::NestedObjectTransformer, Validation::NestedArrayTransformer]
+        def transformer
+          @transformer ||=
+            elements? ? Validation::NestedArrayTransformer.new(self) : Validation::NestedObjectTransformer.new(self)
         end
       end
     end

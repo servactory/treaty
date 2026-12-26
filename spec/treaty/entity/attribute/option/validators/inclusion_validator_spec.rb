@@ -80,17 +80,17 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       let(:option_schema) { { in: %w[twitter linkedin github], message: nil } }
 
       it "accepts value in the list", :aggregate_failures do
-        expect { validator.validate_value!("twitter") }.not_to raise_error
-        expect { validator.validate_value!("linkedin") }.not_to raise_error
-        expect { validator.validate_value!("github") }.not_to raise_error
+        expect { validator.validate_value!("twitter", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("linkedin", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("github", build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects value not in the list", :aggregate_failures do
-        expect { validator.validate_value!("facebook") }.to(
+        expect { validator.validate_value!("facebook", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("provider")
             expect(exception.message).to include("facebook")
@@ -100,7 +100,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       end
 
       it "rejects empty string if not in the list", :aggregate_failures do
-        expect { validator.validate_value!("") }.to(
+        expect { validator.validate_value!("", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("provider")
             expect(exception.message).to include("twitter, linkedin, github")
@@ -113,13 +113,13 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       let(:option_schema) { { in: [1, 2, 3, 5, 10], message: nil } }
 
       it "accepts value in the list", :aggregate_failures do
-        expect { validator.validate_value!(1) }.not_to raise_error
-        expect { validator.validate_value!(5) }.not_to raise_error
-        expect { validator.validate_value!(10) }.not_to raise_error
+        expect { validator.validate_value!(1, build_scope) }.not_to raise_error
+        expect { validator.validate_value!(5, build_scope) }.not_to raise_error
+        expect { validator.validate_value!(10, build_scope) }.not_to raise_error
       end
 
       it "rejects value not in the list", :aggregate_failures do
-        expect { validator.validate_value!(4) }.to(
+        expect { validator.validate_value!(4, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("provider")
             expect(exception.message).to include("4")
@@ -133,13 +133,13 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       let(:option_schema) { { in: %i[active inactive pending], message: nil } }
 
       it "accepts value in the list", :aggregate_failures do
-        expect { validator.validate_value!(:active) }.not_to raise_error
-        expect { validator.validate_value!(:inactive) }.not_to raise_error
-        expect { validator.validate_value!(:pending) }.not_to raise_error
+        expect { validator.validate_value!(:active, build_scope) }.not_to raise_error
+        expect { validator.validate_value!(:inactive, build_scope) }.not_to raise_error
+        expect { validator.validate_value!(:pending, build_scope) }.not_to raise_error
       end
 
       it "rejects value not in the list", :aggregate_failures do
-        expect { validator.validate_value!(:deleted) }.to(
+        expect { validator.validate_value!(:deleted, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("provider")
             expect(exception.message).to include("deleted")
@@ -153,23 +153,23 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       let(:option_schema) { { in: [1, "two", :three, true], message: nil } }
 
       it "accepts integer from the list" do
-        expect { validator.validate_value!(1) }.not_to raise_error
+        expect { validator.validate_value!(1, build_scope) }.not_to raise_error
       end
 
       it "accepts string from the list" do
-        expect { validator.validate_value!("two") }.not_to raise_error
+        expect { validator.validate_value!("two", build_scope) }.not_to raise_error
       end
 
       it "accepts symbol from the list" do
-        expect { validator.validate_value!(:three) }.not_to raise_error
+        expect { validator.validate_value!(:three, build_scope) }.not_to raise_error
       end
 
       it "accepts boolean from the list" do
-        expect { validator.validate_value!(true) }.not_to raise_error
+        expect { validator.validate_value!(true, build_scope) }.not_to raise_error
       end
 
       it "rejects value not in the list", :aggregate_failures do
-        expect { validator.validate_value!(false) }.to(
+        expect { validator.validate_value!(false, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("provider")
             expect(exception.message).to include("false")
@@ -182,7 +182,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       let(:option_schema) { { in: %w[twitter linkedin github], message: "Invalid social provider" } }
 
       it "uses custom message" do
-        expect { validator.validate_value!("facebook") }.to(
+        expect { validator.validate_value!("facebook", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation, "Invalid social provider")
         )
       end
@@ -193,21 +193,21 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
         let(:option_schema) { { in: [true, false], message: nil } }
 
         it "accepts true" do
-          expect { validator.validate_value!(true) }.not_to raise_error
+          expect { validator.validate_value!(true, build_scope) }.not_to raise_error
         end
 
         it "accepts false" do
-          expect { validator.validate_value!(false) }.not_to raise_error
+          expect { validator.validate_value!(false, build_scope) }.not_to raise_error
         end
 
         it "rejects string 'true'" do
-          expect { validator.validate_value!("true") }.to(
+          expect { validator.validate_value!("true", build_scope) }.to(
             raise_error(Treaty::Exceptions::Validation)
           )
         end
 
         it "rejects integer 1" do
-          expect { validator.validate_value!(1) }.to(
+          expect { validator.validate_value!(1, build_scope) }.to(
             raise_error(Treaty::Exceptions::Validation)
           )
         end
@@ -217,11 +217,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
         let(:option_schema) { { in: ["only_this"], message: nil } }
 
         it "accepts the only allowed value" do
-          expect { validator.validate_value!("only_this") }.not_to raise_error
+          expect { validator.validate_value!("only_this", build_scope) }.not_to raise_error
         end
 
         it "rejects any other value" do
-          expect { validator.validate_value!("anything_else") }.to(
+          expect { validator.validate_value!("anything_else", build_scope) }.to(
             raise_error(Treaty::Exceptions::Validation)
           )
         end

@@ -49,7 +49,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: 12, message: nil } }
 
         it "returns the default value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to eq(12)
         end
       end
@@ -58,7 +58,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: "pending", message: nil } }
 
         it "returns the default value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to eq("pending")
         end
       end
@@ -67,7 +67,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: false, message: nil } }
 
         it "returns the default value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to be false
         end
       end
@@ -76,7 +76,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: true, message: nil } }
 
         it "returns the default value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to be true
         end
       end
@@ -85,7 +85,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: -> { 42 }, message: nil } }
 
         it "calls the Proc and returns its value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to eq(42)
         end
       end
@@ -95,7 +95,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: -> { time }, message: nil } }
 
         it "calls the Proc and returns dynamic value" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to eq(time)
         end
       end
@@ -105,7 +105,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       let(:option_schema) { { is: -> { raise "No settings" }, message: nil } }
 
       it "raises Treaty::Exceptions::Execution and keeps the error as the cause" do
-        expect { modifier.transform_value(nil) }.to raise_error(
+        expect { modifier.transform_value(nil, build_scope) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Execution).and(
             having_attributes(
               message: "Default failed for attribute 'limit'",
@@ -120,7 +120,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       let(:option_schema) { { is: -> { raise ActiveRecord::RecordNotFound, "Couldn't find Plan" }, message: nil } }
 
       it "raises a rejection with that status" do
-        expect { modifier.transform_value(nil) }.to raise_error(
+        expect { modifier.transform_value(nil, build_scope) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Rejection)
             .and(having_attributes(message: "Request rejected: Not Found", status: 404))
         )
@@ -132,49 +132,49 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
 
       context "with integer value" do
         it "returns the original value" do
-          result = modifier.transform_value(5)
+          result = modifier.transform_value(5, build_scope)
           expect(result).to eq(5)
         end
       end
 
       context "with string value" do
         it "returns the original value" do
-          result = modifier.transform_value("custom")
+          result = modifier.transform_value("custom", build_scope)
           expect(result).to eq("custom")
         end
       end
 
       context "with empty string" do
         it "returns the empty string (not replaced)" do
-          result = modifier.transform_value("")
+          result = modifier.transform_value("", build_scope)
           expect(result).to eq("")
         end
       end
 
       context "with empty array" do
         it "returns the empty array (not replaced)" do
-          result = modifier.transform_value([])
+          result = modifier.transform_value([], build_scope)
           expect(result).to eq([])
         end
       end
 
       context "with empty hash" do
         it "returns the empty hash (not replaced)" do
-          result = modifier.transform_value({})
+          result = modifier.transform_value({}, build_scope)
           expect(result).to eq({})
         end
       end
 
       context "with false value" do
         it "returns false (not replaced)" do
-          result = modifier.transform_value(false)
+          result = modifier.transform_value(false, build_scope)
           expect(result).to be false
         end
       end
 
       context "with zero value" do
         it "returns zero (not replaced)" do
-          result = modifier.transform_value(0)
+          result = modifier.transform_value(0, build_scope)
           expect(result).to eq(0)
         end
       end
@@ -185,7 +185,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: nil, message: nil } }
 
         it "returns nil" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to be_nil
         end
       end
@@ -194,7 +194,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: -> {}, message: nil } }
 
         it "returns nil from Proc" do
-          result = modifier.transform_value(nil)
+          result = modifier.transform_value(nil, build_scope)
           expect(result).to be_nil
         end
       end
@@ -204,9 +204,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         let(:option_schema) { { is: -> { counter[0] += 1 }, message: nil } }
 
         it "executes the Proc each time", :aggregate_failures do
-          expect(modifier.transform_value(nil)).to eq(1)
-          expect(modifier.transform_value(nil)).to eq(2)
-          expect(modifier.transform_value(nil)).to eq(3)
+          expect(modifier.transform_value(nil, build_scope)).to eq(1)
+          expect(modifier.transform_value(nil, build_scope)).to eq(2)
+          expect(modifier.transform_value(nil, build_scope)).to eq(3)
         end
       end
     end

@@ -52,13 +52,13 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "computes value from context data" do
         context = { user: { first_name: "John", last_name: "Doe" } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq("John Doe")
       end
 
       it "ignores the passed value and always computes from context" do
         context = { user: { first_name: "Jane", last_name: "Smith" } }
-        result = modifier.transform_value("ignored value", context)
+        result = modifier.transform_value("ignored value", build_scope(context))
         expect(result).to eq("Jane Smith")
       end
     end
@@ -73,13 +73,13 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "computes word count" do
         context = { post: { content: "Hello world this is a test" } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq(6)
       end
 
       it "handles nil content gracefully" do
         context = { post: { content: nil } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq(0)
       end
     end
@@ -94,7 +94,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "computes total from multiplication" do
         context = { order: { quantity: 5, unit_price: 100 } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq(500)
       end
     end
@@ -103,7 +103,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       let(:option_schema) { { is: ->(**attributes) { attributes.fetch(:missing_key) }, message: nil } }
 
       it "raises Treaty::Exceptions::Execution and keeps the error as the cause", :aggregate_failures do
-        expect { modifier.transform_value(nil, {}) }.to(
+        expect { modifier.transform_value(nil, build_scope) }.to(
           raise_error(Treaty::Exceptions::Execution) do |exception|
             expect(exception.message).to eq("Computed failed for attribute 'test_attribute'")
             expect(exception.cause).to be_a(KeyError)
@@ -116,7 +116,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       let(:option_schema) { { is: ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Rate" }, message: nil } }
 
       it "raises a rejection with that status" do
-        expect { modifier.transform_value(nil, {}) }.to raise_error(
+        expect { modifier.transform_value(nil, build_scope) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Rejection)
             .and(having_attributes(message: "Request rejected: Not Found", status: 404))
         )
@@ -127,7 +127,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       let(:option_schema) { { is: ->(**) { raise "No rate" }, message: ->(**) {} } }
 
       it "raises a validation error with the usual message" do
-        expect { modifier.transform_value(nil, {}) }.to raise_error(
+        expect { modifier.transform_value(nil, build_scope) }.to raise_error(
           Treaty::Exceptions::Validation,
           "Computed failed for attribute 'test_attribute'"
         )
@@ -140,7 +140,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       it "passes the field as it came" do
         user = { name: "Ann" }.with_indifferent_access
 
-        expect(modifier.transform_value(nil, { user:, page: 1 }.with_indifferent_access))
+        expect(modifier.transform_value(nil, build_scope({ user:, page: 1 }.with_indifferent_access)))
           .to be_a(ActiveSupport::HashWithIndifferentAccess).and(eq(user))
       end
     end
@@ -149,8 +149,8 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       let(:option_schema) { { is: ->(id:) { id }, message: nil } }
 
       it "passes the value of the symbol whichever comes first", :aggregate_failures do
-        expect(modifier.transform_value(nil, { :id => "symbol", "id" => "string" })).to eq("symbol")
-        expect(modifier.transform_value(nil, { "id" => "string", :id => "symbol" })).to eq("symbol")
+        expect(modifier.transform_value(nil, build_scope({ :id => "symbol", "id" => "string" }))).to eq("symbol")
+        expect(modifier.transform_value(nil, build_scope({ "id" => "string", :id => "symbol" }))).to eq("symbol")
       end
     end
 
@@ -163,7 +163,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       end
 
       it "uses the custom message" do
-        expect { modifier.transform_value(nil, {}) }.to(
+        expect { modifier.transform_value(nil, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation, "Custom computed error for test_attribute")
         )
       end
@@ -178,7 +178,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       end
 
       it "evaluates the custom message lambda" do
-        expect { modifier.transform_value(nil, {}) }.to(
+        expect { modifier.transform_value(nil, build_scope) }.to(
           raise_error(
             Treaty::Exceptions::Validation,
             "Computation failed for test_attribute: original error"
@@ -197,13 +197,13 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "accesses deeply nested values" do
         context = { order: { customer: { address: { city: "New York" } } } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq("New York")
       end
 
       it "returns nil for missing nested paths" do
         context = { order: {} }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to be_nil
       end
     end
@@ -218,7 +218,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "works with arrays in context" do
         context = { post: { tags: %w[ruby rails api] } }
-        result = modifier.transform_value(nil, context)
+        result = modifier.transform_value(nil, build_scope(context))
         expect(result).to eq("ruby, rails, api")
       end
     end
@@ -233,7 +233,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
 
       it "always computes, ignoring existing value" do
         context = { data: { value: "from_context" } }
-        result = modifier.transform_value("existing_value", context)
+        result = modifier.transform_value("existing_value", build_scope(context))
         expect(result).to eq("computed: from_context")
       end
     end
@@ -247,7 +247,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       end
 
       it "handles empty context gracefully" do
-        result = modifier.transform_value(nil, {})
+        result = modifier.transform_value(nil, build_scope)
         expect(result).to eq("default")
       end
     end

@@ -4,71 +4,140 @@ module Treaty
   module Entity
     module Attribute
       module Validation
-        # Base class for request and response validation.
+        # Runs the data of one side of a contract through its attributes: first checks everything, then builds
+        # the result. Because of this order a lambda does not see a wrong value of a checked attribute, wherever
+        # the two stand.
         #
-        # ## Purpose
+        # An attribute with a condition is checked after all attributes without one, since its lambda reads them.
         #
-        # Provides common interface for validation used in Treaty.
-        # Subclasses implement specific validation logic for requests and responses.
+        # A subclass is a side. It says where the attributes and the data come from, whose fault wrong data is and
+        # what happens to an attribute that was not sent. By default data are hashes. A side that reads other
+        # objects redefines the methods from {#object?} to {#visible}.
         #
-        # ## Responsibilities
-        #
-        # 1. **Validation Interface** - Defines common validation interface
-        # 2. **Factory Pattern** - Provides class-level validate! method
-        #
-        # ## Subclasses
-        #
-        # - Request::Validation - Validates request data (uses Orchestrator::Request)
-        # - Response::Validation - Validates response data (uses Orchestrator::Response)
-        #
-        # ## Usage
-        #
-        # Subclasses must implement:
-        # - `validate!` - Performs validation and returns transformed data
-        #
-        # Example usage:
-        #   Request::Validation.validate!(version_factory: factory, data: params)
-        #
-        # ## Factory Method
-        #
-        # The `self.validate!(...)` class method provides a convenient factory pattern:
-        # ```ruby
-        # Request::Validation.validate!(version_factory: factory, data: params)
-        # # Equivalent to:
-        # Request::Validation.new(version_factory: factory).validate!(data: params)
-        # ```
-        #
-        # ## Architecture
-        #
-        # Works with:
-        # - VersionFactory - Provides version information
-        # - Orchestrator::Base - Performs actual validation and transformation
+        # @abstract
+        # @api private
         class Base
-          # Class-level factory method for validation
-          # Creates instance and calls validate!
-          #
-          # @param args [Hash] Arguments passed to initialize and validate!
-          # @return [Hash] Validated and transformed data
+          # @return (see #validate!)
+          # @raise (see #validate!)
           def self.validate!(...)
             new(...).validate!
           end
 
-          # Creates a new validation instance
-          #
-          # @param version_factory [VersionFactory] Factory containing version information
+          # @param version_factory [Action::Versions::Factory]
           def initialize(version_factory:)
             @version_factory = version_factory
           end
 
-          # Performs validation and transformation
-          # Must be implemented in subclasses
-          #
-          # @raise [Treaty::Exceptions::NotImplemented] If subclass doesn't implement
-          # @return [Hash] Validated and transformed data
+          # @return [Hash{Symbol => Object}] a new hash with the declared attributes only
+          # @raise [Exceptions::Base]
           def validate!
-            raise Treaty::Exceptions::Validation,
-                  I18n.t("treaty.attributes.validators.nested.orchestrator.collection_not_implemented")
+            collection = collection_of_attributes
+            return {} if collection.empty?
+
+            scope = Scope.new(self, fault, data, collection)
+            check { collection.validator.validate!(scope) }
+            collection.transformer.transform(scope)
           end
+
+          # Runs the checks of the block and then those it postponed with {#defer}, in the order of declaration.
+          #
+          # A postponed attribute may hold others with conditions. They get a queue of their own, so they are checked
+          # before the next postponed attribute, whose lambda may read them. The values of `default:` and `computed:`
+          # are checked the same way while the result is being built.
+          #
+          # @yield
+          # @return [void]
+          # @raise [Exceptions::Base]
+          def check
+            outer = @deferred
+            @deferred = queue = []
+            yield
+            queue.each { |validator, scope| check { validator.validate_deferred!(scope) } }
+          ensure
+            @deferred = outer
+          end
+
+          # Postpones an attribute with a condition until {#check} has run its block.
+          #
+          # @param validator [AttributeValidator, GroupValidator]
+          # @param scope [Scope]
+          # @return [void]
+          def defer(validator, scope)
+            @deferred << [validator, scope]
+          end
+
+          # @return [Hash{Symbol => String}] the class and the version of the contract for texts of errors
+          def contract
+            { treaty: @version_factory.treaty.to_s, version: @version_factory.version.version.to_s }
+          end
+
+          # @!method fault
+          #   @abstract
+          #   @return [Fault] who has to fix data that do not match the attributes
+
+          # @!method missing_as_nil?
+          #   @abstract
+          #   @return [Boolean] whether an attribute that was not sent is `nil` in the result; otherwise it is left out
+
+          # @param value [Object]
+          # @return [Boolean] whether the attributes of an object can be read from the value
+          def object?(value)
+            value.is_a?(Hash)
+          end
+
+          # @param value [Object] what was sent for an object
+          # @return [Object] params of a controller as a hash, any other value as it is
+          def object_of(value)
+            value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value
+          end
+
+          # @param value [Object] what was sent for an array
+          # @return [Object]
+          def array_of(value)
+            value
+          end
+
+          # @param value [Object] a value that {#object?} accepts
+          # @param _scope [Scope] the place of the value
+          # @return [Hash] what {#read} takes as `fields`
+          def fields_of(value, _scope)
+            value
+          end
+
+          # If a name is there as a string and as a symbol, the symbol wins.
+          #
+          # @param fields [Hash]
+          # @param name [Symbol]
+          # @return [Object] the value or {Scope::MISSING}
+          def read(fields, name)
+            fields.fetch(name) { fields.fetch(name.name, Scope::MISSING) }
+          end
+
+          # Called when an attribute that is being checked was not sent.
+          #
+          # @param scope [Scope]
+          # @param name [Symbol]
+          # @return [void]
+          def missing!(scope, name); end
+
+          # The fields of the root as lambdas see them. Only the root gets symbols for keys, nested values stay as they
+          # came: `symbolize_keys` of `HashWithIndifferentAccess` would turn them into plain hashes.
+          #
+          # @param fields [Hash]
+          # @return [Hash, #keys, #key?, #fetch]
+          def visible(fields)
+            strings, others = fields.partition { |name, _value| name.is_a?(String) }
+
+            strings.to_h { |name, value| [name.to_sym, value] }.merge(others.to_h)
+          end
+
+          # @!method collection_of_attributes
+          #   @abstract
+          #   @return [Collection]
+
+          # @!method data
+          #   @abstract
+          #   @return [Object] what was sent, a value that {#object?} accepts
         end
       end
     end

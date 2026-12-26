@@ -116,16 +116,17 @@ module Treaty
             end
 
             # @param value [String]
+            # @param scope [Validation::Scope]
             # @return [void]
-            # @raise [Exceptions::Validation] if the value has another format
-            def validate_value!(value)
+            # @raise [Exceptions::Base] if the value has another format
+            def validate_value!(value, scope)
               return if value.to_s.strip.empty?
 
               format_name = option_value
 
               return if match?(formats.fetch(format_name), value)
 
-              reject!("treaty.attributes.validators.format.mismatch", value:, format_name:)
+              reject!(scope, "treaty.attributes.validators.format.mismatch", value:, format_name:)
             end
 
             private

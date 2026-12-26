@@ -104,7 +104,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
           expect { conditional.validate_schema! }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to eq(
-                "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: Hash"
+                "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: TrueClass"
               )
             end
           )
@@ -155,7 +155,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
     end
   end
 
-  describe "#evaluate_condition" do
+  describe "#met?" do
     context "with keyword splat pattern (**attributes)" do
       let(:option_schema) { ->(**attributes) { attributes.dig(:post, :published_at).present? } }
 
@@ -163,7 +163,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: { published_at: Time.current } } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -172,7 +172,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: { published_at: nil } } }
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -185,7 +185,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: { published_at: Time.current } } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -194,7 +194,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: { published_at: nil } } }
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -214,7 +214,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         end
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -228,7 +228,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         end
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -241,7 +241,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { true } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -250,7 +250,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { "yes" } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -259,7 +259,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { 1 } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -268,7 +268,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { [1, 2, 3] } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -277,7 +277,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { { key: "value" } } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -286,7 +286,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { Object.new } }
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -299,7 +299,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { false } }
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -308,7 +308,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) {} }
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -320,7 +320,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: {} } }
 
         it "returns false (empty string is truthy)" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -330,7 +330,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: {} } }
 
         it "returns false (zero is truthy)" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -340,7 +340,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: {} } }
 
         it "returns false (empty array is truthy)" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -350,7 +350,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: {} } }
 
         it "returns false (empty hash is truthy)" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -361,11 +361,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(post:) { post.non_existent_method } }
         let(:data) { { post: {} } }
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to include("Conditional evaluation failed for attribute 'test_attribute'")
-              expect(exception.message).to include("undefined method")
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(NoMethodError)
             end
           )
         end
@@ -375,11 +375,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(post:) { post.fetch(:missing_key) } }
         let(:data) { { post: {} } }
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to include("Conditional evaluation failed for attribute 'test_attribute'")
-              expect(exception.message).to include("key not found")
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(KeyError)
             end
           )
         end
@@ -389,11 +389,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(post:, _user:) { post[:id] } }
         let(:data) { { post: { id: 1 } } } # missing user
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to include("Conditional evaluation failed for attribute 'test_attribute'")
-              expect(exception.message).to include("missing keyword")
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(ArgumentError)
             end
           )
         end
@@ -403,12 +403,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { raise StandardError, "Custom error" } }
         let(:data) { { post: {} } }
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to eq(
-                "Conditional evaluation failed for attribute 'test_attribute': Custom error"
-              )
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(StandardError)
             end
           )
         end
@@ -418,12 +417,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { raise "Something went wrong" } }
         let(:data) { { post: {} } }
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to eq(
-                "Conditional evaluation failed for attribute 'test_attribute': Something went wrong"
-              )
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(RuntimeError)
             end
           )
         end
@@ -433,11 +431,11 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:option_schema) { ->(**_attrs) { 1 / 0 } }
         let(:data) { { post: {} } }
 
-        it "wraps exception in Validation error", :aggregate_failures do
-          expect { conditional.evaluate_condition(data) }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
-              expect(exception.message).to include("Conditional evaluation failed for attribute 'test_attribute'")
-              expect(exception.message).to include("divided by")
+        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+          expect { conditional.met?(build_scope(data)) }.to(
+            raise_error(Treaty::Exceptions::Execution) do |exception|
+              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.cause).to be_an_instance_of(ZeroDivisionError)
             end
           )
         end
@@ -465,7 +463,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         end
 
         it "returns false" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(false)
         end
       end
@@ -483,7 +481,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         end
 
         it "returns true" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -496,7 +494,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: nil } }
 
         it "returns true without raising error" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -505,7 +503,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
         let(:data) { { post: { published_at: nil } } }
 
         it "returns true without raising error" do
-          result = conditional.evaluate_condition(data)
+          result = conditional.met?(build_scope(data))
           expect(result).to be(true)
         end
       end
@@ -517,15 +515,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
     context "when called with any value" do
       it "does not raise error for nil (no-op from Base)" do
-        expect { conditional.validate_value!(nil) }.not_to raise_error
+        expect { conditional.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "does not raise error for string" do
-        expect { conditional.validate_value!("test") }.not_to raise_error
+        expect { conditional.validate_value!("test", build_scope) }.not_to raise_error
       end
 
       it "does not raise error for integer" do
-        expect { conditional.validate_value!(123) }.not_to raise_error
+        expect { conditional.validate_value!(123, build_scope) }.not_to raise_error
       end
     end
   end
@@ -535,17 +533,17 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
     context "when called with any value" do
       it "returns value unchanged (pass-through from Base)" do
-        result = conditional.transform_value("test")
+        result = conditional.transform_value("test", build_scope)
         expect(result).to eq("test")
       end
 
       it "returns nil unchanged" do
-        result = conditional.transform_value(nil)
+        result = conditional.transform_value(nil, build_scope)
         expect(result).to be_nil
       end
 
       it "returns integer unchanged" do
-        result = conditional.transform_value(123)
+        result = conditional.transform_value(123, build_scope)
         expect(result).to eq(123)
       end
     end

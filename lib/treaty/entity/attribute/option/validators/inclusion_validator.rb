@@ -39,16 +39,17 @@ module Treaty
             end
 
             # @param value [Object]
+            # @param scope [Validation::Scope]
             # @return [void]
-            # @raise [Exceptions::Validation] if the value is not in the list
-            def validate_value!(value)
+            # @raise [Exceptions::Base] if the value is not in the list
+            def validate_value!(value, scope)
               return if value.nil?
 
               allowed_values = option_value
 
               return if allowed_values.include?(value)
 
-              reject!("treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
+              reject!(scope, "treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
             end
 
             protected

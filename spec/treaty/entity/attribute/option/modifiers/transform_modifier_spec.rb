@@ -46,7 +46,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(value:) { value.strip.upcase }, message: nil } }
 
       it "returns nil without calling lambda" do
-        result = modifier.transform_value(nil)
+        result = modifier.transform_value(nil, build_scope)
         expect(result).to be_nil
       end
     end
@@ -55,7 +55,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(value:) { value.strip.upcase }, message: nil } }
 
       it "transforms the value" do
-        result = modifier.transform_value("  hello world  ")
+        result = modifier.transform_value("  hello world  ", build_scope)
         expect(result).to eq("HELLO WORLD")
       end
     end
@@ -64,7 +64,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(value:) { value.some_undefined_method }, message: nil } }
 
       it "catches the error and raises Treaty::Exceptions::Validation", :aggregate_failures do
-        expect { modifier.transform_value("test") }.to(
+        expect { modifier.transform_value("test", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to eq("Transform failed for attribute 'test_attribute'")
             expect(exception.cause).to be_a(NoMethodError)
@@ -77,7 +77,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }, message: nil } }
 
       it "raises a rejection with that status" do
-        expect { modifier.transform_value("1") }.to raise_error(
+        expect { modifier.transform_value("1", build_scope) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Rejection)
             .and(having_attributes(message: "Request rejected: Not Found", status: 404))
         )
@@ -92,7 +92,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       end
 
       it "raises a validation error with a text of its own" do
-        expect { modifier.transform_value("") }.to raise_error(
+        expect { modifier.transform_value("", build_scope) }.to raise_error(
           Treaty::Exceptions::Validation,
           "Transform failed for attribute 'test_attribute'"
         )
@@ -103,7 +103,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(**) { raise "Out of stock" }, message: ->(**) {} } }
 
       it "uses the usual message" do
-        expect { modifier.transform_value("test") }.to raise_error(
+        expect { modifier.transform_value("test", build_scope) }.to raise_error(
           Treaty::Exceptions::Validation,
           "Transform failed for attribute 'test_attribute'"
         )
@@ -119,7 +119,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       end
 
       it "uses the custom message" do
-        expect { modifier.transform_value("test") }.to(
+        expect { modifier.transform_value("test", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation, "Custom transform error for test_attribute")
         )
       end
@@ -129,7 +129,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(value:) { value * 100 }, message: nil } }
 
       it "applies numeric transformations" do
-        result = modifier.transform_value(10)
+        result = modifier.transform_value(10, build_scope)
         expect(result).to eq(1000)
       end
     end
@@ -138,7 +138,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       let(:option_schema) { { is: ->(value:) { value.strip.downcase.gsub(/\s+/, "_") }, message: nil } }
 
       it "applies multiple transformations" do
-        result = modifier.transform_value("  Hello   World  ")
+        result = modifier.transform_value("  Hello   World  ", build_scope)
         expect(result).to eq("hello_world")
       end
     end

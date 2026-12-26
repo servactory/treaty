@@ -75,4 +75,41 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       expect(contract).to reject_request({ posts: [post] })
     end
   end
+
+  describe "a hash with string keys" do
+    it "is read on every level" do
+      declaration = proc do
+        string :title
+        object(:author) { string :name }
+        array(:tags) { string :label }
+      end
+      data = { "title" => "Hello", "author" => { "name" => "Ann" }, "tags" => [{ "label" => "ruby" }] }
+      contract = build_contract(request: declaration, response: declaration)
+
+      result = contract.call(params: data, returns: data)
+
+      expect([contract.calls.last, result.data])
+        .to all(eq(title: "Hello", author: { name: "Ann" }, tags: [{ label: "ruby" }]))
+    end
+  end
+
+  describe "a result of a service that is not a hash" do
+    [nil, [{ title: "Hello" }], "Hello", 1, true].each do |result|
+      it "is Execution for #{result.inspect}" do
+        contract = build_contract(response: proc { string :title })
+
+        expect(contract).to reject_response(result).with_message(
+          "TestTreaty, version 1: Service must return a Hash or an object with fields, got #{result.class}"
+        )
+      end
+    end
+  end
+
+  describe "nil in place of params" do
+    it "is the same as an empty hash" do
+      contract = build_contract(request: proc { integer :page, default: 1 })
+
+      expect(contract.request(nil)).to eq(page: 1)
+    end
+  end
 end

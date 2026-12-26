@@ -2,8 +2,8 @@
 
 # Passes if the contract calls its service and rejects the data that the service returns.
 #
-# `naming` and `with_message` work as in `reject_request`. The message of a response may have a prefix, so compare
-# a part of it.
+# `naming` and `with_message` work as in `reject_request`. The message starts with the contract and its version, so
+# compare a part of it.
 #
 # @example
 #   expect(contract).to reject_response({ id: nil }).naming(:id)
@@ -15,7 +15,7 @@ RSpec::Matchers.define :reject_response do |data|
   match do |contract|
     @result = contract.respond(data)
     false
-  rescue Treaty::Exceptions::Base => e
+  rescue Treaty::Exceptions::Execution => e
     @error = e
     contract.called? && (@message.nil? || values_match?(@message, e.message))
   end

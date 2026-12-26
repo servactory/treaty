@@ -22,7 +22,10 @@ module Treaty
         #
         # If the lambda returns `nil` or fails, the usual text is used. The failure is logged and reported to
         # `Rails.error`. The usual texts are the keys of `treaty.attributes`, and a translation can use the same
-        # names: `%{format_name}`.
+        # names: `%{format_name}`. There `%{attribute}` is the whole path, such as `post.tags[1]`.
+        #
+        # What the client sent is rejected with {Exceptions::Validation}. For what the service returned the same text
+        # is raised as {Exceptions::Execution}, together with the class and the version of the contract.
         #
         # `as:` and `default:` accept `message:` but never use it.
         #
@@ -53,17 +56,19 @@ module Treaty
           # @raise [Exceptions::Validation]
           def validate_schema!; end
 
-          # Checks the value that the client or the service sent.
+          # Checks what was sent for the attribute.
           #
           # @param value [Object]
+          # @param scope [Validation::Scope] the place where the attribute stands
           # @return [void]
-          # @raise [Exceptions::Validation]
-          def validate_value!(value); end
+          # @raise [Exceptions::Base] what {Validation::Fault} of the place says
+          def validate_value!(value, scope); end
 
           # @param value [Object]
-          # @param _root_data [Hash] all data of the request or of the response as it came
+          # @param _scope [Validation::Scope] the place where the attribute stands
           # @return [Object] the value to use from here on, the same one if the option does not change values
-          def transform_value(value, _root_data = {})
+          # @raise [Exceptions::Base]
+          def transform_value(value, _scope)
             value
           end
 
@@ -109,30 +114,37 @@ module Treaty
           # Raises the error of the option with the text from `message:` or, without one, with the usual text.
           # Called inside `rescue`, it keeps the rescued exception as `cause`.
           #
+          # @param scope [Validation::Scope]
           # @param key [String] the key of the usual text in the locale file
           # @param details [Hash] what `message:` and the usual text can use besides `attribute`
-          # @raise [Exceptions::Validation]
-          def reject!(key, **details)
-            raise Treaty::Exceptions::Validation, rejection_text(key, details)
+          # @raise [Exceptions::Base] what {Validation::Fault} of the place says
+          def reject!(scope, key, **details)
+            scope.fault.reject!(rejection_text(scope, key, details))
           end
 
           # Runs the lambda of the option through {Boundary}.
           #
+          # @param scope [Validation::Scope]
           # @param key [String] the key of the text for a failed lambda
-          # @param known [Hash] the arguments the lambda can ask for
-          # @param refuse [Boolean] whether the client can fix the failure. Then it is {Exceptions::Validation}, except
-          #   for an exception that has a status in Rails: without `message:` it keeps that status.
+          # @param known [Hash, Validation::Inputs] the arguments the lambda can ask for
+          # @param refuse [Boolean] whether the value the client sent is to blame for the failure. Then it is
+          #   {Exceptions::Validation}, except for an exception that has a status in Rails: without `message:` it keeps
+          #   that status. A value the client did not send is never the fault of the client.
           # @return [Object] what the lambda returns
           # @raise [Exceptions::Base]
-          def run(key, known, refuse: false)
-            usual_text = ->(error:, **) { usual_text_for(key, { error: }) }
+          def run(scope, key, known, refuse: false)
+            fault = scope.fault
             refusal = lambda do |error, status|
               # Whether `message:` is written decides, not what it returns: a lambda that fails or returns `nil`
               # must not turn a refusal into a breakdown.
-              rejection_text(key, { error: error.message }) if refuse && (custom_message || !status)
+              rejection_text(scope, key, { error: error.message }) if custom_message || !status
             end
 
-            Treaty::Boundary.call(usual_text, refuse: refusal) { Treaty::Arguments.call(option_value, known) }
+            Treaty::Boundary.call(
+              failure_text(scope, key, custom: refuse && !fault.client?),
+              refusal: fault.refusal?,
+              refuse: (refusal if refuse && fault.client?)
+            ) { Treaty::Arguments.call(option_value, known) }
           end
 
           # @return [Boolean] whether the option is a hash with its value and `message:`
@@ -147,23 +159,38 @@ module Treaty
 
           private
 
-          def rejection_text(key, details)
-            custom_text_for(details) || usual_text_for(key, details)
+          # The log gets this text too. If the client is refused, it is the usual one: it names the attribute.
+          def failure_text(scope, key, custom:)
+            lambda do |error:, **|
+              text = custom ? rejection_text(scope, key, { error: }) : usual_text_for(scope, key, { error: })
+
+              scope.fault.text(text)
+            end
           end
 
-          def custom_text_for(details)
+          def rejection_text(scope, key, details)
+            text = custom_text_for(scope, details)
+
+            text ? scope.locate(text) : usual_text_for(scope, key, details)
+          end
+
+          def custom_text_for(scope, details)
             message = custom_message
             return message unless message.respond_to?(:call)
 
             Treaty::Arguments.call(message, { attribute: @attribute_name, **details })
           rescue StandardError => e
-            text = usual_text_for("treaty.attributes.options.message_evaluation_error", { error: e.message })
+            text = usual_text_for(scope, "treaty.attributes.options.message_evaluation_error", { error: e.message })
             Treaty::Boundary.report(text, e)
             nil
           end
 
-          def usual_text_for(key, details)
-            I18n.t(key, attribute: @attribute_name.to_s, **details.transform_values { |detail| text_of(detail) })
+          def usual_text_for(scope, key, details)
+            I18n.t(
+              key,
+              attribute: scope.path_to(@attribute_name),
+              **details.transform_values { |detail| text_of(detail) }
+            )
           end
 
           # I18n calls whatever responds to `call`, so it gets only strings.

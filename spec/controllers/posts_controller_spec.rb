@@ -306,7 +306,7 @@ RSpec.describe PostsController do
       let(:expectation) do
         {
           error: {
-            message: "Attribute 'bio' is required but was not provided or is empty"
+            message: "Attribute 'post.author.bio' is required but was not provided or is empty"
           }
         }
       end

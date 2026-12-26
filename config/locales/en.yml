@@ -59,9 +59,11 @@ en:
         computed:
           invalid_type: "Option 'computed' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
           execution_error: "Computed failed for attribute '%{attribute}'"
+          attribute_error: "%{treaty}, version %{version}: Option 'computed' returned a wrong value. %{message}"
 
         default:
           execution_error: "Default failed for attribute '%{attribute}'"
+          attribute_error: "%{treaty}, version %{version}: Option 'default' does not match its block. %{message}"
 
         cast:
           invalid_type: "Option 'cast' for attribute '%{attribute}' must be a Symbol. Got: %{type}"
@@ -74,11 +76,11 @@ en:
       conditionals:
         if:
           invalid_type: "Option 'if' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
-          evaluation_error: "Conditional evaluation failed for attribute '%{attribute}': %{error}"
+          evaluation_error: "Conditional evaluation failed for attribute '%{attribute}'"
 
         unless:
           invalid_type: "Option 'unless' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
-          evaluation_error: "Conditional evaluation failed for attribute '%{attribute}': %{error}"
+          evaluation_error: "Conditional evaluation failed for attribute '%{attribute}'"
 
         mutual_exclusivity_error: "Attribute '%{attribute}' cannot have both 'if' and 'unless' options. Use only one conditional option."
 
@@ -96,6 +98,7 @@ en:
         nesting_level_exceeded: "Nesting level %{level} exceeds maximum allowed level of %{max_level}"
         apply_defaults_not_implemented: "%{class} must implement #apply_defaults!"
         process_nested_not_implemented: "%{class} must implement #process_nested_attributes"
+        target_name_conflict: "%{treaty}, version %{version}: Attributes '%{other}' and '%{attribute}' have the same result name '%{name}', and the conditions of both are met"
 
     # ============================================================================
     # Request: Request definition and structure
@@ -114,6 +117,10 @@ en:
       factory:
         unknown_method: "Unknown method '%{method}' in response definition. Use 'object :name do ... end' to define response structure"
         invalid_entity_class: "Response expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
+
+      data:
+        attribute_error: "%{treaty}, version %{version}, response: %{message}"
+        invalid_type: "%{treaty}, version %{version}: Service must return a Hash or an object with fields, got %{type}"
 
     # ============================================================================
     # Versioning: API version management and resolution

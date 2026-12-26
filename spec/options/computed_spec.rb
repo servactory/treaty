@@ -146,4 +146,78 @@ RSpec.describe "The computed option" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "of a required attribute" do
+    it_behaves_like "an option on every level", :string, { computed: ->(**) { "computed" }, required: true },
+                    passes: { LevelCatalog::ABSENT => "computed", nil => "computed", 1 => "computed" },
+                    levels: LevelCatalog.names - [:self]
+
+    it "shows the lambda a sent value of a wrong type" do
+      contract = build_contract(request: proc { string :title, computed: ->(title:) { title.class.name } })
+
+      expect(contract.request({ title: 1 })).to eq(title: "Integer")
+    end
+  end
+
+  describe "of a required attribute with a lambda and a default that give nil" do
+    it_behaves_like "an option on every level", :string, { computed: ->(**) {}, default: nil, required: true },
+                    passes: { LevelCatalog::ABSENT => nil }, levels: LevelCatalog.names - [:self]
+  end
+
+  describe "with transform and cast" do
+    it_behaves_like "an option on every level", :string,
+                    { computed: ->(**) { "$42" }, transform: ->(value:) { value.delete("$") }, cast: :integer },
+                    passes: { LevelCatalog::ABSENT => 42 }, levels: LevelCatalog.names - [:self]
+  end
+
+  describe "of an attribute with a block" do
+    it "goes through the block" do
+      contract = build_contract(
+        request: proc do
+          object(:meta, :optional, computed: ->(**) { { kind: "note", admin: true } }) do
+            string :kind
+            string :status, default: "draft"
+          end
+        end
+      )
+
+      expect(contract.request({})).to eq(meta: { kind: "note", status: "draft" })
+    end
+  end
+
+  describe "with a result that does not suit the attribute" do
+    {
+      "its block" => [
+        proc { object(:meta, :optional, computed: ->(**) { { kind: 5 } }) { string :kind } },
+        "Attribute 'meta.kind' must be a String, got Integer"
+      ],
+      "a condition in its block" => [
+        proc do
+          object :meta, :optional, computed: ->(**) { { kind: "coded" } } do
+            string :kind
+            string :code, :required, if: ->(meta:) { meta[:kind] == "coded" }
+          end
+        end,
+        "Attribute 'meta.code' is required but was not provided or is empty"
+      ],
+      "cast" => [
+        proc { string :number, :optional, computed: ->(**) { "abc" }, cast: :integer },
+        "Cast failed for attribute 'number' from 'string' to 'integer'"
+      ]
+    }.each do |title, (declaration, text)|
+      it "raises Execution in a request, because the client did not send it: #{title}" do
+        contract = build_contract(request: declaration)
+
+        expect { contract.request({}) }.to raise_error(
+          Treaty::Exceptions::Execution,
+          "TestTreaty, version 1: Option 'computed' returned a wrong value. #{text}"
+        )
+      end
+
+      it "raises Execution in a response: #{title}" do
+        expect(build_contract(response: declaration)).to reject_response({})
+          .with_message("TestTreaty, version 1, response: #{text}")
+      end
+    end
+  end
 end

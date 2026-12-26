@@ -539,7 +539,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'email' has invalid email format")
+                eq("Attribute 'user.email' has invalid email format")
               )
             end
           )
@@ -586,7 +586,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'birth_date' has invalid date format")
+                eq("Attribute 'user.birth_date' has invalid date format")
               )
             end
           )
@@ -610,7 +610,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'email_verified' has invalid boolean format")
+                eq("Attribute 'user.email_verified' has invalid boolean format")
               )
             end
           )
@@ -634,7 +634,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'external_id' has invalid uuid format")
+                eq("Attribute 'user.external_id' has invalid uuid format")
               )
             end
           )
@@ -694,7 +694,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'session_duration' has invalid duration format")
+                eq("Attribute 'user.session_duration' has invalid duration format")
               )
             end
           )
@@ -719,7 +719,7 @@ RSpec.describe Users::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'preferred_notification_time' has invalid time format")
+                eq("Attribute 'user.preferred_notification_time' has invalid time format")
               )
             end
           )

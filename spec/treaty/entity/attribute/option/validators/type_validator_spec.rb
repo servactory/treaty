@@ -95,23 +95,23 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :integer }
 
       it "accepts Integer value" do
-        expect { validator.validate_value!(123) }.not_to raise_error
+        expect { validator.validate_value!(123, build_scope) }.not_to raise_error
       end
 
       it "accepts negative Integer" do
-        expect { validator.validate_value!(-456) }.not_to raise_error
+        expect { validator.validate_value!(-456, build_scope) }.not_to raise_error
       end
 
       it "accepts zero" do
-        expect { validator.validate_value!(0) }.not_to raise_error
+        expect { validator.validate_value!(0, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("123") }.to(
+        expect { validator.validate_value!("123", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -120,7 +120,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Float", :aggregate_failures do
-        expect { validator.validate_value!(123.45) }.to(
+        expect { validator.validate_value!(123.45, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Float")
@@ -133,19 +133,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :string }
 
       it "accepts String value" do
-        expect { validator.validate_value!("hello") }.not_to raise_error
+        expect { validator.validate_value!("hello", build_scope) }.not_to raise_error
       end
 
       it "accepts empty String" do
-        expect { validator.validate_value!("") }.not_to raise_error
+        expect { validator.validate_value!("", build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects Integer", :aggregate_failures do
-        expect { validator.validate_value!(123) }.to(
+        expect { validator.validate_value!(123, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -154,7 +154,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Symbol", :aggregate_failures do
-        expect { validator.validate_value!(:symbol) }.to(
+        expect { validator.validate_value!(:symbol, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Symbol")
@@ -167,19 +167,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :boolean }
 
       it "accepts true" do
-        expect { validator.validate_value!(true) }.not_to raise_error
+        expect { validator.validate_value!(true, build_scope) }.not_to raise_error
       end
 
       it "accepts false" do
-        expect { validator.validate_value!(false) }.not_to raise_error
+        expect { validator.validate_value!(false, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects Integer 1", :aggregate_failures do
-        expect { validator.validate_value!(1) }.to(
+        expect { validator.validate_value!(1, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -188,7 +188,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Integer 0", :aggregate_failures do
-        expect { validator.validate_value!(0) }.to(
+        expect { validator.validate_value!(0, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -197,7 +197,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String 'true'", :aggregate_failures do
-        expect { validator.validate_value!("true") }.to(
+        expect { validator.validate_value!("true", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -210,19 +210,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :object }
 
       it "accepts Hash value" do
-        expect { validator.validate_value!({ key: "value" }) }.not_to raise_error
+        expect { validator.validate_value!({ key: "value" }, build_scope) }.not_to raise_error
       end
 
       it "accepts empty Hash" do
-        expect { validator.validate_value!({}) }.not_to raise_error
+        expect { validator.validate_value!({}, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects Array", :aggregate_failures do
-        expect { validator.validate_value!([1, 2, 3]) }.to(
+        expect { validator.validate_value!([1, 2, 3], build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Array")
@@ -231,7 +231,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("{}") }.to(
+        expect { validator.validate_value!("{}", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -244,19 +244,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :array }
 
       it "accepts Array value" do
-        expect { validator.validate_value!([1, 2, 3]) }.not_to raise_error
+        expect { validator.validate_value!([1, 2, 3], build_scope) }.not_to raise_error
       end
 
       it "accepts empty Array" do
-        expect { validator.validate_value!([]) }.not_to raise_error
+        expect { validator.validate_value!([], build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects Hash", :aggregate_failures do
-        expect { validator.validate_value!({ key: "value" }) }.to(
+        expect { validator.validate_value!({ key: "value" }, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Hash")
@@ -265,7 +265,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("[]") }.to(
+        expect { validator.validate_value!("[]", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -278,15 +278,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :date }
 
       it "accepts Date value" do
-        expect { validator.validate_value!(Date.today) }.not_to raise_error
+        expect { validator.validate_value!(Date.today, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects DateTime", :aggregate_failures do
-        expect { validator.validate_value!(DateTime.current) }.to(
+        expect { validator.validate_value!(DateTime.current, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("DateTime")
@@ -295,7 +295,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Time", :aggregate_failures do
-        expect { validator.validate_value!(Time.current) }.to(
+        expect { validator.validate_value!(Time.current, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Time")
@@ -304,7 +304,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("2025-01-15") }.to(
+        expect { validator.validate_value!("2025-01-15", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -313,7 +313,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Integer", :aggregate_failures do
-        expect { validator.validate_value!(1_673_788_800) }.to(
+        expect { validator.validate_value!(1_673_788_800, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -326,15 +326,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :time }
 
       it "accepts Time value" do
-        expect { validator.validate_value!(Time.current) }.not_to raise_error
+        expect { validator.validate_value!(Time.current, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects DateTime", :aggregate_failures do
-        expect { validator.validate_value!(DateTime.current) }.to(
+        expect { validator.validate_value!(DateTime.current, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("DateTime")
@@ -343,7 +343,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Date", :aggregate_failures do
-        expect { validator.validate_value!(Date.today) }.to(
+        expect { validator.validate_value!(Date.today, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Date")
@@ -352,7 +352,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("10:30:00") }.to(
+        expect { validator.validate_value!("10:30:00", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -361,7 +361,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Integer", :aggregate_failures do
-        expect { validator.validate_value!(1_673_788_800) }.to(
+        expect { validator.validate_value!(1_673_788_800, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -374,24 +374,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :datetime }
 
       it "accepts DateTime value" do
-        expect { validator.validate_value!(DateTime.current) }.not_to raise_error
+        expect { validator.validate_value!(DateTime.current, build_scope) }.not_to raise_error
       end
 
       it "accepts nil (handled by RequiredValidator)" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "rejects Time", :aggregate_failures do
-        expect { validator.validate_value!(Time.current) }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("Time")
-          end
-        )
+      it "accepts a time with a zone" do
+        expect { validator.validate_value!(Time.current, build_scope) }.not_to raise_error
       end
 
       it "rejects Date", :aggregate_failures do
-        expect { validator.validate_value!(Date.today) }.to(
+        expect { validator.validate_value!(Date.today, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Date")
@@ -400,7 +395,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects String", :aggregate_failures do
-        expect { validator.validate_value!("2025-01-15") }.to(
+        expect { validator.validate_value!("2025-01-15", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("String")
@@ -409,7 +404,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       end
 
       it "rejects Integer", :aggregate_failures do
-        expect { validator.validate_value!(1_673_788_800) }.to(
+        expect { validator.validate_value!(1_673_788_800, build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
             expect(exception.message).to include("test_attribute")
             expect(exception.message).to include("Integer")
@@ -422,7 +417,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
       let(:attribute_type) { :string }
 
       it "names it Hash in the message" do
-        expect { validator.validate_value!({ name: "Ann" }.with_indifferent_access) }.to raise_error(
+        expect { validator.validate_value!({ name: "Ann" }.with_indifferent_access, build_scope) }.to raise_error(
           Treaty::Exceptions::Validation,
           "Attribute 'test_attribute' must be a String, got Hash"
         )

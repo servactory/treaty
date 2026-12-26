@@ -67,4 +67,31 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
       expect(contract.request({ status: nil })).to eq(status: "draft")
     end
   end
+
+  describe "that names fields of the root" do
+    { "params of a controller" => :itself, "a hash with string keys" => :to_unsafe_h }.each do |title, form|
+      it "gets them under symbols from #{title}, and a nested value as it came" do
+        params = ActionController::Parameters.new({ post: { title: "Hello" }, admin: true }).public_send(form)
+        contract = build_contract(
+          request: proc do
+            object(:post) { string :title, if: ->(post:) { post["title"] == "Hello" } }
+            string :names, :optional, computed: ->(**attributes) { attributes.keys.inspect }
+          end
+        )
+
+        expect(contract.request(params)).to eq(post: { title: "Hello" }, names: "[:post, :admin]")
+      end
+    end
+
+    it "gets nil for a declared one that was not sent, and its own value for an optional argument" do
+      contract = build_contract(
+        request: proc do
+          string :kind, :optional
+          string :seen, :optional, computed: ->(kind:, page: 1) { [kind, page].inspect }
+        end
+      )
+
+      expect(contract.request({})).to eq(seen: "[nil, 1]")
+    end
+  end
 end

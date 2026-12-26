@@ -83,4 +83,52 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "of a required attribute that was not sent" do
+    it_behaves_like "an option on every level", :integer, { default: 1, required: true },
+                    passes: { LevelCatalog::ABSENT => 1, nil => 1 }, levels: LevelCatalog.names - [:self]
+  end
+
+  describe "of an attribute with a block" do
+    let(:fields) do
+      proc do
+        string :kind
+        string :status, default: "draft"
+        string :code, if: ->(meta:) { meta[:kind] == "coded" }
+      end
+    end
+
+    it "goes through the block" do
+      fields = self.fields
+      contract = build_contract(
+        request: proc do
+          object(:meta, :optional, default: { kind: "note", admin: true }, &fields)
+          array :rows, :optional, default: -> { [{ title: " Hello " }] } do
+            string :title, transform: ->(value:) { value.strip }
+          end
+        end
+      )
+
+      expect(contract.request({})).to eq(meta: { kind: "note", status: "draft" }, rows: [{ title: "Hello" }])
+    end
+
+    {
+      "an attribute of a wrong type" => [{ kind: 1 }, "Attribute 'meta.kind' must be a String, got Integer"],
+      "not an object" => ["note", "Attribute 'meta' must be a Hash (object), got String"],
+      "no value for an attribute whose condition is met" => [
+        { kind: "coded" },
+        "Attribute 'meta.code' is required but was not provided or is empty"
+      ]
+    }.each do |title, (default, text)|
+      it "raises Definition if it does not match the block: #{title}" do
+        fields = self.fields
+        contract = build_contract(request: proc { object(:meta, :optional, default:, &fields) })
+
+        expect { contract.request({}) }.to raise_error(
+          Treaty::Exceptions::Definition,
+          "TestTreaty, version 1: Option 'default' does not match its block. #{text}"
+        )
+      end
+    end
+  end
 end

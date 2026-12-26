@@ -4,9 +4,9 @@ RSpec.describe "The as option" do # rubocop:disable RSpec/DescribeClass
   { "as: name" => :title, "as: { is: name }" => { is: :title } }.each do |form, as|
     describe form do
       it_behaves_like "an option on every level", :string, { as:, required: false },
-                      passes: { "Hello" => "Hello", nil => nil }, as: :title, levels: %i[object element group]
+                      passes: { "Hello" => "Hello", nil => nil }, as: :title, levels: LevelCatalog.names - [:self]
       it_behaves_like "an option on every level", :string, { as:, required: false },
-                      passes: { "Hello" => "Hello", nil => nil }, as: :title, levels: %i[object element group],
+                      passes: { "Hello" => "Hello", nil => nil }, as: :title, levels: LevelCatalog.names - [:self],
                       entity: true
     end
   end

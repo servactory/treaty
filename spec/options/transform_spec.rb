@@ -78,4 +78,17 @@ RSpec.describe "The transform option" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "of an attribute with a block" do
+    it "gets the value after its attributes have been processed" do
+      contract = build_contract(
+        request: proc do
+          object(:range, transform: ->(value:) { value.values }) { string :from, cast: :integer, as: :start }
+          array(:ids, transform: ->(value:) { value.sum }) { string :_self, cast: :integer }
+        end
+      )
+
+      expect(contract.request({ range: { from: "1", to: "2" }, ids: %w[1 2] })).to eq(range: [1], ids: 3)
+    end
+  end
 end

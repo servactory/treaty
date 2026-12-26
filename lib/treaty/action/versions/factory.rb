@@ -59,6 +59,9 @@ module Treaty
       # - `default` must be boolean or Proc
       # - Cannot be both default and deprecated
       class Factory
+        # @return [Class] the contract this version belongs to
+        attr_reader :treaty
+
         # @return [Treaty::Action::Versions::Semantic] Semantic version wrapper
         attr_reader :version
 
@@ -82,9 +85,11 @@ module Treaty
 
         # Creates a new version factory
         #
+        # @param treaty [Class] the contract this version belongs to
         # @param version [Integer, String, Array] Version identifier
         # @param default [Boolean, Proc] Whether this is the default version
-        def initialize(version:, default:)
+        def initialize(treaty:, version:, default:)
+          @treaty = treaty
           @version = Semantic.new(version)
           @default_result = default.is_a?(Proc) ? default.call : default
           @summary_text = nil

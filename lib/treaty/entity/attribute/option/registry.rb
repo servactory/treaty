@@ -117,18 +117,20 @@ module Treaty
 
             # Get all validators
             #
-            # @return [Hash] Hash of option_name => processor_class for validators
+            # @return [Hash{Symbol => Class}] by position
             def validators
               registry.select { |_, info| info.fetch(:category) == :validator }
-                      .transform_values { |info| info.fetch(:processor_class) }
+                      .sort_by { |_, info| info.fetch(:position) }
+                      .to_h { |option_name, info| [option_name, info.fetch(:processor_class)] }
             end
 
             # Get all modifiers
             #
-            # @return [Hash] Hash of option_name => processor_class for modifiers
+            # @return [Hash{Symbol => Class}] by position
             def modifiers
               registry.select { |_, info| info.fetch(:category) == :modifier }
-                      .transform_values { |info| info.fetch(:processor_class) }
+                      .sort_by { |_, info| info.fetch(:position) }
+                      .to_h { |option_name, info| [option_name, info.fetch(:processor_class)] }
             end
 
             # Get all conditionals

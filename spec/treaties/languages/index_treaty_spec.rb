@@ -503,7 +503,7 @@ RSpec.describe Languages::IndexTreaty do
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
                 eq(
-                  "Attribute 'paradigm' must be one of: " \
+                  "Attribute 'filters.paradigm' must be one of: " \
                   "functional, imperative, object-oriented. Got: 'invalid-paradigm'"
                 )
               )

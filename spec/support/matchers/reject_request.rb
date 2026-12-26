@@ -2,8 +2,8 @@
 
 # Passes if the contract rejects these params and its service is not called.
 #
-# `naming` checks that the message names the attribute. Use it for attributes in the root: the message shows
-# the others differently. `with_message` takes a string to compare the whole message or a matcher.
+# `naming` checks that the message names the attribute, such as `:title` or `"posts[0].title"`. `with_message` takes
+# a string to compare the whole message or a matcher.
 #
 # @example
 #   expect(contract).to reject_request({ title: 1 }).naming(:title)

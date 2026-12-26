@@ -72,6 +72,9 @@ module Treaty
           # Normalize all options to advanced mode.
           @options = OptionNormalizer.normalize(merged_options)
 
+          # `apply_defaults!` makes an attribute without a helper look as if the author had written one.
+          @optional = @options.key?(:required) && @options.dig(:required, :is) != true
+
           apply_defaults!
 
           # Process nested attributes for object and array types.
@@ -82,7 +85,20 @@ module Treaty
         #
         # @return [Treaty::Entity::Attribute::Collection] Collection of nested attributes
         def collection_of_attributes
-          @collection_of_attributes ||= Collection.new
+          @collection_of_attributes ||= Collection.new(self)
+        end
+
+        # The options in the form in which they are applied. Built once, on the first request.
+        #
+        # @return [OptionOrchestrator]
+        def option_orchestrator
+          @option_orchestrator ||= OptionOrchestrator.new(self)
+        end
+
+        # @return [Boolean] whether the author wrote `:optional` or `required: false`. An attribute that is optional
+        #   only by the rule of its side is not.
+        def optional?
+          @optional
         end
 
         # Checks if this attribute has nested attributes

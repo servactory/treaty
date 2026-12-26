@@ -78,7 +78,7 @@ module Treaty
           # @raise [Treaty::Exceptions::VersionMultipleDefaults] If multiple defaults
           # @return [void]
           def version(version, default: false, &block)
-            @version_factory = Factory.new(version:, default:)
+            @version_factory = Factory.new(treaty: self, version:, default:)
 
             @version_factory.instance_eval(&block)
             @version_factory.validate_after_block!

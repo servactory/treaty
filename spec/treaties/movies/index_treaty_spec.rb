@@ -545,7 +545,7 @@ RSpec.describe Movies::IndexTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'genre' must be one of: crime, thriller, action, drama, western. Got: 'comedy'")
+                eq("Attribute 'filters.genre' must be one of: crime, thriller, action, drama, western. Got: 'comedy'")
               )
             end
           )
@@ -570,7 +570,7 @@ RSpec.describe Movies::IndexTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'genre' must be one of: crime, thriller, action, drama, western. Got: 'horror'")
+                eq("Attribute 'filters.genre' must be one of: crime, thriller, action, drama, western. Got: 'horror'")
               )
             end
           )

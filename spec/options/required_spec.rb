@@ -87,4 +87,15 @@ RSpec.describe "The required option" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "an object of the application whose empty? returns true" do
+    it "is filled" do
+      tag = Class.new { def empty? = true }.new
+      validator = Treaty::Entity::Attribute::Option::Validators::RequiredValidator.new(
+        attribute_name: :tag, attribute_type: :object, option_schema: { is: true, message: nil }
+      )
+
+      expect { validator.validate_value!(tag, build_scope) }.not_to raise_error
+    end
+  end
 end

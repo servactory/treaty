@@ -65,8 +65,8 @@ module Treaty
         # @return [Treaty::Action::Result] Execution result
         # @raise [Treaty::Exceptions::VersionNotFound] If version not found
         # @raise [Treaty::Exceptions::Deprecated] If version is deprecated
-        # @raise [Treaty::Exceptions::Validation] If validation fails
-        # @raise [Treaty::Exceptions::Execution] If service execution fails
+        # @raise [Treaty::Exceptions::Validation] If the params do not match the contract
+        # @raise [Treaty::Exceptions::Execution] If service execution fails or its result does not match the contract
         def call!(context:, inventory:, version:, params:, **) # rubocop:disable Metrics/MethodLength
           super
 

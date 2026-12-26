@@ -91,21 +91,21 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
 
     context "when value is a String" do
       it "returns the value unchanged" do
-        result = modifier.transform_value("alice")
+        result = modifier.transform_value("alice", build_scope)
         expect(result).to eq("alice")
       end
     end
 
     context "when value is an Integer" do
       it "returns the value unchanged" do
-        result = modifier.transform_value(123)
+        result = modifier.transform_value(123, build_scope)
         expect(result).to eq(123)
       end
     end
 
     context "when value is nil" do
       it "returns the value unchanged" do
-        result = modifier.transform_value(nil)
+        result = modifier.transform_value(nil, build_scope)
         expect(result).to be_nil
       end
     end
@@ -113,7 +113,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when value is a Hash" do
       it "returns the value unchanged" do
         value = { name: "Alice" }
-        result = modifier.transform_value(value)
+        result = modifier.transform_value(value, build_scope)
         expect(result).to eq(value)
       end
     end
@@ -121,7 +121,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::AsModifier do
     context "when value is an Array" do
       it "returns the value unchanged" do
         value = [1, 2, 3]
-        result = modifier.transform_value(value)
+        result = modifier.transform_value(value, build_scope)
         expect(result).to eq(value)
       end
     end

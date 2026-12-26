@@ -28,6 +28,10 @@ RSpec.shared_examples "a type" do |type|
       expect(optional.request({ field: nil })).to eq(field: nil)
     end
 
+    it "does not pass an optional attribute that was not sent" do
+      expect(optional.request({})).to eq({})
+    end
+
     [entry.empty].compact.each do |value|
       it "rejects #{value.inspect} if the attribute is required" do
         expect(required).to reject_request({ field: value }).naming(:field)

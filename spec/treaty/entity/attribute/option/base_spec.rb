@@ -12,14 +12,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
       message = ->(value:) { "No #{value}" }
       validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: })
 
-      expect { validator.validate_value!("archived") }.to raise_error(Treaty::Exceptions::Validation, "No archived")
+      expect { validator.validate_value!("archived", build_scope) }
+        .to raise_error(Treaty::Exceptions::Validation, "No archived")
     end
 
     it "gets the real class of a value, while the usual text calls every hash Hash" do
       message = ->(actual_type:) { actual_type.name }
       validator = build(validators::TypeValidator, :string, { is: String, message: })
 
-      expect { validator.validate_value!({}.with_indifferent_access) }
+      expect { validator.validate_value!({}.with_indifferent_access, build_scope) }
         .to raise_error(Treaty::Exceptions::Validation, "ActiveSupport::HashWithIndifferentAccess")
     end
   end
@@ -41,7 +42,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
     it "is replaced with the usual text and recorded once", :aggregate_failures do
       validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: })
 
-      expect { validator.validate_value!("archived") }.to raise_error(
+      expect { validator.validate_value!("archived", build_scope) }.to raise_error(
         Treaty::Exceptions::Validation,
         "Attribute 'status' must be one of: draft. Got: 'archived'"
       )
@@ -54,7 +55,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
     it "leaves the original error as the cause", :aggregate_failures do
       modifier = build(Treaty::Entity::Attribute::Option::Modifiers::CastModifier, :string, { to: :integer, message: })
 
-      expect { modifier.transform_value("ten") }.to raise_error(
+      expect { modifier.transform_value("ten", build_scope) }.to raise_error(
         an_instance_of(Treaty::Exceptions::Validation).and(
           having_attributes(
             message: "Cast failed for attribute 'status' from 'string' to 'integer'",
@@ -70,7 +71,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
       value = Class.new(String) { def call(*) = raise("called") }.new("archived")
       validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: nil })
 
-      expect { validator.validate_value!(value) }.to raise_error(
+      expect { validator.validate_value!(value, build_scope) }.to raise_error(
         Treaty::Exceptions::Validation,
         "Attribute 'status' must be one of: draft. Got: 'archived'"
       )

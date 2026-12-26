@@ -64,4 +64,57 @@ RSpec.describe "The :_self name" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
+
+  describe "as a group without a value of its own" do
+    it "is not blamed for a missing attribute" do
+      contract = build_contract(request: proc { object(:_self) { string :signature } })
+
+      expect(contract).to reject_request({})
+        .with_message("Attribute 'signature' is required but was not provided or is empty")
+    end
+
+    describe "if it is optional" do
+      let(:declaration) do
+        proc do
+          object :_self, :optional do
+            string :signature, :required
+            integer :page, default: 1
+            string :kind, computed: ->(**) { "note" }
+          end
+        end
+      end
+
+      it "does not require anything if nothing was sent, but fills in what does not come from outside" do
+        expect(build_contract(request: declaration).request({})).to eq(page: 1, kind: "note")
+      end
+
+      it "requires its attributes if one of them was sent" do
+        expect(build_contract(request: declaration)).to reject_request({ page: 2 }).naming(:signature)
+      end
+    end
+
+    it "is required in a response too unless the author made it optional" do
+      contract = build_contract(response: proc { object(:_self) { string :signature, :required } })
+
+      expect(contract).to reject_response({}).naming(:signature)
+    end
+  end
+
+  describe "as an object in an array" do
+    it "has its options applied and passes only declared attributes" do
+      contract = build_contract(
+        request: proc do
+          array :rows do
+            object :_self do
+              string :title, as: :name, transform: ->(value:) { value.strip }
+              string :kind, default: "note"
+            end
+          end
+        end
+      )
+
+      expect(contract.request({ rows: [{ title: " Hello ", admin: true }] }))
+        .to eq(rows: [{ name: "Hello", kind: "note" }])
+    end
+  end
 end

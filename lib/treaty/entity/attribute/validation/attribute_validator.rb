@@ -4,141 +4,78 @@ module Treaty
   module Entity
     module Attribute
       module Validation
-        # Validates and transforms individual attributes.
+        # Checks what was sent for one attribute, in this order: its condition, whether there is a value to check,
+        # its options, its block.
         #
-        # ## Purpose
-        #
-        # Acts as the main interface for attribute validation and transformation.
-        # Delegates option processing to OptionOrchestrator and handles nested validation.
-        #
-        # ## Responsibilities
-        #
-        # 1. **Schema Validation** - Validates DSL definition correctness
-        # 2. **Value Validation** - Validates runtime data values
-        # 3. **Value Transformation** - Transforms values (defaults, etc.)
-        # 4. **Name Transformation** - Provides target name (for `as:` option)
-        # 5. **Nested Validation** - Delegates to NestedObjectValidator/NestedArrayValidator
-        #
-        # ## Usage
-        #
-        # Used by Orchestrator to validate each attribute:
-        #
-        #   validator = AttributeValidator.new(attribute)
-        #   validator.validate_schema!
-        #   validator.validate_value!(value)
-        #   transformed = validator.transform_value(value)
-        #   target_name = validator.target_name
-        #
-        # ## Architecture
-        #
-        # Delegates to:
-        # - `OptionOrchestrator` - Coordinates all option processors
-        # - `NestedObjectValidator` - Validates nested object structures
-        # - `NestedArrayValidator` - Validates nested array structures
+        # @api private
         class AttributeValidator
-          attr_reader :attribute, :option_orchestrator
-
-          # Creates a new attribute validator instance
-          #
-          # @param attribute [Attribute::Base] The attribute to validate
+          # @param attribute [Attribute::Base]
           def initialize(attribute)
             @attribute = attribute
-            @option_orchestrator = OptionOrchestrator.new(attribute)
-            @nested_object_validator = nil
-            @nested_array_validator = nil
+            @options = attribute.option_orchestrator
+            @block = attribute.collection_of_attributes.validator if attribute.nested?
           end
 
-          # Validates the attribute schema (DSL definition)
-          #
-          # @raise [Treaty::Exceptions::Validation] If schema is invalid
+          # @param scope [Scope] the place where the attribute stands
           # @return [void]
-          def validate_schema!
-            option_orchestrator.validate_schema!
+          # @raise [Exceptions::Base]
+          def validate!(scope)
+            return scope.validation.defer(self, scope) if @options.conditional
+
+            validate_value!(scope)
           end
 
-          # Validates attribute value against all constraints
+          # Called by {Base#check} when it is the turn of the attribute with a condition.
           #
-          # @param value [Object] The value to validate
-          # @raise [Treaty::Exceptions::Validation] If validation fails
+          # @param (see #validate!)
           # @return [void]
-          def validate_value!(value)
-            option_orchestrator.validate_value!(value)
-            validate_nested!(value) if attribute.nested? && !value.nil?
+          # @raise [Exceptions::Base]
+          def validate_deferred!(scope)
+            validate_value!(scope) if scope.included?(@attribute)
           end
 
-          # Transforms attribute value through all modifiers
+          # Checks what was sent, whatever the condition says. An element of an array is checked this way: it always
+          # takes part.
           #
-          # @param value [Object] The value to transform
-          # @param root_data [Hash] Full raw data from root level (used by computed modifier)
-          # @return [Object] Transformed value
-          def transform_value(value, root_data = {})
-            option_orchestrator.transform_value(value, root_data)
-          end
-
-          # Checks if attribute name is transformed
-          #
-          # @return [Boolean] True if name is transformed (as: option)
-          def transforms_name?
-            option_orchestrator.transforms_name?
-          end
-
-          # Gets the target attribute name
-          #
-          # @return [Symbol] The target name (or original if not transformed)
-          def target_name
-            option_orchestrator.target_name
-          end
-
-          # Validates only the type constraint
-          # Used by nested transformers to validate types before nested validation
-          #
-          # @param value [Object] The value to validate
-          # @raise [Treaty::Exceptions::Validation] If type validation fails
+          # @param (see #validate!)
           # @return [void]
-          def validate_type!(value)
-            type_processor = option_orchestrator.processor_for(:type)
-            type_processor&.validate_value!(value)
+          # @raise [Exceptions::Base]
+          def validate_value!(scope)
+            return if @options.computed
+
+            value = value_from(scope)
+            return if value.nil? && @options.default
+
+            @options.validate_value!(value, scope)
+            validate_nested!(value, scope)
           end
 
-          # Validates only the required constraint
-          # Used by nested transformers to validate presence before nested validation
+          # Checks a value that was not sent but comes from `default:` or `computed:`. Only the block of the attribute
+          # has a say in it, the options do not.
           #
-          # @param value [Object] The value to validate
-          # @raise [Treaty::Exceptions::Validation] If required validation fails
+          # @param value [Object]
+          # @param scope [Scope]
           # @return [void]
-          def validate_required!(value)
-            required_processor = option_orchestrator.processor_for(:required)
-            required_processor&.validate_value!(value) if attribute.options.key?(:required)
+          # @raise [Exceptions::Base]
+          def validate_block!(value, scope)
+            value = scope.unwrap(@attribute, value)
+            @options.type.validate_value!(value, scope)
+
+            validate_nested!(value, scope)
           end
 
           private
 
-          # Validates nested attributes for object/array types
-          #
-          # @param value [Object] The value to validate
-          # @raise [Treaty::Exceptions::Validation] If nested validation fails
-          # @return [void]
-          def validate_nested!(value)
-            case attribute.type
-            when :object
-              nested_object_validator.validate!(value)
-            when :array
-              nested_array_validator.validate!(value)
-            end
+          def value_from(scope)
+            value = scope.read(@attribute)
+            return value unless value.equal?(Scope::MISSING)
+
+            scope.validation.missing!(scope, @attribute.name)
+            nil
           end
 
-          # Gets or creates nested object validator
-          #
-          # @return [NestedObjectValidator] Validator for nested objects
-          def nested_object_validator
-            @nested_object_validator ||= NestedObjectValidator.new(attribute)
-          end
-
-          # Gets or creates nested array validator
-          #
-          # @return [NestedArrayValidator] Validator for nested arrays
-          def nested_array_validator
-            @nested_array_validator ||= NestedArrayValidator.new(attribute)
+          def validate_nested!(value, scope)
+            @block.validate!(scope.nest(@attribute, value)) if @block && !value.nil?
           end
         end
       end

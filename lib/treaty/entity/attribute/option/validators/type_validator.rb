@@ -15,7 +15,7 @@ module Treaty
           # - `array` - `Array`
           # - `date` - `Date`, but not `DateTime`, which is its subclass
           # - `time` - `Time` or `ActiveSupport::TimeWithZone`
-          # - `datetime` - `DateTime`
+          # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
           #
           # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
           # checked, {RequiredValidator} decides about it.
@@ -40,7 +40,7 @@ module Treaty
               array: [Array],
               date: [Date],
               time: [Time, ActiveSupport::TimeWithZone],
-              datetime: [DateTime]
+              datetime: [DateTime, ActiveSupport::TimeWithZone]
             }.freeze
 
             ALLOWED_TYPES = CLASSES.keys.freeze
@@ -69,13 +69,15 @@ module Treaty
             end
 
             # @param value [Object]
+            # @param scope [Validation::Scope]
             # @return [void]
-            # @raise [Exceptions::Validation] if the value has another type
-            def validate_value!(value)
+            # @raise [Exceptions::Base] if the value has another type
+            def validate_value!(value, scope)
               return if value.nil?
               return if self.class.match?(@attribute_type, value)
 
               reject!(
+                scope,
                 "treaty.attributes.validators.type.mismatch.#{@attribute_type}",
                 value:,
                 expected_type: @attribute_type,

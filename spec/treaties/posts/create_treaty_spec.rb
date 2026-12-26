@@ -2594,7 +2594,7 @@ RSpec.describe Posts::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'title' is required but was not provided or is empty")
+                eq("Attribute 'post.title' is required but was not provided or is empty")
               )
             end
           )
@@ -2636,7 +2636,7 @@ RSpec.describe Posts::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'summary' is required but was not provided or is empty")
+                eq("Attribute 'post.summary' is required but was not provided or is empty")
               )
             end
           )
@@ -2674,10 +2674,7 @@ RSpec.describe Posts::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq(
-                  "Error in array 'tags' at index 3: Element must match one of the defined types. " \
-                  "Errors: Attribute '_self' must be a String, got Integer"
-                )
+                eq("Attribute 'post.tags[3]' must be a String, got Integer")
               )
             end
           )
@@ -2719,7 +2716,7 @@ RSpec.describe Posts::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq("Attribute 'summary' is required but was not provided or is empty")
+                eq("Attribute 'post.summary' is required but was not provided or is empty")
               )
             end
           )
@@ -2757,10 +2754,7 @@ RSpec.describe Posts::CreateTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
               expect(exception.message).to(
-                eq(
-                  "Error in array 'tags' at index 3: Element must match one of the defined types. " \
-                  "Errors: Attribute '_self' must be a String, got Integer"
-                )
+                eq("Attribute 'post.tags[3]' must be a String, got Integer")
               )
             end
           )

@@ -90,6 +90,17 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "type and format, with an array in place of a string" do
+    %i[uuid email password boolean].each do |format|
+      it "rejects the request because of the type if the format is #{format}" do
+        contract = build_contract(request: proc { string :field, format: })
+
+        expect(contract).to reject_request({ field: ["1"] })
+          .with_message("Attribute 'field' must be a String, got Array")
+      end
+    end
+  end
+
   describe "transform and cast" do
     describe "with a transform that returns the type cast expects" do
       it_behaves_like "an option on every level", :string,
@@ -99,6 +110,12 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
     describe "with a transform that returns the type cast gives" do
       it_behaves_like "an option on every level", :string,
                       { transform: ->(value:) { value.delete("$").to_i }, cast: :integer }, passes: { "$42" => 42 }
+    end
+
+    describe "with a transform that returns a date for a cast to a date" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { Date.strptime(value, "%d.%m.%Y") }, cast: :date },
+                      passes: { "15.01.2025" => Date.new(2025, 1, 15) }
     end
 
     describe "with a transform that returns an array" do

@@ -19,9 +19,11 @@ module Treaty
           # Each of these types can be cast to itself, the value stays as it is. `object` and `array` cannot be cast.
           #
           # `nil` stays `nil`. An empty string is not a number, a date or a boolean, so it is rejected like any other
-          # value that cannot be converted: with {Exceptions::Validation} and the original exception in `cause`.
+          # value that cannot be converted: in a request with {Exceptions::Validation}, in a response with
+          # {Exceptions::Execution}, both with the original exception in `cause`.
           #
-          # The cast runs after all checks and after `transform:`.
+          # The cast runs after all checks and after `transform:`. If `transform:` has already returned a value of
+          # the target type, the value stays as it is.
           #
           # @example
           #   string :starts_on, cast: :date
@@ -143,21 +145,15 @@ module Treaty
             end
 
             # @param value [Object]
-            # @param _root_data [Hash] not used
+            # @param scope [Validation::Scope]
             # @return [Object, nil] the converted value, `nil` for `nil`
-            # @raise [Exceptions::Validation] if the value cannot be converted
-            def transform_value(value, _root_data = {})
-              return value if value.nil?
+            # @raise [Exceptions::Base] if the value cannot be converted
+            def transform_value(value, scope)
+              return value if value.nil? || converted?(value)
 
               CONVERSIONS.dig(@attribute_type, option_value).call(value:)
             rescue StandardError => e
-              reject!(
-                "treaty.attributes.modifiers.cast.conversion_error",
-                value:,
-                from: @attribute_type,
-                to: option_value,
-                error: e.message
-              )
+              reject_conversion!(scope, value, e)
             end
 
             protected
@@ -168,6 +164,24 @@ module Treaty
             end
 
             private
+
+            def reject_conversion!(scope, value, error)
+              reject!(
+                scope,
+                "treaty.attributes.modifiers.cast.conversion_error",
+                value:,
+                from: @attribute_type,
+                to: option_value,
+                error: error.message
+              )
+            end
+
+            # A `TimeWithZone` is both a `time` and a `datetime`, so the type that was sent comes first.
+            def converted?(value)
+              types = Validators::TypeValidator
+
+              !types.match?(@attribute_type, value) && types.match?(option_value, value)
+            end
 
             def conversion_supported?(from_type, to_type)
               CONVERSIONS.dig(from_type, to_type).present?

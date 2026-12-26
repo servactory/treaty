@@ -1,0 +1,187 @@
+# frozen_string_literal: true
+
+RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
+  describe "default and another option" do
+    describe "transform, which does not get the default" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.strip }, default: " draft ", required: false },
+                      passes: { nil => " draft ", " a " => "a" }
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.strip }, default: " draft ", required: false },
+                      passes: { LevelCatalog::ABSENT => " draft " }, levels: LevelCatalog.names - [:self]
+    end
+
+    describe "cast, which does not get the default" do
+      it_behaves_like "an option on every level", :date, { cast: :string, default: "not set", required: false },
+                      passes: { nil => "not set", Date.new(2025, 1, 15) => "2025-01-15" }
+      it_behaves_like "an option on every level", :date, { cast: :string, default: "not set", required: false },
+                      passes: { LevelCatalog::ABSENT => "not set" }, levels: LevelCatalog.names - [:self]
+    end
+
+    describe "transform that returns nil" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(**) {}, default: "draft", required: false }, passes: { "Hello" => "draft" }
+    end
+
+    describe "computed that returns nil" do
+      it_behaves_like "an option on every level", :string,
+                      { computed: ->(**) {}, default: "draft", required: false }, passes: { "Hello" => "draft" }
+    end
+
+    describe "transform that returns an empty string" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.strip }, default: "draft", required: false },
+                      passes: { " " => "" }
+    end
+  end
+
+  describe "required and another option" do
+    describe "cast, with an empty string" do
+      it_behaves_like "an option on every level", :string,
+                      { required: { is: true, message: "Enter a number" }, cast: :integer },
+                      passes: { "42" => 42 }, rejects: [""], message: "Enter a number"
+    end
+
+    describe "transform that returns nil" do
+      it_behaves_like "an option on every level", :string, { required: true, transform: ->(**) {} },
+                      passes: { "Hello" => nil }
+    end
+
+    describe "a required attribute in the block, with an empty object" do
+      let(:declaration) { proc { object(:post, :required) { string :title, :required } } }
+
+      it "rejects the request because of the object" do
+        expect(build_contract(request: declaration)).to reject_request({ post: {} }).naming(:post)
+      end
+
+      it "rejects the response because of the object" do
+        expect(build_contract(response: declaration)).to reject_response({ post: {} }).naming(:post)
+      end
+    end
+  end
+
+  describe "in and another option" do
+    describe "transform, which gets the value after the check" do
+      it_behaves_like "an option on every level", :string,
+                      { in: %w[draft], transform: ->(value:) { value.strip.downcase } },
+                      passes: { "draft" => "draft" }, rejects: [" Draft "]
+      it_behaves_like "an option on every level", :string,
+                      { in: %w[draft], transform: ->(value:) { value.upcase } }, passes: { "draft" => "DRAFT" }
+    end
+
+    describe "cast, which gets the value after the check" do
+      it_behaves_like "an option on every level", :string, { in: %w[10], cast: :integer },
+                      passes: { "10" => 10 }, rejects: ["11"]
+    end
+  end
+
+  describe "format and another option" do
+    describe "transform, which gets the value after the check" do
+      it_behaves_like "an option on every level", :string,
+                      { format: :email, transform: ->(value:) { value.strip } },
+                      passes: { "ann@example.com" => "ann@example.com" }, rejects: [" ann@example.com "]
+    end
+
+    describe "cast, which gets the value after the check" do
+      it_behaves_like "an option on every level", :string,
+                      { format: { is: :date, message: "Enter a date" }, cast: :date },
+                      passes: { "2025-01-15" => Date.new(2025, 1, 15) }, rejects: ["soon"],
+                      message: "Enter a date"
+    end
+  end
+
+  describe "transform and cast" do
+    describe "with a transform that returns the type cast expects" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.delete("$") }, cast: :integer }, passes: { "$42" => 42 }
+    end
+
+    describe "with a transform that returns the type cast gives" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.delete("$").to_i }, cast: :integer }, passes: { "$42" => 42 }
+    end
+
+    describe "with a transform that returns an array" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { value.split(",") }, cast: { to: :integer, message: "Enter a number" } },
+                      rejects: ["1,2"], message: "Enter a number"
+    end
+
+    describe "with a transform that returns a value without the method cast calls" do
+      it "rejects the request and keeps NoMethodError as the cause", :aggregate_failures do
+        contract = build_contract(request: proc { date :starts_on, transform: ->(**) { 1 }, cast: :string })
+
+        expect { contract.request({ starts_on: Date.new(2025, 1, 15) }) }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Validation).and(having_attributes(cause: a_kind_of(NoMethodError)))
+        )
+        expect(contract).not_to be_called
+      end
+
+      it "rejects the response" do
+        contract = build_contract(response: proc { date :starts_on, transform: ->(**) { 1 }, cast: :string })
+
+        expect(contract).to reject_response({ starts_on: Date.new(2025, 1, 15) })
+      end
+    end
+  end
+
+  describe "computed and another option" do
+    describe "as" do
+      it_behaves_like "an option on every level", :string,
+                      { computed: ->(**) { "computed" }, as: :title, required: false },
+                      passes: { "Hello" => "computed" }, as: :title, levels: %i[object element group]
+    end
+
+    describe "in, which does not check the result" do
+      it_behaves_like "an option on every level", :string,
+                      { computed: ->(**) { "archived" }, in: %w[draft], required: false },
+                      passes: { "draft" => "archived" }
+    end
+
+    describe "format, which does not check the result" do
+      it_behaves_like "an option on every level", :string,
+                      { computed: ->(**) { "unknown" }, format: :email, required: false },
+                      passes: { "ann@example.com" => "unknown" }
+    end
+  end
+
+  describe "computed next to an attribute with transform, cast and as" do
+    let(:sent) { { post: { price: "$42" } } }
+    let(:received) { { post: { amount: 42, source: { price: "$42" } } } }
+    let(:declaration) do
+      proc do
+        object :post do
+          string :price, transform: ->(value:) { value.delete("$") }, cast: :integer, as: :amount
+          string :source, :optional, computed: ->(**attributes) { attributes[:post] }
+        end
+      end
+    end
+
+    it "sees the value and the name the client sent" do
+      expect(build_contract(request: declaration).request(sent)).to eq(received)
+    end
+
+    it "sees the value and the name the service returned" do
+      expect(build_contract(response: declaration).respond(sent)).to eq(received)
+    end
+  end
+
+  describe "in any order" do
+    options = {
+      required: false,
+      in: ["$42"],
+      transform: ->(value:) { value.delete("$") },
+      cast: :integer,
+      default: -> { 0 },
+      as: :amount
+    }
+
+    { "as they run" => options, "backwards" => options.to_a.reverse.to_h }.each do |order, ordered_options|
+      describe "written #{order}" do
+        it_behaves_like "an option on every level", :string, ordered_options,
+                        passes: { "$42" => 42, nil => 0 }, rejects: ["42"], as: :amount,
+                        levels: %i[object element group]
+      end
+    end
+  end
+end

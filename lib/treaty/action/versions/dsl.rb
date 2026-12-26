@@ -3,111 +3,95 @@
 module Treaty
   module Action
     module Versions
-      # DSL module for defining API versions in treaty classes.
+      # Lets a contract declare versions and answers `call!` with the one a request asks for.
       #
-      # ## Purpose
+      # A subclass of a contract does not get its versions.
       #
-      # Provides the `version` class method for defining API versions.
-      # Each version can have its own request/response schema, executor,
-      # summary, and deprecation status.
+      # The versions stay on the class. If its file raises an error, Ruby keeps the class and, when it is needed again,
+      # runs the whole file in it once more. So a version declared again on the same line takes the place of
+      # the previous one, and the author sees the actual error every time. The price: `[1, 1].each { |n| version(n) }`
+      # is not an error. Attributes in the root of an entity follow the same rule, see {Entity::Attribute::DSL}.
       #
-      # ## Usage
-      #
-      # Included in:
-      # - Treaty::Action::Base (as core DSL functionality)
-      #
-      # ## DSL Methods
-      #
-      # When included, provides:
-      # - `version` - Define a new API version with configuration block
-      # - `collection_of_versions` - Access all defined versions
-      #
-      # ## Version Definition
-      #
-      #   class Posts::CreateTreaty < ApplicationTreaty
-      #     version 1, default: true do
-      #       summary "Initial version"
-      #
-      #       request do
-      #         object :post do
-      #           string :title, :required
-      #         end
-      #       end
-      #
-      #       response 201 do
-      #         object :post do
-      #           string :id
-      #         end
-      #       end
-      #
-      #       delegate_to Posts::CreateService
-      #     end
-      #
-      #     version 2 do
-      #       summary "Added tags"
-      #       deprecated { ENV["V2_DEPRECATED"] == "true" }
-      #       # ...
-      #     end
-      #   end
-      #
-      # ## Validation
-      #
-      # Validates that only one version is marked as default.
-      # Raises `VersionMultipleDefaults` if multiple defaults detected.
+      # @api private
       module DSL
-        # Hook called when module is included
-        #
-        # @param base [Class] The class including this module
+        # @param base [Class]
+        # @return [void]
         def self.included(base)
           base.extend(ClassMethods)
           base.include(Workspace)
         end
 
-        # Class methods added to including class
+        # @api private
         module ClassMethods
           private
 
-          # Defines a new API version
+          # Declares a version of the contract. The block says what the version accepts, what it returns and which
+          # service does the work, see {Factory}. After the block the version does not change.
           #
-          # Creates a version factory, evaluates the configuration block,
-          # validates the configuration, and adds to collection.
+          # Numbers are compared as versions: a request for `"1"`, `"1.0"` or `"1.0.0"` gets `version 1`.
           #
-          # @param version [Integer, String, Array] Version identifier
-          # @param default [Boolean] Whether this is the default version
-          # @param block [Proc] Configuration block (request, response, delegate_to, etc.)
-          # @raise [Treaty::Exceptions::VersionMultipleDefaults] If multiple defaults
+          # @param version [Integer, String, Array] such as `1`, `"1.0.0.rc1"` or `[1, 0, 0, :rc1]`
+          # @param default [Boolean, Proc] whether the version answers requests that name none. A lambda is called on
+          #   every such request, and only one version can be the default at that moment.
+          # @yield declares the version
           # @return [void]
+          # @raise [Exceptions::Definition] if the version is declared incorrectly, if the contract already has it or
+          #   if another version has `default: true` too
+          #
+          # @example
+          #   class Posts::CreateTreaty < ApplicationTreaty
+          #     version 1 do
+          #       deprecated true
+          #       response 204
+          #       delegate_to Posts::V1::CreateService
+          #     end
+          #
+          #     version 2, default: true do
+          #       request { string :title }
+          #       response(201) { string :id }
+          #       delegate_to Posts::V2::CreateService
+          #     end
+          #   end
+          #
+          # @!visibility public
           def version(version, default: false, &block)
-            @version_factory = Factory.new(treaty: self, version:, default:)
+            factory = Factory.new(treaty: self, version:, default:)
 
-            @version_factory.instance_eval(&block)
-            @version_factory.validate_after_block!
+            factory.instance_eval(&block) if block
+            factory.validate_after_block!
 
-            validate_multiple_defaults! if @version_factory.default_result == true
-
-            collection_of_versions << @version_factory
-
-            @version_factory = nil
+            declare_version(factory.freeze)
           end
 
-          # Returns collection of all defined versions
-          #
-          # @return [Treaty::Action::Versions::Collection] Collection of version factories
           def collection_of_versions
             @collection_of_versions ||= Collection.new
           end
 
-          # Validates that only one version is marked as default
-          #
-          # @raise [Treaty::Exceptions::VersionMultipleDefaults] If multiple defaults
-          # @return [void]
-          def validate_multiple_defaults!
-            existing_defaults = collection_of_versions.map(&:default_result).count(true)
+          def declare_version(factory)
+            namesake = collection_of_versions.find { |declared| declared.version == factory.version }
 
-            return if existing_defaults.zero?
+            validate_namesake!(namesake, factory) if namesake
+            validate_multiple_defaults!(namesake) if factory.always_default?
 
-            raise Treaty::Exceptions::VersionMultipleDefaults,
-                  I18n.t("treaty.versioning.factory.multiple_defaults")
+            namesake ? collection_of_versions.replace(namesake, factory) : collection_of_versions << factory
+          end
+
+          def validate_namesake!(namesake, factory)
+            return if namesake.location == factory.location
+
+            raise Treaty::Exceptions::Definition,
+                  I18n.t(
+                    "treaty.versioning.factory.already_declared",
+                    version: factory.version.to_s,
+                    declared: namesake.version.to_s,
+                    location: namesake.location
+                  )
+          end
+
+          def validate_multiple_defaults!(replaced)
+            return if collection_of_versions.none? { |other| other.always_default? && !other.equal?(replaced) }
+
+            raise Treaty::Exceptions::Definition, I18n.t("treaty.versioning.factory.multiple_defaults")
           end
         end
       end

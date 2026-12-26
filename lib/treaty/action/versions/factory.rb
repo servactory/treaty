@@ -3,246 +3,261 @@
 module Treaty
   module Action
     module Versions
-      # Factory for version configuration and DSL.
+      # One version of a contract: `self` in the block of `version`. After the block it is checked and frozen together
+      # with everything that requests read from it, so requests in several threads share it safely.
       #
-      # ## Purpose
+      # `response` and `delegate_to` are required. The number of the version is in the texts of errors, the contract is
+      # not: the backtrace shows it.
       #
-      # Provides the DSL interface within `version` blocks. Captures all
-      # version configuration: summary, deprecation, request schema,
-      # response schema, and executor delegation.
-      #
-      # ## Usage
-      #
-      # Created by:
-      # - Versions::DSL (when `version` is called)
-      #
-      # Consumed by:
-      # - Versions::Resolver (to find matching version)
-      # - Versions::Execution::Request (to execute the service)
-      # - Request::Validator / Response::Validator (to get schemas)
-      # - Info::Builder (to build version information)
-      #
-      # ## DSL Methods
-      #
-      # | Method | Purpose |
-      # |--------|---------|
-      # | `summary` | Set version description text |
-      # | `deprecated` | Mark version as deprecated (bool or proc) |
-      # | `request` | Define request schema (block or entity class) |
-      # | `response` | Define response schema with status code |
-      # | `delegate_to` | Set service class/proc to execute |
-      #
-      # ## Example
-      #
+      # @example
       #   version 1, default: true do
-      #     summary "Initial API version"
-      #
-      #     deprecated { ENV["V1_DEPRECATED"] == "true" }
+      #     summary "The first version"
       #
       #     request do
-      #       object :post do
-      #         string :title, :required
-      #       end
+      #       string :title
       #     end
       #
       #     response 201 do
-      #       object :post do
-      #         string :id
-      #       end
+      #       string :id
       #     end
       #
       #     delegate_to Posts::CreateService
       #   end
-      #
-      # ## Validation
-      #
-      # - `default` must be boolean or Proc
-      # - Cannot be both default and deprecated
       class Factory
         # @return [Class] the contract this version belongs to
         attr_reader :treaty
 
-        # @return [Treaty::Action::Versions::Semantic] Semantic version wrapper
+        # @return [String] the file and the line of `version`
+        attr_reader :location
+
+        # @return [Semantic]
         attr_reader :version
 
-        # @return [Boolean] Whether this is the default version
-        attr_reader :default_result
-
-        # @return [String, nil] Version summary/description
+        # @return [String, nil]
         attr_reader :summary_text
 
-        # @return [Boolean] Whether version is deprecated
-        attr_reader :deprecated_result
-
-        # @return [Treaty::Action::Versions::Executor, nil] Executor configuration
+        # @return [Executor]
         attr_reader :executor
 
-        # @return [Treaty::Action::Request::Factory, nil] Request schema factory
+        # @return [Request::Factory] without attributes if the version has no `request`
         attr_reader :request_factory
 
-        # @return [Treaty::Action::Response::Factory, nil] Response schema factory
+        # @return [Response::Factory]
         attr_reader :response_factory
 
-        # Creates a new version factory
-        #
-        # @param treaty [Class] the contract this version belongs to
-        # @param version [Integer, String, Array] Version identifier
-        # @param default [Boolean, Proc] Whether this is the default version
+        # @param treaty [Class] the contract
+        # @param version [Integer, String, Array]
+        # @param default [Boolean, Proc]
+        # @raise [Exceptions::Definition] if the number is not a version or `default` is of another type
         def initialize(treaty:, version:, default:)
           @treaty = treaty
-          @version = Semantic.new(version)
-          @default_result = default.is_a?(Proc) ? default.call : default
-          @summary_text = nil
-          @deprecated_result = false
-          @executor = nil
+          @location = Treaty::Location.current
+          @version = Semantic.parse!(version)
+          @default = default
+          @request_factory = Request::Factory.new
 
-          validate!
+          validate_default!(default) unless default.is_a?(Proc)
         end
 
-        # Validates configuration on creation
-        #
         # @return [void]
-        def validate!
-          validate_default_option!
-        end
-
-        # Validates configuration after block evaluation
-        #
-        # @raise [Treaty::Exceptions::VersionDefaultDeprecatedConflict]
-        # @return [void]
+        # @raise [Exceptions::Definition] if `response` or `delegate_to` is missing, or if the version is always
+        #   the default one and always deprecated
         def validate_after_block!
-          validate_default_deprecated_conflict!
+          reject!("treaty.versioning.factory.response_missing") if @response_factory.nil?
+          reject!("treaty.execution.executor_missing") if @executor.nil?
+          reject!("treaty.versioning.factory.default_deprecated_conflict") if always_default? && @deprecated == true
         end
 
-        # Sets version summary text
+        # Closes the version. Both sides prepare the way through their attributes first, see
+        # {Entity::Attribute::Collection#freeze}.
         #
-        # @param text [String] Version description
+        # @return [self]
+        def freeze
+          @request_factory.freeze
+          @response_factory.freeze
+
+          super
+        end
+
+        # @return [Boolean] whether the contract says `default: true`, not a lambda
+        def always_default?
+          @default == true
+        end
+
+        # Calls the lambda anew every time.
+        #
+        # @return [Boolean] whether this is the default version at this moment
+        # @raise [Exceptions::Definition] if the lambda returns neither `true` nor `false`
+        # @raise [Exceptions::Rejection] if the lambda fails with an exception that has a status in Rails
+        # @raise [Exceptions::Execution] if the lambda fails otherwise
+        def default_result
+          evaluate("default", @default).tap { |result| validate_default!(result) }
+        end
+
+        # Calls the lambda anew every time. Whatever it returns counts as in `if`: `nil` and `false` mean no.
+        #
+        # @return [Boolean] whether the version is switched off at this moment
+        # @raise [Exceptions::Rejection] if the lambda fails with an exception that has a status in Rails
+        # @raise [Exceptions::Execution] if the lambda fails otherwise
+        def deprecated_result
+          result = evaluate("deprecated", @deprecated)
+
+          boolean?(result) ? result : !result.nil?
+        end
+
+        # Says what the version is for. The text is shown by `info` of the contract.
+        #
+        # @param text [String]
         # @return [void]
+        # @raise [Exceptions::Definition] if the version already has one
+        #
+        # @example
+        #   summary "Posts with tags"
         def summary(text)
-          @summary_text = text
+          reject!("treaty.versioning.factory.multiple_options", option: "summary") unless @summary_text.nil?
+
+          @summary_text = text.dup.freeze
         end
 
-        # Marks version as deprecated
+        # Switches the version off: a request for it raises {Exceptions::Deprecated}. A version that still works must
+        # not have it.
         #
-        # Accepts boolean, Proc, or block that evaluates to boolean.
-        # Deprecated versions raise error when accessed.
+        # A block or a lambda is called on every request for this version, so the version can be switched off without
+        # a restart.
         #
-        # @param condition [Boolean, Proc, nil] Deprecation condition
-        # @yield Block that returns boolean
+        # @param condition [Boolean, Proc, nil]
+        # @yieldreturn [Boolean] whether the version is switched off, instead of `condition`
         # @return [void]
-        def deprecated(condition = nil)
-          result =
-            if condition.is_a?(Proc)
-              condition.call
-            elsif condition.is_a?(TrueClass) || condition.is_a?(FalseClass)
-              condition
-            else
-              yield
-            end
+        # @raise [Exceptions::Definition] if there is neither a condition nor a block, if the condition is of another
+        #   type or if the version already has one
+        #
+        # @example
+        #   deprecated true
+        #
+        # @example From a certain day
+        #   deprecated { Date.current >= Date.new(2027, 1, 1) }
+        def deprecated(condition = nil, &block)
+          reject!("treaty.versioning.factory.multiple_options", option: "deprecated") unless @deprecated.nil?
 
-          @deprecated_result = result
+          condition = block if condition.nil?
+          unless boolean?(condition) || condition.is_a?(Proc)
+            reject!("treaty.versioning.factory.invalid_deprecated_option", type: condition.class.to_s)
+          end
+
+          @deprecated = condition
         end
 
-        # Defines request schema
+        # Declares what the client sends. Only declared attributes reach the service. Without `request`, and with
+        # an empty block, it gets `params: {}`.
         #
-        # Accepts an Entity class, a block with attribute definitions or both. Everything declared adds up.
+        # An entity, a block and a second `request` add up.
         #
-        # @param entity_class [Class, nil] Entity class for request schema
-        # @yield Block with request attribute definitions
+        # @param entity_class [Class, nil] a subclass of {Entity::Base}
+        # @yield declares attributes, see {Entity::Attribute::DSL::Types}. They are required by default.
         # @return [void]
+        # @raise [Exceptions::Definition] if it is not an entity or if an attribute is declared incorrectly
+        #
+        # @example
+        #   request do
+        #     string :title
+        #     string :status, :optional, in: %w[draft published]
+        #   end
+        #
+        #   request Posts::CreateEntity
         def request(entity_class = nil, &block)
-          @request_factory ||= Request::Factory.new
-
-          @request_factory.use_entity(entity_class) unless entity_class.nil?
-          @request_factory.instance_eval(&block) if block_given?
+          fill(@request_factory, entity_class, &block)
         end
 
-        # Defines response schema with HTTP status
+        # Declares the status of the answer and what the client gets. Only declared attributes reach it. Without
+        # attributes nothing is read from what the service returned.
         #
-        # Accepts status code and an Entity class, a block or both. Everything declared adds up.
+        # An entity, a block and a second `response` with the same status add up.
         #
-        # @param status [Integer] HTTP status code (200, 201, 404, etc.)
-        # @param entity_class [Class, nil] Entity class for response schema
-        # @yield Block with response attribute definitions
+        # @param status [Integer, Symbol] from 100 to 599 or a name that Rack knows, such as `:created`
+        # @param entity_class [Class, nil] a subclass of {Entity::Base}
+        # @yield declares attributes, see {Entity::Attribute::DSL::Types}. They are optional by default.
         # @return [void]
+        # @raise [Exceptions::Definition] if there is no such status, if the version already has a `response` with
+        #   another one, if it is not an entity or if an attribute is declared incorrectly
+        #
+        # @example
+        #   response 201 do
+        #     string :id
+        #   end
+        #
+        #   response 200, Posts::ShowEntity
+        #
+        # @example An answer without a body
+        #   response 204
         def response(status, entity_class = nil, &block)
-          @response_factory ||= Response::Factory.new(status)
+          declared = Response::Factory.new(status)
+          @response_factory ||= declared
+          reject_second_status!(declared) unless declared.code == @response_factory.code
 
-          @response_factory.use_entity(entity_class) unless entity_class.nil?
-          @response_factory.instance_eval(&block) if block_given?
+          fill(@response_factory, entity_class, &block)
         end
 
-        # Configures service delegation
+        # Names the service that does the work.
         #
-        # Sets the executor (class, string, or proc) and method to call.
-        #
-        # @param executor [Class, String, Proc, Hash] Service reference
-        # @param method [Symbol] Method to call (default: :call)
+        # @param executor [Class, Module, String, Symbol, Proc] a string or a symbol is the name of a class or its path
+        # @param method [Symbol] the method of a class or a module. A service of Servactory always gets `call!`.
         # @return [void]
+        # @raise [Exceptions::Definition] if the service is of another kind or if the version already has one
         #
-        # @example Class reference
+        # @example
         #   delegate_to Posts::CreateService
-        #
-        # @example With custom method
-        #   delegate_to Posts::CreateService => :call!
-        #
-        # @example String path
+        #   delegate_to Posts::CreateService, :perform
         #   delegate_to "posts/create_service"
-        #
-        # @example Lambda
-        #   delegate_to ->(params:) { { id: SecureRandom.uuid } }
+        #   delegate_to ->(params:) { { id: SecureRandom.uuid, **params } }
         def delegate_to(executor, method = :call)
+          reject!("treaty.versioning.factory.multiple_executors") unless @executor.nil?
+
           @executor = Executor.new(executor, method)
         end
 
-        ##########################################################################
-
         private
 
-        # Validates default option is boolean or Proc
-        #
-        # @raise [Treaty::Exceptions::Validation] If invalid type
-        # @return [Boolean, Proc]
-        def validate_default_option!
-          if @default_result.is_a?(TrueClass) || @default_result.is_a?(FalseClass) || @default_result.is_a?(Proc)
-            return @default_result
+        def fill(side, entity_class, &block)
+          side.use_entity(entity_class) unless entity_class.nil?
+          side.instance_eval(&block) if block
+        end
+
+        def evaluate(option, value)
+          return value unless value.is_a?(Proc)
+
+          text = lambda do |exception:, **|
+            I18n.t("treaty.versioning.factory.evaluation_error", option:, version: @version.to_s, exception:)
           end
 
-          raise Treaty::Exceptions::Validation,
-                I18n.t(
-                  "treaty.versioning.factory.invalid_default_option",
-                  type: @default_result.class
-                )
+          Treaty::Boundary.call(text) { value.call }
         end
 
-        # Validates version is not both default and deprecated
-        #
-        # @raise [Treaty::Exceptions::VersionDefaultDeprecatedConflict]
-        # @return [void]
-        def validate_default_deprecated_conflict!
-          return unless @default_result == true
-          return unless @deprecated_result == true
-
-          raise Treaty::Exceptions::VersionDefaultDeprecatedConflict,
-                I18n.t(
-                  "treaty.versioning.factory.default_deprecated_conflict",
-                  version: @version.version
-                )
+        def boolean?(value)
+          [true, false].include?(value)
         end
 
-        ##########################################################################
+        def validate_default!(value)
+          return if boolean?(value)
 
-        # Catches unknown DSL methods with helpful error
-        #
-        # @raise [Treaty::Exceptions::MethodName]
+          reject!("treaty.versioning.factory.invalid_default_option", type: value.class.to_s)
+        end
+
+        def reject_second_status!(declared)
+          reject!(
+            "treaty.versioning.factory.multiple_responses",
+            first: @response_factory.status.inspect,
+            second: declared.status.inspect
+          )
+        end
+
+        def reject!(key, **details)
+          raise Treaty::Exceptions::Definition, I18n.t(key, version: @version.to_s, **details)
+        end
+
         def method_missing(name, *, &_block)
-          raise Treaty::Exceptions::MethodName,
-                I18n.t("treaty.versioning.factory.unknown_method", method: name)
+          reject!("treaty.versioning.factory.unknown_method", method: name.to_s)
         end
 
-        # Required for method_missing
-        #
-        # @return [Boolean]
         def respond_to_missing?(name, *)
           super
         end

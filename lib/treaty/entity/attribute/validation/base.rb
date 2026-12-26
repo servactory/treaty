@@ -68,7 +68,7 @@ module Treaty
 
           # @return [Hash{Symbol => String}] the class and the version of the contract for texts of errors
           def contract
-            { treaty: @version_factory.treaty.to_s, version: @version_factory.version.version.to_s }
+            { treaty: @version_factory.treaty.to_s, version: @version_factory.version.to_s }
           end
 
           # @!method fault

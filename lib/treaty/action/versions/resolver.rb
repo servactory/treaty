@@ -3,76 +3,38 @@
 module Treaty
   module Action
     module Versions
-      # Resolves version factory based on specified or default version.
+      # Finds the version of a contract that a request asks for.
       #
-      # ## Purpose
+      # `nil` and a blank string stand for the default version. Anything else is compared as a version number,
+      # not as text: "2", "2.0" and "2.0.0" are the same version. There is no nearest match: a request for
+      # 2.0.1 does not get version 2.
       #
-      # Finds the appropriate version factory from the collection based on:
-      # - Specified version (from request header or parameter)
-      # - Default version (if no version specified)
+      # Lambdas are called only if the answer depends on them: `deprecated` of the version that was found, and
+      # `default:` of all versions if the request names none. All, because two of them may be the default at once.
       #
-      # Also enforces deprecation by raising error for deprecated versions.
-      #
-      # ## Usage
-      #
-      # Called internally by:
-      # - Versions::Workspace (at the start of treaty execution)
-      #
-      # ## Resolution Logic
-      #
-      # 1. If version specified → find matching factory or raise VersionNotFound
-      # 2. If no version → use default factory or raise SpecifiedVersionNotFound
-      # 3. If resolved factory is deprecated → raise Deprecated
-      #
-      # ## Error Types
-      #
-      # | Error | Condition |
-      # |-------|-----------|
-      # | VersionNotFound | Specified version doesn't exist |
-      # | SpecifiedVersionNotFound | No version specified and no default |
-      # | Deprecated | Resolved version is marked deprecated |
-      #
-      # ## Example
-      #
-      #   # Find specific version:
-      #   factory = Resolver.resolve!(
-      #     specified_version: "2",
-      #     collection_of_versions: collection
-      #   )
-      #
-      #   # Use default version:
-      #   factory = Resolver.resolve!(
-      #     specified_version: nil,
-      #     collection_of_versions: collection
-      #   )
+      # @api private
       class Resolver
-        # Resolves version factory (class method shortcut)
-        #
-        # @param specified_version [String, nil] Requested version or nil for default
-        # @param collection_of_versions [Treaty::Action::Versions::Collection] Available versions
-        # @return [Treaty::Action::Versions::Factory] Resolved version factory
-        # @raise [Treaty::Exceptions::VersionNotFound] If version doesn't exist
-        # @raise [Treaty::Exceptions::SpecifiedVersionNotFound] If no default available
-        # @raise [Treaty::Exceptions::Deprecated] If version is deprecated
+        # @param (see #initialize)
+        # @return (see #resolve!)
+        # @raise (see #resolve!)
         def self.resolve!(...)
           new(...).resolve!
         end
 
-        # Creates a new resolver instance
-        #
-        # @param specified_version [String, nil] Requested version
-        # @param collection_of_versions [Treaty::Action::Versions::Collection] Available versions
+        # @param specified_version [String, Numeric, Gem::Version, nil] what `config.version` returned
+        # @param collection_of_versions [Collection] versions of one contract
         def initialize(specified_version:, collection_of_versions:)
-          @specified_version = specified_version
+          @specified_version = specified_version.to_s
           @collection_of_versions = collection_of_versions
         end
 
-        # Resolves and returns the appropriate version factory
-        #
-        # @return [Treaty::Action::Versions::Factory] Resolved version factory
-        # @raise [Treaty::Exceptions::VersionNotFound] If version doesn't exist
-        # @raise [Treaty::Exceptions::SpecifiedVersionNotFound] If no default available
-        # @raise [Treaty::Exceptions::Deprecated] If version is deprecated
+        # @return [Factory]
+        # @raise [Exceptions::SpecifiedVersionNotFound] if the request names no version and there is no default one
+        # @raise [Exceptions::VersionNotFound] if the contract has no such version or the string is not a version
+        # @raise [Exceptions::Deprecated] if the version is found but marked `deprecated`
+        # @raise [Exceptions::Definition] if several versions are the default at this moment
+        # @raise [Exceptions::Execution] if a lambda of a version fails. If the exception has a status in Rails, it is
+        #   {Exceptions::Rejection}.
         def resolve!
           determined_factory =
             if specified_version_blank?
@@ -81,67 +43,56 @@ module Treaty
               version_factory || raise_version_not_found!
             end
 
-          raise_version_deprecated! if determined_factory.deprecated_result
+          raise_version_deprecated!(determined_factory) if determined_factory.deprecated_result
 
           determined_factory
         end
 
         private
 
-        # Finds factory matching specified version
-        #
-        # @return [Factory, nil] Matching factory or nil
+        # Most clients write the number as the contract does. Then there is nothing to parse.
         def version_factory
-          @version_factory ||=
-            @collection_of_versions.find do |factory|
-              factory.version.version == @specified_version
-            end
+          @collection_of_versions.find { |factory| factory.version.to_s == @specified_version } ||
+            version_factory_by_number
         end
 
-        # Finds default version factory
-        #
-        # @return [Factory, nil] Default factory or nil
+        def version_factory_by_number
+          number = Semantic.parse(@specified_version)
+
+          @collection_of_versions.find { |factory| factory.version == number }
+        end
+
         def default_version_factory
-          @default_version_factory ||=
-            @collection_of_versions.find(&:default_result)
+          defaults = @collection_of_versions.select(&:default_result)
+          return defaults.first if defaults.size < 2
+
+          raise Treaty::Exceptions::Definition, I18n.t("treaty.versioning.factory.multiple_defaults")
         end
 
-        # Checks if specified version is blank
-        #
-        # @return [Boolean] True if version is nil or empty string
+        # Looks at bytes: a client can send some that are not valid UTF-8, and most methods of a string fail on them.
         def specified_version_blank?
-          @specified_version.to_s.strip.empty?
+          !@specified_version.b.match?(/\S/)
         end
 
-        ##########################################################################
-
-        # Raises error when no version specified and no default exists
-        #
-        # @raise [Treaty::Exceptions::SpecifiedVersionNotFound]
         def raise_specified_version_not_found!
           raise Treaty::Exceptions::SpecifiedVersionNotFound,
                 I18n.t("treaty.versioning.resolver.specified_version_required")
         end
 
-        # Raises error when specified version doesn't exist
-        #
-        # @raise [Treaty::Exceptions::VersionNotFound]
+        # A header has no encoding, and an application could not render the text of the error with its bytes.
         def raise_version_not_found!
           raise Treaty::Exceptions::VersionNotFound,
                 I18n.t(
                   "treaty.versioning.resolver.version_not_found",
-                  version: @specified_version
+                  version: String.new(@specified_version, encoding: Encoding::UTF_8).scrub
                 )
         end
 
-        # Raises error when resolved version is deprecated
-        #
-        # @raise [Treaty::Exceptions::Deprecated]
-        def raise_version_deprecated!
+        def raise_version_deprecated!(factory)
           raise Treaty::Exceptions::Deprecated,
                 I18n.t(
                   "treaty.versioning.resolver.version_deprecated",
-                  version: @specified_version
+                  version: factory.version.to_s
                 )
         end
       end

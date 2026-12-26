@@ -206,27 +206,6 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       end
     end
 
-    context "when executor is an empty string" do
-      let(:executor_instance) do
-        instance_double(
-          Treaty::Action::Versions::Executor,
-          executor: "",
-          method: :call
-        )
-      end
-
-      it "raises an Execution exception with a clear message", :aggregate_failures do
-        expect { request.execute! }.to(
-          raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
-            expect(exception.message).to(
-              eq("Executor cannot be an empty string")
-            )
-          end
-        )
-      end
-    end
-
     context "when executor path does not exist" do
       let(:executor_instance) do
         instance_double(
@@ -242,21 +221,6 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
             expect(exception).to be_a(Treaty::Exceptions::Execution)
             expect(exception.message).to(
               eq("Executor class `Nonexistent::Path::Service` not found")
-            )
-          end
-        )
-      end
-    end
-
-    context "when executor is nil" do
-      let(:executor_instance) { nil }
-
-      it "raises an Execution exception with a clear message", :aggregate_failures do
-        expect { request.execute! }.to(
-          raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
-            expect(exception.message).to(
-              eq("Executor is not defined for version 3")
             )
           end
         )

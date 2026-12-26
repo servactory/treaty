@@ -114,7 +114,7 @@ module Treaty
           fields.group_by { |field, _groups| field.option_orchestrator.target_name }.values.reject(&:one?)
         end
 
-        # What checks this level. It is built once: for a root on the first request, for a block by {#freeze}.
+        # What checks this level. {#freeze} builds it, so requests only read it.
         #
         # @return [Validation::NestedObjectValidator, Validation::NestedArrayValidator]
         def validator
@@ -122,7 +122,7 @@ module Treaty
             elements? ? Validation::NestedArrayValidator.new(self) : Validation::NestedObjectValidator.new(self)
         end
 
-        # What builds the result of this level. It is built once, like {#validator}.
+        # What builds the result of this level. {#freeze} builds it, like {#validator}.
         #
         # @return [Validation::NestedObjectTransformer, Validation::NestedArrayTransformer]
         def transformer

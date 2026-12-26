@@ -3,57 +3,41 @@
 module Treaty
   module Action
     module Versions
-      # Value object holding executor reference and method name.
+      # What `delegate_to` names: a service and the method to call. Whether a class named by a string exists and whether
+      # it has the method becomes known on a request: loading a contract does not load its services.
       #
-      # ## Purpose
-      #
-      # Stores the service class/proc and method name configured via
-      # `delegate_to` in version definitions. Separates executor
-      # configuration from execution logic.
-      #
-      # ## Usage
-      #
-      # Created by:
-      # - Versions::Factory (when `delegate_to` is called)
-      #
-      # Consumed by:
-      # - Versions::Execution::Request (to execute the service)
-      #
-      # ## Executor Types
-      #
-      # The `executor` attribute can hold:
-      # - Class reference: `Posts::CreateService`
-      # - String path: `"posts/create_service"`
-      # - Proc/Lambda: `->(params:) { ... }`
-      #
-      # ## Method Attribute
-      #
-      # The `method` attribute specifies which method to call:
-      # - Default: `:call`
-      # - Custom: specified via hash syntax `delegate_to Service => :perform`
-      #
-      # ## Example
-      #
-      #   # In version definition:
-      #   delegate_to Posts::CreateService           # method defaults to :call
-      #   delegate_to Posts::CreateService => :call! # explicit method
-      #
-      #   # Creates:
-      #   Executor.new(Posts::CreateService, :call)
+      # @api private
       class Executor
-        # @return [Class, String, Proc] Service class, path string, or proc
+        # @return [Proc, Module, String, Symbol] the service as it is written in the contract
         attr_reader :executor
 
-        # @return [Symbol] Method name to call on executor
+        # @return [Symbol]
         attr_reader :method
 
-        # Creates a new executor value object
-        #
-        # @param executor [Class, String, Proc] Service reference
-        # @param method [Symbol] Method to invoke (default: :call)
+        # @param executor [Proc, Module, String, Symbol] a string or a symbol is the name of a class or its path, such
+        #   as `"posts/create_service"`
+        # @param method [Symbol] is not used for a lambda and for a service of Servactory
+        # @raise [Exceptions::Definition] if the service is of another kind or its name is empty
         def initialize(executor, method)
-          @executor = executor
+          @executor = executor.is_a?(String) ? executor.dup.freeze : executor
           @method = method
+
+          validate!
+          freeze
+        end
+
+        private
+
+        def validate!
+          case @executor
+          when Proc, Module then nil
+          when String, Symbol then reject!("treaty.execution.executor_empty") if @executor.empty?
+          else reject!("treaty.execution.executor_invalid_type", type: @executor.class.to_s)
+          end
+        end
+
+        def reject!(key, **details)
+          raise Treaty::Exceptions::Definition, I18n.t(key, **details)
         end
       end
     end

@@ -51,6 +51,72 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "of a contract that failed once" do
+    let!(:treaty) { stub_const("PostTreaty", Class.new(Treaty::Action::Base)) }
+    let(:directory) { File.realpath(Dir.mktmpdir) }
+    let(:file) { File.join(directory, "post_treaty.rb") }
+
+    after { FileUtils.remove_entry(directory) }
+
+    def load_with(last_version)
+      File.write(file, <<~RUBY)
+        class PostTreaty < Treaty::Action::Base
+          version(1, default: true) { response(200) { string :id }; delegate_to ->(**) { { id: "1" } } }
+          [2, 3].each { |number| version(number) { response 204; delegate_to ->(**) { {} } } }
+          #{last_version}
+        end
+      RUBY
+      load file
+    end
+
+    def loaded_versions
+      treaty.info.versions.map { |version| version.fetch(:version) }
+    end
+
+    {
+      "outside of a version" => ["raise 'No file'", RuntimeError, "No file"],
+      "inside of a version" => [
+        "version(4) { response(200) { string :title, cast: 1 } }",
+        Treaty::Exceptions::Definition,
+        "Option 'cast' for attribute 'title' must be a Symbol. Got: Integer"
+      ],
+      "in a second default version" => [
+        "version(4, default: true) { response 204; delegate_to ->(**) {} }",
+        Treaty::Exceptions::Definition,
+        "Cannot have multiple versions marked as default. Only one version can be the default. " \
+        "Please review your treaty definition and ensure only one version has 'default: true'."
+      ]
+    }.each do |place, (code, exception, message)|
+      it "shows an error #{place} again and loads as soon as it is fixed", :aggregate_failures do
+        3.times do
+          expect { load_with(code) }.to raise_with_status(exception, 500, message)
+          expect(loaded_versions).to eq(%w[1 2 3])
+        end
+        load_with("version(4) { response 204; delegate_to ->(**) { {} } }")
+
+        expect(loaded_versions).to eq(%w[1 2 3 4])
+        expect(treaty.call!(version: nil, params: {}).data).to eq(id: "1")
+      end
+    end
+
+    it "is an error if a version is declared on another line, every time", :aggregate_failures do
+      2.times do
+        expect { load_with('version("1.0.0") { response 204; delegate_to ->(**) {} }') }.to raise_with_status(
+          Treaty::Exceptions::Definition, 500, "Version 1.0.0 is already declared as 1 at #{file}:2"
+        )
+      end
+    end
+
+    it "takes the version of the last load", :aggregate_failures do
+      load_with("")
+      loaded = treaty.info.versions.first.dig(:executor, :executor)
+      load_with("")
+
+      expect(loaded_versions).to eq(%w[1 2 3])
+      expect(treaty.info.versions.first.dig(:executor, :executor)).not_to equal(loaded)
+    end
+  end
+
   describe "with an error inside of several blocks" do
     let(:declaration) do
       proc do

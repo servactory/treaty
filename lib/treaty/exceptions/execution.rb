@@ -19,10 +19,6 @@ module Treaty
     # # When executor class not found
     # raise Treaty::Exceptions::Execution,
     #       I18n.t("treaty.execution.executor_not_found", class_name: "Posts::IndexService")
-    #
-    # # When executor not defined
-    # raise Treaty::Exceptions::Execution,
-    #       I18n.t("treaty.execution.executor_missing", version: "1.0.0")
     # ```
     #
     # ### Service Execution

@@ -120,4 +120,69 @@ RSpec.describe "Information about a contract" do # rubocop:disable RSpec/Describ
       expect(called.uniq).to contain_exactly(:version_default, :version_deprecated)
     end
   end
+
+  describe "about versions" do
+    def define_treaty_with(default: false, &declaration)
+      define_treaty do
+        version("1.0", default:) do
+          instance_eval(&declaration) if declaration
+          response 204
+          delegate_to ->(**) { {} }
+        end
+      end
+    end
+
+    def info_of(treaty)
+      treaty.info.versions.first
+    end
+
+    it "asks lambdas at the moment of the call", :aggregate_failures do
+      moment = false
+      treaty = define_treaty_with(default: -> { moment }) { deprecated { moment } }
+
+      expect(info_of(treaty)).to include(default: false, deprecated: false)
+      moment = true
+      expect(info_of(treaty)).to include(default: true, deprecated: true)
+    end
+
+    { "1.0" => true, nil => false }.each do |returned, shown|
+      it "shows #{shown} if the block of deprecated returns #{returned.inspect}" do
+        expect(info_of(define_treaty_with { deprecated { returned } })).to include(deprecated: shown)
+      end
+    end
+
+    it "shows the number as it is written" do
+      expect(info_of(define_treaty_with)).to include(version: "1.0", segments: [1, 0])
+    end
+
+    it "shows no attributes for a request that is not declared and for a response without a block" do
+      expect(info_of(define_treaty_with)).to include(
+        request: { attributes: {} }, response: { status: 204, attributes: {} }
+      )
+    end
+
+    {
+      "default" => ->(failure) { { default: failure } },
+      "deprecated" => ->(failure) { { default: true, declaration: proc { deprecated(failure) } } }
+    }.each do |option, arguments|
+      it "raises the same error as a request if the lambda of #{option} fails", :aggregate_failures do
+        arguments.call(-> { raise "No connection" }) => { default:, **rest }
+        treaty = define_treaty_with(default:, &rest[:declaration])
+
+        [-> { treaty.info }, -> { treaty.call!(version: nil, params: {}) }].each do |call|
+          expect(&call).to raise_with_status(
+            Treaty::Exceptions::Execution, 500, "Option '#{option}' of version 1.0 raised RuntimeError"
+          ).caused_by(RuntimeError, "No connection")
+        end
+      end
+    end
+
+    it "raises a rejection if the exception of the lambda has a status in Rails" do
+      treaty = define_treaty_with { deprecated { raise ActiveRecord::RecordNotFound, "No settings" } }
+
+      expect { treaty.info }
+        .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
+        .caused_by(ActiveRecord::RecordNotFound, "No settings")
+    end
+  end
 end

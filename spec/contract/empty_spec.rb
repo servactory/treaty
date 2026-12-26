@@ -12,6 +12,17 @@ RSpec.describe "A side without attributes" do # rubocop:disable RSpec/DescribeCl
     expect(contract.respond(nil)).to eq({})
   end
 
+  it "passes empty params to the service if there is no request" do
+    treaty = define_treaty do
+      version 1 do
+        response(200) { object(:received, type: Hash) }
+        delegate_to ->(params:) { { received: { params: } } }
+      end
+    end
+
+    expect(treaty.call!(version: "1", params: { admin: true }).data).to eq(received: { params: {} })
+  end
+
   describe "in a response without a block" do
     {
       "nil" => nil,

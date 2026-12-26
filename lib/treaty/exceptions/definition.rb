@@ -4,11 +4,16 @@ module Treaty
   module Exceptions
     # Raised when a contract is declared incorrectly. The author of the contract has to fix it: no request can.
     #
-    # A mistake in an attribute is found when the class is loaded, and the first line of the backtrace outside of
-    # the gem is the line of the attribute. An application that loads all classes at once, as Rails does in production,
-    # does not start. Two mistakes are found only on a request: a `default:` that does not match the block of its
-    # attribute, and two attributes with one name in the result if the conditions of both are met.
-    # Rails answers 500 if the mistake is found while a request is served.
+    # A mistake in an attribute or in a version is found when the class is loaded, and the first line of the backtrace
+    # outside of the gem is the line of the attribute or of the version. An application that loads all classes at once,
+    # as Rails does in production, does not start.
+    #
+    # What depends on data or on a lambda is found only on a request, and Rails answers 500:
+    #
+    # - a `default:` of an attribute does not match its block
+    # - two attributes have one name in the result, and the conditions of both are met
+    # - lambdas `default:` of several versions return `true`, or one returns neither `true` nor `false`
+    # - the block of `deprecated` calls a method that does not exist
     #
     # If the contract is correct and the code it calls fails, {Execution} is raised instead.
     #
@@ -25,6 +30,13 @@ module Treaty
     #   end
     #   # raises Definition: Attribute 'author' has no fields. Declare them in a block, or accept any hash with
     #   #   `object :author, type: Hash`
+    #
+    #   class Posts::DeleteTreaty < ApplicationTreaty
+    #     version 1 do
+    #       response 204
+    #     end
+    #   end
+    #   # raises Definition: Executor is not defined for version 1
     class Definition < Base
     end
   end

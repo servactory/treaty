@@ -119,6 +119,7 @@ en:
       # Request factory DSL
       factory:
         invalid_entity_class: "Request expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
+        object_class_not_supported: "Option 'type' for attribute '%{attribute}' cannot be %{type} in a request, which carries only hashes"
 
     # ============================================================================
     # Response: Response definition and structure
@@ -127,6 +128,7 @@ en:
       # Response factory DSL
       factory:
         invalid_entity_class: "Response expects a Treaty::Entity::Base subclass, got %{type}: %{value}"
+        invalid_status: "Response status must be an Integer from 100 to 599 or a Symbol known to Rack, got %{type}: %{value}"
 
       data:
         attribute_error: "%{treaty}, version %{version}, response: %{message}"
@@ -146,7 +148,15 @@ en:
 
       # Version factory
       factory:
+        invalid_version: "Version number is invalid, got %{type}: %{value}"
+        already_declared: "Version %{version} is already declared as %{declared} at %{location}"
+        response_missing: "Response is not defined for version %{version}. Add `response 200 do ... end`, or `response 204` for an empty body"
+        multiple_responses: "Version %{version} cannot have both response %{first} and response %{second}. A version has only one response status"
+        multiple_executors: "Version %{version} has more than one delegate_to. A version has only one executor"
+        multiple_options: "Version %{version} has more than one %{option}"
         invalid_default_option: "Default option for version must be true, false, or a Proc, got: %{type}"
+        invalid_deprecated_option: "Deprecated option for version must be true, false, or a Proc, got: %{type}"
+        evaluation_error: "Option '%{option}' of version %{version} raised %{exception}"
         unknown_method: "Unknown method '%{method}' in version definition. Available methods: summary, deprecated, request, response, delegate_to"
         default_deprecated_conflict: "Version %{version} cannot be both default and deprecated. A default version must be active and usable. Either remove 'default: true' or remove the 'deprecated' declaration."
         multiple_defaults: "Cannot have multiple versions marked as default. Only one version can be the default. Please review your treaty definition and ensure only one version has 'default: true'."
@@ -158,7 +168,7 @@ en:
       executor_missing: "Executor is not defined for version %{version}"
       executor_empty: "Executor cannot be an empty string"
       executor_not_found: "Executor class `%{class_name}` not found"
-      executor_invalid_type: "Invalid executor type: %{type}. Expected Proc, Class, String, or Symbol"
+      executor_invalid_type: "Invalid executor type: %{type}. Expected Proc, Class, Module, String, or Symbol"
       method_not_found: "Method '%{method}' not found in class '%{class_name}'"
       proc_error: "%{message}"
       servactory_input_error: "%{message}"

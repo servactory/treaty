@@ -520,7 +520,7 @@ RSpec.describe Languages::ShowTreaty do
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Deprecated)
               expect(exception.message).to(
-                eq("Version 1 is deprecated and cannot be used")
+                eq("Version 1.0.0 is deprecated and cannot be used")
               )
             end
           )

@@ -9,7 +9,7 @@ module Treaty
         # ## Purpose
         #
         # Handles the actual execution of the delegated service, supporting
-        # multiple executor types: Class, String path, and Proc/Lambda.
+        # multiple executor types: Class, Module, String path, and Proc/Lambda.
         # Provides special handling for Servactory services.
         #
         # ## Usage
@@ -21,7 +21,7 @@ module Treaty
         #
         # | Type | Example | Resolution |
         # |------|---------|------------|
-        # | Class | `Posts::CreateService` | Direct call |
+        # | Class or Module | `Posts::CreateService` | Direct call |
         # | String | `"posts/create_service"` | Constantized then called |
         # | Proc | `->(params:) { ... }` | Direct call |
         #
@@ -122,40 +122,29 @@ module Treaty
 
           # Returns resolved executor (cached)
           #
-          # @return [Class, Proc] Resolved executor
+          # @return [Module, Proc] Resolved executor
           def executor
             @executor ||= resolve_executor(@version_factory.executor.executor)
           end
 
           ########################################################################
 
-          # Resolves executor from various input types
+          # Finds the class that a string or a symbol names. {Executor} has let in nothing but these, lambdas, classes
+          # and modules.
           #
-          # @param executor [Class, String, Symbol, Proc] Executor reference
-          # @return [Class, Proc] Resolved executor
-          # @raise [Treaty::Exceptions::Execution] If resolution fails
-          def resolve_executor(executor) # rubocop:disable Metrics/MethodLength
-            return executor if executor.is_a?(Proc) || executor.is_a?(Class)
+          # @param executor [Proc, Module, String, Symbol]
+          # @return [Proc, Module]
+          # @raise [Treaty::Exceptions::Execution] If there is no such class
+          def resolve_executor(executor)
+            return executor if executor.is_a?(Proc) || executor.is_a?(Module)
 
-            if executor.is_a?(String) || executor.is_a?(Symbol)
-              string_executor = executor.to_s
+            constant_name = normalize_constant_name(executor)
 
-              if string_executor.empty?
-                raise Treaty::Exceptions::Execution,
-                      I18n.t("treaty.execution.executor_empty")
-              end
-
-              constant_name = normalize_constant_name(executor)
-
-              begin
-                constant_name.constantize
-              rescue NameError
-                raise Treaty::Exceptions::Execution,
-                      I18n.t("treaty.execution.executor_not_found", class_name: constant_name)
-              end
-            else
+            begin
+              constant_name.constantize
+            rescue NameError
               raise Treaty::Exceptions::Execution,
-                    I18n.t("treaty.execution.executor_invalid_type", type: executor.class)
+                    I18n.t("treaty.execution.executor_not_found", class_name: constant_name)
             end
           end
 

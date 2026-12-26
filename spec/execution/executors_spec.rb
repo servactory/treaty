@@ -40,6 +40,18 @@ RSpec.describe "The service of a contract" do # rubocop:disable RSpec/DescribeCl
     end
   end
 
+  it "can be a module" do
+    executor = Module.new { def self.call(params:) = { answer: "module: #{params[:title]}" } }
+
+    expect(answer(executor)).to eq(answer: "module: Hello")
+  end
+
+  it "can be a module named with its path" do
+    stub_const("Posts::BuildReport", Module.new { def self.call(params:) = { answer: "module: #{params[:title]}" } })
+
+    expect(answer("posts/build_report")).to eq(answer: "module: Hello")
+  end
+
   it "is called with the method that delegate_to names" do
     expect(answer(service, :perform)).to eq(answer: "perform: Hello")
   end

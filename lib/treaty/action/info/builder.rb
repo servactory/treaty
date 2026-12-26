@@ -17,8 +17,12 @@ module Treaty
           new.build(...)
         end
 
+        # Asks every version whether it is the default one and whether it is deprecated, so lambdas of versions are
+        # called.
+        #
         # @param collection_of_versions [Versions::Collection]
         # @return [self]
+        # @raise [Exceptions::Base] the same error that a request gets if a lambda of a version fails
         def build(collection_of_versions:)
           build_all(
             versions: collection_of_versions
@@ -37,10 +41,9 @@ module Treaty
 
         def build_versions_with(collection:) # rubocop:disable Metrics/MethodLength
           @versions = collection.map do |version|
-            gem_version = version.version.version
             {
-              version: gem_version.version,
-              segments: gem_version.segments,
+              version: version.version.to_s,
+              segments: version.version.segments,
               default: version.default_result,
               summary: version.summary_text,
               deprecated: version.deprecated_result,

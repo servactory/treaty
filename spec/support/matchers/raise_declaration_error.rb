@@ -14,10 +14,7 @@ RSpec::Matchers.define :raise_declaration_error do |message|
     @error = e
     [
       Treaty::Exceptions::Definition,
-      Treaty::Exceptions::MethodName,
-      Treaty::Exceptions::Inventory,
-      Treaty::Exceptions::VersionMultipleDefaults,
-      Treaty::Exceptions::VersionDefaultDeprecatedConflict
+      Treaty::Exceptions::Inventory
     ].include?(e.class) && e.message == message
   end
 

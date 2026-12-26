@@ -43,14 +43,15 @@ module Treaty
         #   stand where the group does, so it is not a part of their paths.
         attr_reader :block_path
 
+        # @param level [Collection] where the attribute is declared. It is not added there. It has no keyword: that
+        #   would hide an option with the same name, and the author would not learn that there is no such option.
         # @param name [Symbol]
         # @param type [Symbol]
         # @param helpers [Array<Symbol>] `:required` or `:optional`
-        # @param level [Collection] where the attribute is declared. It is not added there.
         # @param options [Hash]
         # @yield declares the attributes of an `object` or an `array`, see {Builder}
-        # @raise [Exceptions::Definition] if the block is declared incorrectly
-        def initialize(name, type, *helpers, level:, **options, &block)
+        # @raise [Exceptions::Definition] if an option or the block is declared incorrectly
+        def initialize(level, name, type, *helpers, **options, &block)
           @name = name
           @type = type
           @location = Treaty::Location.current
@@ -58,6 +59,9 @@ module Treaty
           place_on(level)
           apply_options(helpers, options)
           build_block(&block)
+          Tools::AttributeRules.check!(self, level)
+
+          collection_of_attributes.freeze
           freeze
         end
 
@@ -109,6 +113,7 @@ module Treaty
 
           @options = frozen_copy_of(options)
           @option_orchestrator = OptionOrchestrator.new(self)
+          @option_orchestrator.validate_schema!
         end
 
         def build_block(&block)

@@ -41,7 +41,7 @@ module Treaty
         # Checks how the options are declared.
         #
         # @return [void]
-        # @raise [Exceptions::Validation] if there is no such option, if two options contradict each other or if one of
+        # @raise [Exceptions::Definition] if there is no such option, if two options contradict each other or if one of
         #   them has a wrong value
         def validate_schema!
           validate_known_options!
@@ -95,6 +95,7 @@ module Treaty
 
             processors[option_name] = Option::Registry.processor_for(option_name).new(
               attribute_name: @attribute.name,
+              attribute_path: @attribute.path,
               attribute_type: @attribute.type,
               option_schema: options.fetch(option_name)
             )
@@ -110,10 +111,10 @@ module Treaty
 
           return if unknown_options.empty?
 
-          raise Treaty::Exceptions::Validation,
+          raise Treaty::Exceptions::Definition,
                 I18n.t(
                   "treaty.attributes.options.unknown",
-                  attribute: @attribute.name,
+                  attribute: @attribute.path,
                   unknown: unknown_options.join(", "),
                   known: Option::Registry.all_options.join(", ")
                 )
@@ -122,8 +123,8 @@ module Treaty
         def validate_conditionals!
           return if processors_of(Option::Registry.conditionals).size < 2
 
-          raise Treaty::Exceptions::Validation,
-                I18n.t("treaty.attributes.conditionals.mutual_exclusivity_error", attribute: @attribute.name)
+          raise Treaty::Exceptions::Definition,
+                I18n.t("treaty.attributes.conditionals.mutual_exclusivity_error", attribute: @attribute.path)
         end
       end
     end

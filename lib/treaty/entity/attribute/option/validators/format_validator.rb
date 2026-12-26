@@ -87,28 +87,21 @@ module Treaty
             end
 
             # @return [void]
-            # @raise [Exceptions::Validation] if the attribute is not a `string` or there is no such format
-            def validate_schema! # rubocop:disable Metrics/MethodLength
+            # @raise [Exceptions::Definition] if the attribute is not a `string` or there is no such format
+            def validate_schema!
               unless @attribute_type == :string
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.validators.format.type_mismatch",
-                        attribute: @attribute_name,
-                        type: @attribute_type
-                      )
+                reject_declaration!("treaty.attributes.validators.format.type_mismatch", type: @attribute_type)
               end
 
               format_name = option_value
 
               return if formats.key?(format_name)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.format.unknown_format",
-                      attribute: @attribute_name,
-                      format_name: format_name.to_s,
-                      allowed: formats.keys.join(", ")
-                    )
+              reject_declaration!(
+                "treaty.attributes.validators.format.unknown_format",
+                format_name: format_name.to_s,
+                allowed: formats.keys.join(", ")
+              )
             end
 
             # @param value [String]

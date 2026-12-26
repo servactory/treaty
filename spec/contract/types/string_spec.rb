@@ -32,6 +32,7 @@ RSpec.describe "String type" do # rubocop:disable RSpec/DescribeClass
     it "gives the message their own class" do
       validator = Treaty::Entity::Attribute::Option::Validators::TypeValidator.new(
         attribute_name: :title,
+        attribute_path: "title",
         attribute_type: :string,
         option_schema: { message: ->(actual_type:, **) { "Got #{actual_type}" } }
       )

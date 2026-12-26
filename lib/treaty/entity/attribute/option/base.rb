@@ -43,18 +43,22 @@ module Treaty
         # @abstract
         class Base
           # @param attribute_name [Symbol]
+          # @param attribute_path [String] the name with everything around it, such as `post.tags[]`. It stands in
+          #   errors of the declaration. In the data the same attribute can have another path, {Validation::Scope}
+          #   knows it.
           # @param attribute_type [Symbol]
           # @param option_schema [Hash, nil] the value and `message:`, as {OptionNormalizer} returns them
-          def initialize(attribute_name:, attribute_type:, option_schema:)
+          def initialize(attribute_name:, attribute_path:, attribute_type:, option_schema:)
             @attribute_name = attribute_name
+            @attribute_path = attribute_path
             @attribute_type = attribute_type
             @option_schema = option_schema
           end
 
-          # Checks how the option is declared.
+          # Checks how the option is declared. It is called once, while the contract is being loaded.
           #
           # @return [void]
-          # @raise [Exceptions::Validation]
+          # @raise [Exceptions::Definition]
           def validate_schema!; end
 
           # Checks what was sent for the attribute.
@@ -102,6 +106,16 @@ module Treaty
             return nil unless @option_schema.is_a?(Hash)
 
             @option_schema.fetch(:message, nil)
+          end
+
+          # Raises the error of a wrong declaration. Its text does not depend on `message:`, which is for the client.
+          #
+          # @param key [String] the key of the text in the locale file
+          # @param details [Hash{Symbol => String, Symbol}] what the text can use besides `attribute`. I18n calls
+          #   anything that responds to `call`, so an object of the application must not get here.
+          # @raise [Exceptions::Definition]
+          def reject_declaration!(key, **details)
+            raise Treaty::Exceptions::Definition, I18n.t(key, attribute: @attribute_path, **details)
           end
 
           # Raises the error of the option with the text from `message:` or, without one, with the usual text.

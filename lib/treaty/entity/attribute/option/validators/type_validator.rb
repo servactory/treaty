@@ -68,17 +68,15 @@ module Treaty
             end
 
             # @return [void]
-            # @raise [Exceptions::Validation] if there is no such type
+            # @raise [Exceptions::Definition] if there is no such type
             def validate_schema!
               return if ALLOWED_TYPES.include?(@attribute_type)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.type.unknown_type",
-                      type: @attribute_type,
-                      attribute: @attribute_name,
-                      allowed: ALLOWED_TYPES.join(", ")
-                    )
+              reject_declaration!(
+                "treaty.attributes.validators.type.unknown_type",
+                type: @attribute_type.to_s,
+                allowed: ALLOWED_TYPES.join(", ")
+              )
             end
 
             # @param value [Object]
@@ -91,6 +89,11 @@ module Treaty
               return if self.class.match?(@attribute_type, value)
 
               mismatch!(value, scope)
+            end
+
+            # @return [Module, nil] what `type:` names, `nil` if it names nothing
+            def object_class
+              option_value if option_value.is_a?(Module)
             end
 
             private
@@ -107,10 +110,6 @@ module Treaty
                 expected_type: expected,
                 actual_type: value.class
               )
-            end
-
-            def object_class
-              option_value if option_value.is_a?(Module)
             end
 
             def mismatch!(value, scope)

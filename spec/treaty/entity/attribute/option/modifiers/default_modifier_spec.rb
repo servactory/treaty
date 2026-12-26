@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
   subject(:modifier) do
     described_class.new(
       attribute_name: :limit,
+      attribute_path: "limit",
       attribute_type: :integer,
       option_schema:
     )

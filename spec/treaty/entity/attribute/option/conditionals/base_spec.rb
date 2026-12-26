@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::Base do
   subject(:conditional) do
     described_class.new(
       attribute_name: :test_attribute,
+      attribute_path: "test_attribute",
       attribute_type: :string,
       option_schema:
     )
@@ -15,7 +16,12 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::Base do
     subject(:conditional) do
       Class.new(described_class) do
         def taken?(scope) = truthy?(scope, "treaty.attributes.conditionals.if.evaluation_error")
-      end.new(attribute_name: :test_attribute, attribute_type: :string, option_schema:)
+      end.new(
+        attribute_name: :test_attribute,
+        attribute_path: "test_attribute",
+        attribute_type: :string,
+        option_schema:
+      )
     end
 
     context "when the lambda is written with a message" do

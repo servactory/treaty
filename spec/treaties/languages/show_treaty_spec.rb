@@ -36,6 +36,7 @@ RSpec.describe Languages::ShowTreaty do
                           feature: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}

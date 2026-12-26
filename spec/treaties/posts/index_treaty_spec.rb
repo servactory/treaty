@@ -58,6 +58,7 @@ RSpec.describe Posts::IndexTreaty do
                           meta: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}
@@ -67,7 +68,22 @@ RSpec.describe Posts::IndexTreaty do
                             options: {
                               required: { is: false, message: nil }
                             },
-                            attributes: {}
+                            attributes: {
+                              title: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              },
+                              summary: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              }
+                            }
                           }
                         }
                       }
@@ -121,6 +137,7 @@ RSpec.describe Posts::IndexTreaty do
                           meta: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}
@@ -130,7 +147,22 @@ RSpec.describe Posts::IndexTreaty do
                             options: {
                               required: { is: false, message: nil }
                             },
-                            attributes: {}
+                            attributes: {
+                              title: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              },
+                              summary: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              }
+                            }
                           }
                         }
                       }
@@ -184,6 +216,7 @@ RSpec.describe Posts::IndexTreaty do
                           meta: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}
@@ -193,7 +226,22 @@ RSpec.describe Posts::IndexTreaty do
                             options: {
                               required: { is: false, message: nil }
                             },
-                            attributes: {}
+                            attributes: {
+                              title: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              },
+                              summary: {
+                                type: :string,
+                                options: {
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              }
+                            }
                           }
                         }
                       }

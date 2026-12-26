@@ -29,18 +29,16 @@ module Treaty
           #   # raises Validation: Send valid JSON
           class TransformModifier < Treaty::Entity::Attribute::Option::Base
             # @return [void]
-            # @raise [Exceptions::Validation] if the value does not respond to `call`
+            # @raise [Exceptions::Definition] if the value does not respond to `call`
             def validate_schema!
               transform_lambda = option_value
 
               return if transform_lambda.respond_to?(:call)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.transform.invalid_type",
-                      attribute: @attribute_name,
-                      type: transform_lambda.class.to_s
-                    )
+              reject_declaration!(
+                "treaty.attributes.modifiers.transform.invalid_type",
+                type: transform_lambda.class.to_s
+              )
             end
 
             # @param value [Object]

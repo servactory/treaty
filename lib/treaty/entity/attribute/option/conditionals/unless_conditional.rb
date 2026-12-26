@@ -20,18 +20,16 @@ module Treaty
           #   # the service receives { post: { visibility: "public" } }
           class UnlessConditional < Treaty::Entity::Attribute::Option::Conditionals::Base
             # @return [void]
-            # @raise [Exceptions::Validation] if the value does not respond to `call`
+            # @raise [Exceptions::Definition] if the value does not respond to `call`
             def validate_schema!
               conditional_lambda = option_value
 
               return if conditional_lambda.respond_to?(:call)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.conditionals.unless.invalid_type",
-                      attribute: @attribute_name,
-                      type: conditional_lambda.class.to_s
-                    )
+              reject_declaration!(
+                "treaty.attributes.conditionals.unless.invalid_type",
+                type: conditional_lambda.class.to_s
+              )
             end
 
             # @param scope [Validation::Scope] the place where the attribute stands

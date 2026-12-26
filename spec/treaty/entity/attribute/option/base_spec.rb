@@ -4,7 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
   let(:validators) { Treaty::Entity::Attribute::Option::Validators }
 
   def build(option, type, option_schema)
-    option.new(attribute_name: :status, attribute_type: type, option_schema:)
+    option.new(attribute_name: :status, attribute_path: "status", attribute_type: type, option_schema:)
   end
 
   describe "a message that is a lambda" do

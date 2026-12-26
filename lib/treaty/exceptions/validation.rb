@@ -8,7 +8,8 @@ module Treaty
     # the first. To change the text of one attribute, give its option a `message:`. To translate the texts,
     # define the keys of `treaty.attributes` in the locale files of the application.
     #
-    # If it is the service that breaks the contract, {Execution} is raised instead.
+    # If it is the service that breaks the contract, {Execution} is raised instead, and for a mistake in
+    # the contract itself {Definition}.
     #
     # Rails answers 422. {Rejection} shows how to send the message to the client.
     #

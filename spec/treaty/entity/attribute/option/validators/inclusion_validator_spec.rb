@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
   subject(:validator) do
     described_class.new(
       attribute_name: :provider,
+      attribute_path: "provider",
       attribute_type: :string,
       option_schema:
     )
@@ -31,7 +32,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
 
       it "raises validation error", :aggregate_failures do
         expect { validator.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
           end
         )
@@ -43,7 +44,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
 
       it "raises validation error", :aggregate_failures do
         expect { validator.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
           end
         )
@@ -55,7 +56,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
 
       it "raises validation error", :aggregate_failures do
         expect { validator.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
           end
         )
@@ -67,7 +68,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
 
       it "raises validation error", :aggregate_failures do
         expect { validator.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("provider")
           end
         )

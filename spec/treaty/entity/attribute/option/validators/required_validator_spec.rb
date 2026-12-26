@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::RequiredValidator 
   subject(:validator) do
     described_class.new(
       attribute_name: :title,
+      attribute_path: "title",
       attribute_type: :string,
       option_schema:
     )

@@ -105,6 +105,8 @@ module Treaty
           # Attributes under one name. It accepts a `Hash` and, in a response, also an object with fields, such as
           # a model. Only the attributes from the block get through.
           #
+          # An object without attributes is an error. To accept any hash as it is, write `type: Hash` and no block.
+          #
           # `object :_self` outside of an `array` is a group: its attributes stand where the group does.
           #
           # @param (see #string)
@@ -127,7 +129,8 @@ module Treaty
 
           # A list. It accepts an `Array` and, in a response, also a collection, such as a relation of `ActiveRecord`.
           #
-          # The block declares the element: `:_self` for a value, attributes for an object.
+          # The block declares the element: `:_self` for a value, attributes for an object. An array without a block is
+          # an error. For any hashes write `object :_self, type: Hash` in the block.
           #
           # @param (see #string)
           # @yield (see #string)
@@ -153,12 +156,13 @@ module Treaty
           # @param options [Hash] see {#string}
           # @yield (see #string)
           # @return [void]
-          # @raise [Exceptions::Definition] if the attribute is nested too deep
+          # @raise [Exceptions::Definition] if there is no such type, if an option is declared incorrectly, if
+          #   an `object` or an `array` has no attributes, or if the attribute is nested too deep
           #
           # @example
           #   { name: :string, age: :integer }.each { |name, type| attribute name, type }
           def attribute(name, type, *helpers, **options, &block)
-            declare(attribute_class.new(name, type, *helpers, **options, level: collection_of_attributes, &block))
+            declare(attribute_class.new(collection_of_attributes, name, type, *helpers, **options, &block))
           end
 
           # Adds the attributes of an entity. They keep their options, also whether they are required. The entity does

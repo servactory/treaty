@@ -88,6 +88,9 @@ en:
 
       # Attribute-level errors
       errors:
+        object_fields_missing: "Attribute '%{attribute}' has no fields. Declare them in a block, or accept any hash with `object :%{name}, type: Hash`"
+        array_elements_missing: "Attribute '%{attribute}' has no elements. Declare them in a block, or accept any hashes with `array(:%{name}) { object :_self, type: Hash }`"
+        self_fields_missing: "Group '%{attribute}' has no fields. Declare them in a block"
         nesting_level_exceeded: "Nesting level %{level} exceeds maximum allowed level of %{max_level}"
         target_name_conflict: "%{treaty}, version %{version}: Attributes '%{other}' and '%{attribute}' have the same result name '%{name}', and the conditions of both are met"
 

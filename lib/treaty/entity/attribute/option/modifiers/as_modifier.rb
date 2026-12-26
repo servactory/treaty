@@ -28,18 +28,13 @@ module Treaty
           #   # the client gets { "user_id": "7" }
           class AsModifier < Treaty::Entity::Attribute::Option::Base
             # @return [void]
-            # @raise [Exceptions::Validation] if the name is not a `Symbol`
+            # @raise [Exceptions::Definition] if the name is not a `Symbol`
             def validate_schema!
               target = option_value
 
               return if target.is_a?(Symbol)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.as.invalid_type",
-                      attribute: @attribute_name,
-                      type: target.class.to_s
-                    )
+              reject_declaration!("treaty.attributes.modifiers.as.invalid_type", type: target.class.to_s)
             end
 
             # @return [Boolean] always `true`

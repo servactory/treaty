@@ -89,8 +89,16 @@ RSpec.describe "A declared attribute" do # rubocop:disable RSpec/DescribeClass
       expect(attribute.options.dig(:default, :is, "tags")).to be_frozen.and all(be_frozen)
     end
 
+    it "takes no attributes after its block, on any level", :aggregate_failures do
+      author = entity.collection_of_attributes.first
+      name = author.collection_of_attributes.first
+
+      expect { author.collection_of_attributes << name }.to raise_error(FrozenError)
+      expect { name.collection_of_attributes << name }.to raise_error(FrozenError)
+    end
+
     it "gives a service a default that can be changed" do
-      entity = define_entity { array :tags, :optional, default: ["a"] }
+      entity = define_entity { array(:tags, :optional, default: ["a"]) { string :_self } }
       contract = build_contract(request: entity)
 
       contract.request({})[:tags].first << "!"

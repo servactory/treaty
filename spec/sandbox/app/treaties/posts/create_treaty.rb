@@ -10,8 +10,8 @@ module Posts
           Gem::Version.new("17.0.0")
       end
 
-      request       { object :post }
-      response(201) { object :post }
+      request       { object :post, type: Hash }
+      response(201) { object :post, type: Hash }
 
       # Present: title, summary. Missing: description.
       delegate_to ::Posts::V1::CreateService

@@ -107,16 +107,12 @@ module Treaty
           fields.group_by { |field, _groups| field.option_orchestrator.target_name }.values.reject(&:one?)
         end
 
-        # What checks this level. It is built once, on the first request, together with everything inside.
+        # What checks this level. It is built once: for a root on the first request, for a block by {#freeze}.
         #
         # @return [Validation::NestedObjectValidator, Validation::NestedArrayValidator]
-        # @raise [Exceptions::Validation] if an option is declared incorrectly
         def validator
-          @validator ||= begin
-            each { |attribute| attribute.option_orchestrator.validate_schema! }
-
+          @validator ||=
             elements? ? Validation::NestedArrayValidator.new(self) : Validation::NestedObjectValidator.new(self)
-          end
         end
 
         # What builds the result of this level. It is built once, like {#validator}.
@@ -125,6 +121,19 @@ module Treaty
         def transformer
           @transformer ||=
             elements? ? Validation::NestedArrayTransformer.new(self) : Validation::NestedObjectTransformer.new(self)
+        end
+
+        # Closes the level: no attribute can be added to it. Everything it remembers is built first, because a frozen
+        # object cannot remember anything.
+        #
+        # @return [self]
+        def freeze
+          names
+          validator
+          transformer
+          @collection.freeze
+
+          super
         end
       end
     end

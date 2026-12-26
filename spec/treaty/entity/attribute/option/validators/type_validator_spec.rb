@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
   subject(:validator) do
     described_class.new(
       attribute_name:,
+      attribute_path: attribute_name.to_s,
       attribute_type:,
       option_schema: nil
     )
@@ -81,7 +82,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
 
       it "raises validation error", :aggregate_failures do
         expect { validator.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("unknown")
             expect(exception.message).to include("test_attribute")
           end

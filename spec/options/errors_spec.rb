@@ -26,10 +26,8 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
       cast: "Option 'cast' for attribute 'title' must be a Symbol. Got: Slug"
     }.each do |option, text|
       it "names the class for #{option} and does not call it" do
-        contract = build_contract(request: proc { string :title, option => Slug.new })
-
-        expect { contract.request({ title: "Hello" }) }
-          .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+        expect { build_contract(request: proc { string :title, option => Slug.new }) }
+          .to raise_with_status(Treaty::Exceptions::Definition, 500, text)
       end
     end
 
@@ -39,11 +37,10 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
     }.each do |title, format|
       it "shows what is written for format and does not call it: #{title}" do
         format = format.call
-        contract = build_contract(request: proc { string :title, format: })
 
-        expect { contract.request({ title: "Hello" }) }.to raise_with_status(
-          Treaty::Exceptions::Validation,
-          422,
+        expect { build_contract(request: proc { string :title, format: }) }.to raise_with_status(
+          Treaty::Exceptions::Definition,
+          500,
           "Unknown format '#{format}' for attribute 'title'. " \
           "Allowed formats: uuid, email, password, duration, date, datetime, time, boolean"
         )

@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
   subject(:modifier) do
     described_class.new(
       attribute_name: :test_attribute,
+      attribute_path: "test_attribute",
       attribute_type:,
       option_schema:
     )
@@ -34,7 +35,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "raises a validation error", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to eq(
               "Option 'cast' for attribute 'test_attribute' must be a Symbol. Got: String"
             )
@@ -49,7 +50,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "raises a validation error", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot be used with type 'array'")
             expect(exception.message).to include("integer, string, boolean, date, time, datetime")
           end
@@ -63,7 +64,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "raises a validation error", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot be used with type 'object'")
           end
         )
@@ -76,7 +77,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "raises a validation error", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("cannot cast to 'array'")
             expect(exception.message).to include("integer, string, boolean, date, time, datetime")
           end
@@ -90,7 +91,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       it "raises a validation error", :aggregate_failures do
         expect { modifier.validate_schema! }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
+          raise_error(Treaty::Exceptions::Definition) do |exception|
             expect(exception.message).to include("does not support conversion from 'boolean' to 'datetime'")
           end
         )

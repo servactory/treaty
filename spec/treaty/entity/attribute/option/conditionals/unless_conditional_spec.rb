@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
   subject(:conditional) do
     described_class.new(
       attribute_name: :test_attribute,
+      attribute_path: "test_attribute",
       attribute_type: :string,
       option_schema:
     )
@@ -46,7 +47,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: String"
               )
@@ -60,7 +61,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: Integer"
               )
@@ -74,7 +75,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: TrueClass"
               )
@@ -88,7 +89,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: FalseClass"
               )
@@ -102,7 +103,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: TrueClass"
               )
@@ -116,7 +117,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: Symbol"
               )
@@ -130,7 +131,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: NilClass"
               )
@@ -144,7 +145,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::UnlessConditiona
 
         it "raises validation error", :aggregate_failures do
           expect { conditional.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to eq(
                 "Option 'unless' for attribute 'test_attribute' must be a Proc or Lambda. Got: Array"
               )

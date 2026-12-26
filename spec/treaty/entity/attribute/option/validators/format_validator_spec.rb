@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
   subject(:validator) do
     described_class.new(
       attribute_name: :test_attribute,
+      attribute_path: "test_attribute",
       attribute_type:,
       option_schema:
     )
@@ -82,7 +83,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
 
         it "raises validation error", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("unknown_format")
             end
@@ -99,7 +100,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
 
         it "raises validation error", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("integer")
             end
@@ -112,7 +113,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
 
         it "raises validation error", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("boolean")
             end

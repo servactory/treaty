@@ -51,11 +51,21 @@ RSpec.describe Languages::IndexTreaty do
                             options: {
                               required: { is: false, message: nil }
                             },
-                            attributes: {}
+                            attributes: {
+                              _self: {
+                                type: :object,
+                                options: {
+                                  type: { is: Hash, message: nil },
+                                  required: { is: false, message: nil }
+                                },
+                                attributes: {}
+                              }
+                            }
                           },
                           meta: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}

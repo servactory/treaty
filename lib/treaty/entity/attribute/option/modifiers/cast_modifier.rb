@@ -127,50 +127,17 @@ module Treaty
             end
 
             # @return [void]
-            # @raise [Exceptions::Validation] if the target is not a `Symbol` or there is no such conversion
-            def validate_schema! # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
+            # @raise [Exceptions::Definition] if the target is not a `Symbol` or there is no such conversion
+            def validate_schema!
               return if @option_schema.nil?
 
               target_type = option_value
 
               unless target_type.is_a?(Symbol)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.invalid_type",
-                        attribute: @attribute_name,
-                        type: target_type.class.to_s
-                      )
+                reject_declaration!("treaty.attributes.modifiers.cast.invalid_type", type: target_type.class.to_s)
               end
 
-              unless ALLOWED_CAST_TYPES.include?(@attribute_type)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.source_not_supported",
-                        attribute: @attribute_name,
-                        source_type: @attribute_type,
-                        allowed: ALLOWED_CAST_TYPES.join(", ")
-                      )
-              end
-
-              unless ALLOWED_CAST_TYPES.include?(target_type)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.target_not_supported",
-                        attribute: @attribute_name,
-                        target_type:,
-                        allowed: ALLOWED_CAST_TYPES.join(", ")
-                      )
-              end
-
-              return if conversion_supported?(@attribute_type, target_type)
-
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.cast.conversion_not_supported",
-                      attribute: @attribute_name,
-                      from: @attribute_type,
-                      to: target_type
-                    )
+              validate_conversion!(@attribute_type, target_type)
             end
 
             # @param value [Object] what was sent for the attribute
@@ -200,6 +167,20 @@ module Treaty
             end
 
             private
+
+            def validate_conversion!(from, to)
+              require_castable!(from, "treaty.attributes.modifiers.cast.source_not_supported", source_type: from)
+              require_castable!(to, "treaty.attributes.modifiers.cast.target_not_supported", target_type: to)
+              return if conversion_supported?(from, to)
+
+              reject_declaration!("treaty.attributes.modifiers.cast.conversion_not_supported", from:, to:)
+            end
+
+            def require_castable!(type, key, **details)
+              return if ALLOWED_CAST_TYPES.include?(type)
+
+              reject_declaration!(key, **details, allowed: ALLOWED_CAST_TYPES.join(", "))
+            end
 
             def reject_conversion!(scope, value, error)
               reject!(

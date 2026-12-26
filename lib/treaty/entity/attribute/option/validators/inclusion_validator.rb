@@ -25,17 +25,13 @@ module Treaty
           #   # raises Validation: Choose 10 or 50
           class InclusionValidator < Treaty::Entity::Attribute::Option::Base
             # @return [void]
-            # @raise [Exceptions::Validation] if the list is not an `Array` or is empty
+            # @raise [Exceptions::Definition] if the list is not an `Array` or is empty
             def validate_schema!
               allowed_values = option_value
 
               return if allowed_values.is_a?(Array) && !allowed_values.empty?
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.inclusion.invalid_schema",
-                      attribute: @attribute_name
-                    )
+              reject_declaration!("treaty.attributes.validators.inclusion.invalid_schema")
             end
 
             # @param value [Object]

@@ -15,8 +15,12 @@ module Posts
       end
 
       response 200 do
-        array :posts
-        object :meta
+        array :posts do
+          string :title
+          string :summary
+        end
+
+        object :meta, type: Hash
       end
 
       # Present: title, summary. Missing: middle_name.
@@ -39,8 +43,12 @@ module Posts
       end
 
       response 200 do
-        array :posts
-        object :meta
+        array :posts do
+          string :title
+          string :summary
+        end
+
+        object :meta, type: Hash
       end
 
       # Present: title, summary. Missing: middle_name.
@@ -66,8 +74,12 @@ module Posts
       end
 
       response 200 do
-        array :posts
-        object :meta
+        array :posts do
+          string :title
+          string :summary
+        end
+
+        object :meta, type: Hash
       end
 
       # Present: title, summary. Missing: middle_name.

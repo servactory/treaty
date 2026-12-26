@@ -12,7 +12,7 @@ module Languages
       end
 
       response 200 do
-        object :feature
+        object :feature, type: Hash
       end
 
       delegate_to ::Languages::V1::ShowService

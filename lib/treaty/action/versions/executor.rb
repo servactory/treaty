@@ -14,11 +14,13 @@ module Treaty
         # @return [Symbol]
         attr_reader :method
 
-        # @param executor [Proc, Module, String, Symbol] a string or a symbol is the name of a class or its path, such
-        #   as `"posts/create_service"`
-        # @param method [Symbol] is not used for a lambda and for a service of Servactory
+        # @param executor [Proc, Module, String, Symbol, Hash] a string or a symbol is the name of a class or its path,
+        #   such as `"posts/create_service"`. A hash holds one service and the name of its method.
+        # @param method [Symbol] is not used for a lambda, for a service of Servactory and if `executor` is a hash
         # @raise [Exceptions::Definition] if the service is of another kind or its name is empty
         def initialize(executor, method)
+          executor, method = executor.first if pair?(executor)
+
           @executor = executor.is_a?(String) ? executor.dup.freeze : executor
           @method = method
 
@@ -27,6 +29,10 @@ module Treaty
         end
 
         private
+
+        def pair?(executor)
+          executor.is_a?(Hash) && executor.size == 1 && executor.each_value.all?(Symbol)
+        end
 
         def validate!
           case @executor

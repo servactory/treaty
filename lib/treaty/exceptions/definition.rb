@@ -14,6 +14,8 @@ module Treaty
     # - two attributes have one name in the result, and the conditions of both are met
     # - lambdas `default:` of several versions return `true`, or one returns neither `true` nor `false`
     # - the block of `deprecated` calls a method that does not exist
+    # - the class or the method that `delegate_to` names does not exist
+    # - a `provide` in a controller is incorrect
     #
     # If the contract is correct and the code it calls fails, {Execution} is raised instead.
     #

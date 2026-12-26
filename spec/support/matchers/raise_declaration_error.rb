@@ -12,10 +12,7 @@ RSpec::Matchers.define :raise_declaration_error do |message|
     false
   rescue Treaty::Exceptions::Base => e
     @error = e
-    [
-      Treaty::Exceptions::Definition,
-      Treaty::Exceptions::Inventory
-    ].include?(e.class) && e.message == message
+    e.instance_of?(Treaty::Exceptions::Definition) && e.message == message
   end
 
   failure_message do

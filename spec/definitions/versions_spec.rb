@@ -132,6 +132,9 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
       "deprecated false and a block" => [
         proc { deprecated(false).then { deprecated { true } } }, "Version 1 has more than one deprecated"
       ],
+      "deprecated false with a block" => [
+        proc { deprecated(false) { true } }, "Version 1 has more than one deprecated"
+      ],
       "summary" => [
         proc { %w[First Second].each { |text| summary text } }, "Version 1 has more than one summary"
       ],
@@ -227,7 +230,12 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
       "a number" => [5, "Integer"],
       "nil" => [nil, "NilClass"],
       "an object with the method call" => [Struct.new(:name) { def call(**) = {} }.new, "Caller"],
-      "a method" => [Kernel.method(:puts), "Method"]
+      "a method" => [Kernel.method(:puts), "Method"],
+      "an empty hash" => [{}, "Hash"],
+      "a hash with two services" => [{ String => :new, Array => :new }, "Hash"],
+      "a hash with another option" => [{ String => :new, return: :data }, "Hash"],
+      "a hash whose method is not a symbol" => [{ String => "new" }, "Hash"],
+      "a hash with a number" => [{ 5 => :call }, "Integer"]
     }.each do |title, (service, type)|
       it "rejects #{title}" do
         stub_const("Caller", service.class) if type == "Caller"

@@ -504,6 +504,14 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       end
     end
 
+    it "is Execution with the original error in cause, from a service that is a class" do
+      result = account
+      service = ExecutorCatalog.build(:class) { result }
+
+      expect { define_treaty_with_executor(service, response: proc { string :title }).call!(version: "1", params: {}) }
+        .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+    end
+
     it "is Execution if it fails only when it is asked whether it is a collection" do
       account = build_account { def respond_to_missing?(name, _all) = name == :to_ary ? raise("No connection") : super }
 

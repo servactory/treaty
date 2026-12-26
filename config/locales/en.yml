@@ -170,12 +170,6 @@ en:
       executor_not_found: "Executor class `%{class_name}` not found"
       executor_invalid_type: "Invalid executor type: %{type}. Expected Proc, Class, Module, String, or Symbol"
       method_not_found: "Method '%{method}' not found in class '%{class_name}'"
-      proc_error: "%{message}"
-      servactory_input_error: "%{message}"
-      servactory_internal_error: "%{message}"
-      servactory_output_error: "%{message}"
-      servactory_failure_error: "%{message}"
-      regular_service_error: "%{message}"
       service_error: "%{treaty}, version %{version}: Service raised %{exception}"
       request_rejected: "Request rejected: %{reason}"
 
@@ -192,11 +186,13 @@ en:
       # Factory DSL errors
       unknown_method: "Unknown method '%{method}' in treaty block for action '%{action}'. Only 'provide' method is supported. Use: provide :name, from: :source OR provide :name"
       name_must_be_symbol: "Inventory name must be a Symbol, got %{name}. Use: provide :name, from: :source OR provide :name"
+      already_declared: "Inventory item '%{name}' is already declared in treaty block for action '%{action}'"
 
       # Inventory validation errors
       invalid_name: "Inventory name must be a non-empty Symbol, got %{name}"
+      reserved_name: "Inventory name '%{name}' is reserved, because every Ruby object has this method. Use another name"
       source_required: "Inventory source cannot be nil. Provide a Symbol (method name), Proc/Lambda, or direct value"
-      evaluation_error: "Failed to evaluate inventory item '%{name}': %{error}"
+      evaluation_error: "Inventory item '%{name}' raised %{exception}"
 
     # ============================================================================
     # Executor: Inventory executor wrapper

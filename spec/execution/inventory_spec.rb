@@ -89,6 +89,13 @@ RSpec.describe "Inventory of a service" do # rubocop:disable RSpec/DescribeClass
         expect(controller.loads).to eq(1)
       end
 
+      it "calls the source once if the service reads all values and then one of them", :aggregate_failures do
+        values = read(inventory) { |provided| [provided.posts, provided.to_h, provided.to_h, provided.posts] }
+
+        expect(values).to eq([["Loaded post"], { posts: ["Loaded post"] }, { posts: ["Loaded post"] }, ["Loaded post"]])
+        expect(controller.loads).to eq(1)
+      end
+
       it "knows its names without calling the source", :aggregate_failures do
         known = read(inventory) do |provided|
           [provided.respond_to?(:posts), provided.respond_to?(:comments), provided.inspect]
@@ -111,6 +118,31 @@ RSpec.describe "Inventory of a service" do # rubocop:disable RSpec/DescribeClass
 
     expect(read(inventory) { |provided| [provided.author, provided.author] }).to eq([nil, nil])
     expect(calls).to eq(1)
+  end
+
+  [nil, false].each do |value|
+    it "keeps #{value.inspect} for to_h", :aggregate_failures do
+      calls = 0
+      inventory = build_inventory { provide :author, from: -> { value.tap { calls += 1 } } }
+
+      expect(read(inventory) { |provided| [provided.author, provided.to_h] }).to eq([value, { author: value }])
+      expect(calls).to eq(1)
+    end
+  end
+
+  it "shows only names in inspect, also after a value has been read" do
+    inventory = build_inventory { provide :token, from: "secret" }
+
+    expect(read(inventory) { |provided| provided.token && provided.inspect })
+      .to eq("#<Treaty::Action::Executor::Inventory items=[:token]>")
+  end
+
+  it "does not accept arguments" do
+    inventory = build_inventory { provide :posts }
+
+    expect { read(inventory) { |provided| provided.posts(1) } }.to raise_with_status(
+      Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised ArgumentError"
+    ).caused_by(ArgumentError, "wrong number of arguments (given 1, expected 0)")
   end
 
   it "does not share values between requests" do

@@ -3,104 +3,68 @@
 module Treaty
   module Action
     module Inventory
-      # Factory for building inventory collections from controller DSL.
+      # The block of `treaty` in a controller: lists the data that the service receives as `inventory:`.
       #
-      # ## Purpose
+      # The block runs on every request, so a mistake in it is found on the first one. `self` in it is not
+      # the controller: refer to a method of the controller by a symbol or call it in a lambda.
       #
-      # Provides the `provide` DSL method used in controller treaty blocks
-      # to define inventory items. Inventory allows controllers to pass
-      # data (current_user, loaded records, etc.) to services.
-      #
-      # ## Usage
-      #
-      # Created by:
-      # - Controller::DSL (when treaty block is evaluated)
-      #
-      # ## DSL Method
-      #
-      # The only supported method is `provide`:
-      #
+      # @example
       #   treaty :index do
-      #     provide :current_user                    # Shorthand: same name as method
-      #     provide :posts, from: :load_posts        # Symbol source
-      #     provide :meta, from: -> { build_meta }   # Proc source
-      #     provide :limit, from: 10                 # Direct value
+      #     provide :current_user
+      #     provide :posts, from: :published_posts
+      #     provide :host, from: -> { request.host }
+      #     provide :limit, from: 10
       #   end
-      #
-      # ## Source Types
-      #
-      # | Type | Description | Evaluation |
-      # |------|-------------|------------|
-      # | Symbol | Controller method name | `context.send(source)` |
-      # | Proc | Lambda/block | `context.instance_exec(&source)` |
-      # | Other | Direct value | Returned as-is |
-      #
-      # ## Example
-      #
-      #   factory = Factory.new(:index)
-      #   factory.provide :current_user
-      #   factory.provide :posts, from: :load_posts
-      #   factory.collection  # => Collection with 2 items
       class Factory
-        # @return [Treaty::Action::Inventory::Collection] Collection of inventory items
+        # @return [Collection]
         attr_reader :collection
 
-        # Creates a new factory instance
-        #
-        # @param action_name [Symbol] Controller action name (for error messages)
+        # @param action_name [Symbol] the action, for texts of errors
         def initialize(action_name)
           @action_name = action_name
           @collection = Collection.new
         end
 
-        # Handles DSL method calls (only `provide` is supported)
+        # Gives the service a value under a name: `inventory.posts` for `provide :posts`. A method and a lambda are
+        # called when the service reads the value for the first time, and not at all if it never does.
         #
-        # Creates an Inventory item and adds it to the collection.
-        # Validates that only `provide` method is called and name is a Symbol.
+        # The name of a method that every Ruby object has, such as `:method` or `:hash`, is not allowed: the service
+        # would call that method instead.
         #
-        # @param method_name [Symbol] Method name (must be :provide)
-        # @param args [Array] Arguments (first must be inventory name as Symbol)
-        # @param options [Hash] Options (:from for source)
-        # @raise [Treaty::Exceptions::Inventory] If method is not `provide`
-        # @raise [Treaty::Exceptions::Inventory] If name is not a Symbol
-        # @return [Treaty::Action::Inventory::Collection] Updated collection
-        def method_missing(method_name, *args, **options, &_block) # rubocop:disable Metrics/MethodLength
-          unless method_name == :provide
-            raise Treaty::Exceptions::Inventory,
-                  I18n.t(
-                    "treaty.inventory.unknown_method",
-                    method: method_name,
-                    action: @action_name
-                  )
-          end
+        # @param name [Symbol]
+        # @param from [Symbol, Proc, Object] a method of the controller, which may be private, a lambda that runs in
+        #   the controller, or the value itself. `nil` is not allowed: use `-> {}` for it.
+        # @return [void]
+        # @raise [Exceptions::Definition] if the name is not a symbol, is reserved or taken, or if the source is `nil`
+        #
+        # @example
+        #   provide :current_user
+        #   provide :posts, from: -> { current_user.posts }
+        def provide(name, from: name)
+          reject!("treaty.inventory.name_must_be_symbol", name: name.inspect) unless name.is_a?(Symbol)
 
-          inventory_name = args.first
+          item = Inventory.new(name:, source: from)
+          reject!("treaty.inventory.already_declared", name: name.name, action: @action_name.to_s) if taken?(name)
 
-          unless inventory_name.is_a?(Symbol)
-            raise Treaty::Exceptions::Inventory,
-                  I18n.t(
-                    "treaty.inventory.name_must_be_symbol",
-                    name: inventory_name.inspect
-                  )
-          end
-
-          source = if options.key?(:from)
-                     options.fetch(:from)
-                   else
-                     inventory_name
-                   end
-
-          @collection << Inventory.new(name: inventory_name, source:)
-
-          @collection
+          @collection << item
         end
 
-        # Checks if method should be handled by method_missing
-        #
-        # @param method_name [Symbol] Method name
-        # @return [Boolean] True only for :provide
-        def respond_to_missing?(method_name, *)
-          method_name == :provide || super
+        private
+
+        def taken?(name)
+          @collection.names.include?(name)
+        end
+
+        def reject!(key, **details)
+          raise Treaty::Exceptions::Definition, I18n.t(key, **details)
+        end
+
+        def method_missing(name, *, &_block)
+          reject!("treaty.inventory.unknown_method", method: name.name, action: @action_name.to_s)
+        end
+
+        def respond_to_missing?(name, *)
+          super
         end
       end
     end

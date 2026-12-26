@@ -7,6 +7,9 @@ module Treaty
       # it, so an error is {Exceptions::Execution} and names the contract, which its backtrace does not show.
       # An attribute the service left out is `nil`: the client gets every declared one.
       #
+      # The data are what the method `data` of the result returns, if there is one, otherwise the result itself.
+      # A model is never a wrapper: `data` is one of its fields, whether it is a column, an association or a method.
+      #
       # The service can return objects in place of hashes, {Reader} reads their fields. A hash without a key means that
       # the service left it out, while an object without a field is an error: most likely the name is misspelled.
       #
@@ -116,7 +119,7 @@ module Treaty
           value.nil? || Treaty::Entity::Attribute::Validation::Scope::MISSING.equal?(value)
         end
 
-        # Runs a question to an object of the application, whose `respond_to_missing?` can fail.
+        # Runs a question to an object of the application, whose `respond_to_missing?` or `data` can fail.
         def ask(&block)
           text = ->(exception:, **) { I18n.t("treaty.execution.service_error", **contract, exception:) }
 
@@ -128,11 +131,16 @@ module Treaty
         end
 
         def data
-          data = object_of(@response_data)
+          returned = ask { wrapper?(@response_data) ? @response_data.data : @response_data }
+          data = object_of(returned)
           return data if object?(data)
 
           raise Treaty::Exceptions::Execution,
-                I18n.t("treaty.response.data.invalid_type", **contract, type: @response_data.class.to_s)
+                I18n.t("treaty.response.data.invalid_type", **contract, type: returned.class.to_s)
+        end
+
+        def wrapper?(result)
+          !Reader.target_of(result).class.respond_to?(:attribute_names) && result.respond_to?(:data)
         end
       end
     end

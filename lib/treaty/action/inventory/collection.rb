@@ -3,73 +3,43 @@
 module Treaty
   module Action
     module Inventory
-      # Collection wrapper for sets of inventory items.
+      # Everything that one action provides, in the order of declaration.
       #
-      # ## Purpose
-      #
-      # Provides a unified interface for working with collections of inventory items.
-      # Uses Ruby Set internally for uniqueness but exposes Array-like interface.
-      #
-      # ## Usage
-      #
-      # Used internally by:
-      # - Inventory::Factory (to store inventory items)
-      # - Executor::Inventory (to evaluate and access items)
-      #
-      # ## Methods
-      #
-      # Delegates common collection methods to internal Set:
-      # - `<<` - Add inventory item
-      # - `each_with_object` - Iteration with accumulator
-      # - `find` - Access by condition
-      # - `empty?` - Size check
-      #
-      # Custom methods:
-      # - `exists?` - Returns true if collection is not empty
-      # - `names` - Returns array of inventory item names
-      # - `evaluate` - Evaluates all items with controller context
-      #
-      # ## Example
-      #
-      #   collection = Collection.new
-      #   collection << Inventory.new(name: :current_user, source: :current_user)
-      #   collection << Inventory.new(name: :posts, source: :load_posts)
-      #   collection.exists?  # => true
-      #   collection.names    # => [:current_user, :posts]
+      # @api private
       class Collection
         extend Forwardable
 
-        def_delegators :@collection, :<<, :each_with_object, :find, :empty?
+        # @!method <<(item)
+        #   @param item [Inventory]
+        #   @return [Set<Inventory>]
+        # @!method each_with_object(memo)
+        #   @yieldparam item [Inventory]
+        #   @yieldparam memo [Object]
+        #   @return [Object] `memo`
+        # @!method to_h
+        #   @yieldparam item [Inventory]
+        #   @yieldreturn [Array(Object, Object)] a key and a value
+        #   @return [Hash]
+        # @!method find
+        #   @yieldparam item [Inventory]
+        #   @return [Inventory, nil]
+        # @!method empty?
+        #   @return [Boolean]
+        def_delegators :@collection, :<<, :each_with_object, :to_h, :find, :empty?
 
-        # Creates a new collection instance
-        #
-        # @param collection [Set] Initial collection (default: empty Set)
+        # @param collection [Set<Inventory>]
         def initialize(collection = Set.new)
           @collection = collection
         end
 
-        # Checks if collection has any elements
-        #
-        # @return [Boolean] True if collection is not empty
+        # @return [Boolean]
         def exists?
           !empty?
         end
 
-        # Returns array of all inventory item names
-        #
-        # @return [Array<Symbol>] Array of inventory item names
+        # @return [Array<Symbol>]
         def names
           @collection.each_with_object([]) { |item, names| names << item.name }
-        end
-
-        # Evaluates all inventory items with controller context
-        #
-        # @param context [Object] Controller context for evaluation
-        # @return [Hash{Symbol => Object}] Hash of evaluated inventory values
-        def evaluate(context)
-          @collection.to_h do |inventory_item|
-            [inventory_item.name, inventory_item.evaluate(context)]
-          end
         end
       end
     end

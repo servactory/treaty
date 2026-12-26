@@ -215,10 +215,10 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "raises an Execution exception with a clear message", :aggregate_failures do
+      it "raises a Definition exception with a clear message", :aggregate_failures do
         expect { request.execute! }.to(
           raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
+            expect(exception).to be_a(Treaty::Exceptions::Definition)
             expect(exception.message).to(
               eq("Executor class `Nonexistent::Path::Service` not found")
             )

@@ -82,6 +82,122 @@ RSpec.describe "Arguments of a service" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "whose result is not an answer" do
+    let(:results) { [nil, false] }
+    let(:calls) { [] }
+
+    {
+      "a class" => ->(service) { [Class.new.tap { |owner| owner.define_singleton_method(:call, &service) }] },
+      "a class with a method of its own" => lambda do |service|
+        [Class.new.tap { |owner| owner.define_singleton_method(:perform, &service) }, :perform]
+      end,
+      "a module" => ->(service) { [Module.new.tap { |owner| owner.define_singleton_method(:call, &service) }] },
+      "a lambda" => ->(service) { [service] },
+      "a Servactory service" => lambda do |service|
+        [
+          Class.new(ApplicationService::Base) do
+            input :params, type: Hash, required: false, default: {}
+            output :data, type: [Hash, NilClass, FalseClass]
+            define_method(:call) { outputs.data = service.call(params: inputs.params) }
+          end
+        ]
+      end
+    }.each do |title, build|
+      it "are passed once to #{title} that returns nil or false", :aggregate_failures do
+        log = calls
+
+        results.each do |result|
+          executor = build.call(->(params:) { result.tap { log << params } })
+          define_treaty_with_executor(*executor, response: proc {}).call!(version: "1", params: {})
+
+          expect(calls).to eq([{}])
+          calls.clear
+        end
+      end
+    end
+
+    it "are passed once to a class named with its path", :aggregate_failures do
+      log = calls
+      service = Class.new { define_singleton_method(:call) { |params:| nil.tap { log << params } } }
+      stub_const("Posts::ReportService", service)
+      treaty = define_treaty_with_executor("posts/report_service")
+
+      expect { treaty.call!(version: "1", params: {}) }.to raise_with_status(
+        Treaty::Exceptions::Execution, 500,
+        "TestTreaty, version 1: Service must return a Hash or an object with fields, got NilClass"
+      )
+      expect(calls).to eq([{}])
+    end
+  end
+
+  describe "that does not accept inventory" do
+    {
+      "a class" => -> { Class.new { def self.call(params:) = { title: params[:title] } } },
+      "a lambda" => -> { ->(params:) { { title: params[:title] } } },
+      "a Servactory service" => lambda do
+        Class.new(ApplicationService::Base) do
+          input :params, type: Hash
+          output :data, type: Hash
+          define_method(:call) { outputs.data = { title: inputs.params[:title] } }
+        end
+      end
+    }.each do |title, build|
+      it "are only params for #{title}" do
+        treaty = define_treaty_with_executor(
+          build.call, request: proc { string :title }, response: proc { string :title }
+        )
+        inventory = build_inventory { provide :posts, from: "Post" }
+
+        expect(treaty.call!(version: "1", params: { title: "Hello" }, inventory:).data).to eq(title: "Hello")
+      end
+    end
+  end
+
+  describe "that accepts nothing" do
+    {
+      "a class" => -> { Class.new { def self.call = { title: "Hello" } } },
+      "a lambda" => -> { -> { { title: "Hello" } } },
+      "a Servactory service" => lambda do
+        Class.new(ApplicationService::Base) do
+          output :data, type: Hash
+          define_method(:call) { outputs.data = { title: "Hello" } }
+        end
+      end
+    }.each do |title, build|
+      it "are not passed to #{title}" do
+        treaty = define_treaty_with_executor(
+          build.call, request: proc { string :title }, response: proc { string :title }
+        )
+        inventory = build_inventory { provide :posts, from: "Post" }
+
+        expect(treaty.call!(version: "1", params: { title: "Sent" }, inventory:).data).to eq(title: "Hello")
+      end
+    end
+  end
+
+  describe "that requires inventory while the controller provides nothing" do
+    {
+      "a class" => [-> { Class.new { def self.call(params:, inventory:) = { params => inventory } } }, ArgumentError],
+      "a lambda" => [-> { ->(inventory:, **) { { posts: inventory } } }, ArgumentError],
+      "a Servactory service" => [
+        lambda do
+          Class.new(ApplicationService::Base) { input :inventory, type: Treaty::Action::Executor::Inventory }
+        end,
+        ApplicationService::Exceptions::Input
+      ]
+    }.each do |title, (build, error)|
+      it "are an error of #{title}" do
+        treaty = define_treaty_with_executor(build.call)
+
+        [nil, build_inventory { nil }].each do |inventory|
+          expect { treaty.call!(version: "1", params: {}, inventory:) }.to raise_with_status(
+            Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised #{error}"
+          )
+        end
+      end
+    end
+  end
+
   forms = Class.new do
     def self.keywords(**arguments) = { received: arguments }
     def self.positional(input) = { received: input }

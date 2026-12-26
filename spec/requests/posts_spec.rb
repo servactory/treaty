@@ -19,6 +19,12 @@ RSpec.describe "Posts" do
       expect(response).to have_http_status(:ok) & have_json_body(posts:, meta: { count: 1, page: 1, limit: 10 })
     end
 
+    it "answers with version 1, whose service does not accept inventory" do
+      list_posts("1", filters)
+
+      expect(response).to have_http_status(:ok) & have_json_body(posts: nil, meta: nil)
+    end
+
     it "answers with version 2" do
       list_posts("2", filters)
 

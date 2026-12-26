@@ -128,8 +128,8 @@ module Treaty
         # @param condition [Boolean, Proc, nil]
         # @yieldreturn [Boolean] whether the version is switched off, instead of `condition`
         # @return [void]
-        # @raise [Exceptions::Definition] if there is neither a condition nor a block, if the condition is of another
-        #   type or if the version already has one
+        # @raise [Exceptions::Definition] if there is neither a condition nor a block, if there are both, if
+        #   the condition is of another type or if the version already has one
         #
         # @example
         #   deprecated true
@@ -137,7 +137,9 @@ module Treaty
         # @example From a certain day
         #   deprecated { Date.current >= Date.new(2027, 1, 1) }
         def deprecated(condition = nil, &block)
-          reject!("treaty.versioning.factory.multiple_options", option: "deprecated") unless @deprecated.nil?
+          if !@deprecated.nil? || (block && !condition.nil?)
+            reject!("treaty.versioning.factory.multiple_options", option: "deprecated")
+          end
 
           condition = block if condition.nil?
           unless boolean?(condition) || condition.is_a?(Proc)
@@ -197,16 +199,23 @@ module Treaty
           fill(@response_factory, entity_class, &block)
         end
 
-        # Names the service that does the work.
+        # Names the service that does the work. It is called once and gets `params:` and `inventory:`, only those of
+        # them that it accepts. `inventory:` is there if the controller provides anything. A method that takes one
+        # positional argument or `*args` gets both as a hash.
         #
-        # @param executor [Class, Module, String, Symbol, Proc] a string or a symbol is the name of a class or its path
+        # The answer is what the service returned. If the result has a method `data`, as a result of Servactory with
+        # this output does, the answer is what this method returns. `data` of a model is one of its fields instead.
+        #
+        # @param executor [Class, Module, String, Symbol, Proc, Hash] a string or a symbol is the name of a class or its
+        #   path. A hash holds one service and the name of its method.
         # @param method [Symbol] the method of a class or a module. A service of Servactory always gets `call!`.
         # @return [void]
-        # @raise [Exceptions::Definition] if the service is of another kind or if the version already has one
+        # @raise [Exceptions::Definition] if the service is of another kind or if the version already has one. Whether
+        #   the class and the method exist becomes known on a request.
         #
         # @example
         #   delegate_to Posts::CreateService
-        #   delegate_to Posts::CreateService, :perform
+        #   delegate_to Posts::CreateService => :perform
         #   delegate_to "posts/create_service"
         #   delegate_to ->(params:) { { id: SecureRandom.uuid, **params } }
         def delegate_to(executor, method = :call)

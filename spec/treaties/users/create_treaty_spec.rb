@@ -3,13 +3,9 @@
 RSpec.describe Users::CreateTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -440,16 +436,35 @@ RSpec.describe Users::CreateTreaty do
             email: "user@example.com",
             username: "johndoe",
             password: "SecurePass123",
+            recovery_email: "recovery@example.com",
             birth_date: "1990-01-15",
+            preferred_notification_time: "10:30:00",
             email_verified: "true",
             external_id: "550e8400-e29b-41d4-a716-446655440000"
           }
         }
       end
 
+      let(:expected_data) do
+        {
+          user: {
+            id: a_uuid,
+            email: "user@example.com",
+            username: "johndoe",
+            recovery_email: "recovery@example.com",
+            birth_date: "1990-01-15",
+            preferred_notification_time: "10:30:00",
+            email_verified: "true",
+            external_id: "550e8400-e29b-41d4-a716-446655440000",
+            created_at: Time.utc(2025, 1, 15, 10, 30),
+            updated_at: Time.utc(2025, 1, 15, 10, 30)
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(201) }
       it { expect(perform.version).to eq(Gem::Version.new("1")) }
     end
@@ -463,8 +478,9 @@ RSpec.describe Users::CreateTreaty do
             email: "user@example.com",
             username: "johndoe",
             password: "SecurePass123",
-            role: "user",
+            role: "admin",
             recovery_email: "recovery@example.com",
+            last_login_at: "2025-01-14T08:00:00Z",
             birth_date: "1990-01-15",
             preferred_notification_time: "10:30:00",
             email_verified: "false",
@@ -474,9 +490,30 @@ RSpec.describe Users::CreateTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          user: {
+            id: a_uuid,
+            email: "user@example.com",
+            username: "johndoe",
+            recovery_email: "recovery@example.com",
+            password: "SecurePass123",
+            role: "admin",
+            last_login_at: "2025-01-14T08:00:00Z",
+            birth_date: "1990-01-15",
+            preferred_notification_time: "10:30:00",
+            email_verified: "false",
+            session_duration: "PT2H",
+            external_id: "550e8400-e29b-41d4-a716-446655440000",
+            created_at: "2025-01-15T10:30:00Z",
+            updated_at: "2025-01-15T10:30:00Z"
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(201) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -607,6 +644,37 @@ RSpec.describe Users::CreateTreaty do
 
     context "when version is 2" do
       let(:version) { "2" }
+
+      {
+        email: "invalid-email",
+        role: "superadmin",
+        last_login_at: "not-a-datetime",
+        birth_date: "not-a-date",
+        email_verified: "yes",
+        external_id: "not-a-uuid"
+      }.each do |attribute, value|
+        describe "because #{attribute} is #{value}" do
+          let(:params) do
+            { user: { email: "user@example.com", username: "johndoe", password: "SecurePass123", attribute => value } }
+          end
+
+          it { expect { perform }.to raise_error(Treaty::Exceptions::Validation, /\b#{attribute}'/) }
+        end
+      end
+
+      {
+        username: ["", "Username is required"],
+        password: ["weak", "Password must be 8-16 characters with at least one digit, lowercase, and uppercase letter"],
+        recovery_email: ["not-an-email", "Recovery email must be a valid email address"]
+      }.each do |attribute, (value, message)|
+        describe "because #{attribute} is #{value.inspect} and has a message of its own" do
+          let(:params) do
+            { user: { email: "user@example.com", username: "johndoe", password: "SecurePass123", attribute => value } }
+          end
+
+          it { expect { perform }.to raise_error(Treaty::Exceptions::Validation, message) }
+        end
+      end
 
       describe "because session_duration has invalid format" do
         let(:params) do

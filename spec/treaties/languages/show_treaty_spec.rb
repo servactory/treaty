@@ -3,13 +3,9 @@
 RSpec.describe Languages::ShowTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -316,11 +312,11 @@ RSpec.describe Languages::ShowTreaty do
                                         },
                                         attributes: {}
                                       },
-                                      repository: {
+                                      repo_url: {
                                         type: :string,
                                         options: {
                                           required: { is: false, message: nil },
-                                          as: { is: :repo_url, message: nil }
+                                          as: { is: :repository, message: nil }
                                         },
                                         attributes: {}
                                       }
@@ -387,6 +383,47 @@ RSpec.describe Languages::ShowTreaty do
                   ]
 
   context "when required data for work is valid" do
+    let(:data_of_version3) do
+      {
+        feature: {
+          id: feature_id,
+          name: "Blocks",
+          category: "syntax",
+          paradigm: "functional",
+          description: "Anonymous code blocks with yield",
+          syntax: "{ |x| x * 2 }",
+          experimental: false,
+          examples: [
+            {
+              title: "Simple block",
+              code: "[1, 2, 3].each { |n| puts n }",
+              explanation: "Iterate over array",
+              complexity_level: 1
+            },
+            {
+              title: "Block with multiple params",
+              code: "hash.each { |k, v| puts k }",
+              explanation: "Iterate over hash",
+              complexity_level: 2
+            }
+          ],
+          ecosystem: {
+            gems: [
+              { name: "rspec", purpose: "Testing framework", repository: "https://github.com/rspec/rspec" },
+              { name: "sinatra", purpose: "Web framework", repository: "https://github.com/sinatra/sinatra" }
+            ],
+            frameworks: [
+              { name: "Rails", popular: true },
+              { name: "Hanami", popular: false }
+            ],
+            tools: %w[rubocop reek]
+          },
+          introduced_at: Time.new(2004, 12, 25),
+          updated_at: Time.utc(2025, 1, 15, 10, 30)
+        }
+      }
+    end
+
     context "when version is 2" do
       let(:version) { "2" }
 
@@ -397,9 +434,33 @@ RSpec.describe Languages::ShowTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          feature: {
+            id: "feature-456",
+            name: "Blocks",
+            category: "syntax",
+            description: "Anonymous code blocks with yield",
+            syntax: "{ |x| x * 2 }",
+            examples: [
+              {
+                title: "Simple block",
+                code: "[1, 2, 3].each { |n| puts n }",
+                explanation: "Iterate over array"
+              },
+              {
+                title: "Block with multiple params",
+                code: "hash.each { |k, v| puts k }",
+                explanation: "Iterate over hash"
+              }
+            ]
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -410,14 +471,17 @@ RSpec.describe Languages::ShowTreaty do
       let(:params) do
         {
           detailed: true,
-          id: "feature-789",
+          id: feature_id,
           include_examples: false
         }
       end
 
+      let(:feature_id) { "feature-789" }
+      let(:expected_data) { data_of_version3 }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
     end
@@ -427,12 +491,16 @@ RSpec.describe Languages::ShowTreaty do
 
       let(:params) do
         {
-          id: "feature-default"
+          id: feature_id
         }
       end
 
-      it "uses default version 3" do
-        expect { perform }.not_to raise_error
+      let(:feature_id) { "feature-default" }
+      let(:expected_data) { data_of_version3 }
+
+      it "uses default version 3", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end

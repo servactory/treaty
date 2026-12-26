@@ -1,0 +1,6 @@
+de:
+  treaty:
+    attributes:
+      validators:
+        required:
+          blank: "Das Feld '%{attribute}' fehlt"

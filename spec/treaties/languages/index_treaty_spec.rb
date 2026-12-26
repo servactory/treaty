@@ -3,13 +3,7 @@
 RSpec.describe Languages::IndexTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -368,6 +362,34 @@ RSpec.describe Languages::IndexTreaty do
                   ]
 
   context "when required data for work is valid" do
+    let(:data_of_version3) do
+      {
+        features: [
+          {
+            id: a_uuid,
+            name: "Blocks",
+            category: "syntax",
+            paradigm: "functional",
+            description: "Anonymous code blocks",
+            gems: %w[rspec sinatra],
+            statistics: { usage_count: 1500, popularity_score: 95 },
+            introduced_at: Time.new(2004, 12, 25)
+          },
+          {
+            id: a_uuid,
+            name: "Lambdas",
+            category: "functional",
+            paradigm: "functional",
+            description: "Anonymous functions with strict arity",
+            gems: %w[dry-rb],
+            statistics: { usage_count: 800, popularity_score: 85 },
+            introduced_at: Time.new(2004, 12, 25)
+          }
+        ],
+        meta: { count: 2, page: 1, limit: 20 }
+      }
+    end
+
     context "when version is 1" do
       let(:version) { "1" }
 
@@ -375,9 +397,11 @@ RSpec.describe Languages::IndexTreaty do
         {}
       end
 
+      let(:expected_data) { { features: nil, meta: nil } }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("1")) }
     end
@@ -394,9 +418,31 @@ RSpec.describe Languages::IndexTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          features: [
+            {
+              id: a_uuid,
+              name: "Blocks",
+              category: "syntax",
+              description: "Anonymous code blocks",
+              gems: %w[rspec sinatra]
+            },
+            {
+              id: a_uuid,
+              name: "Lambdas",
+              category: "functional",
+              description: "Anonymous functions with strict arity",
+              gems: %w[dry-rb]
+            }
+          ],
+          meta: { count: 2, page: 1 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -413,9 +459,11 @@ RSpec.describe Languages::IndexTreaty do
         }
       end
 
+      let(:expected_data) { data_of_version3 }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
     end
@@ -427,8 +475,11 @@ RSpec.describe Languages::IndexTreaty do
         {}
       end
 
-      it "uses default version 3" do
-        expect { perform }.not_to raise_error
+      let(:expected_data) { data_of_version3 }
+
+      it "uses default version 3", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end

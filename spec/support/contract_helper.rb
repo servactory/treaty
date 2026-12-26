@@ -21,8 +21,10 @@ module ContractHelper
     # @param treaty [Class] a subclass of {Treaty::Action::Base}
     # @param request [Proc, Class]
     # @param response [Proc, Class]
-    def initialize(treaty, request:, response:)
+    # @param returns [Hash] what the service returns if the contract is not called through this object
+    def initialize(treaty, request:, response:, returns: {})
       @treaty = treaty
+      @returns = returns
       @calls = []
 
       declare(request, response, service)
@@ -80,9 +82,10 @@ module ContractHelper
   # @param request [Proc, Class] a block with attributes or an entity
   # @param response [Proc, Class] a block with attributes or an entity
   # @param name [String] the constant the contract is available under until the end of the example
+  # @param returns [Hash] what the service returns when a controller calls the contract
   # @return [Contract]
-  def build_contract(request: UNUSED_SIDE, response: UNUSED_SIDE, name: "TestTreaty")
-    Contract.new(define_treaty(name), request:, response:)
+  def build_contract(request: UNUSED_SIDE, response: UNUSED_SIDE, name: "TestTreaty", returns: {})
+    Contract.new(define_treaty(name), request:, response:, returns:)
   end
 
   # Defines a contract with any versions, for examples that {#build_contract} does not fit.
@@ -102,9 +105,10 @@ module ContractHelper
   # @param executor [Array] the arguments of `delegate_to`
   # @param request [Proc] a block with attributes
   # @param response [Proc] a block with attributes
+  # @param name [String] the constant the contract is available under until the end of the example
   # @return [Class] a subclass of {Treaty::Action::Base}
-  def define_treaty_with_executor(*executor, request: UNUSED_SIDE, response: UNUSED_SIDE)
-    define_treaty do
+  def define_treaty_with_executor(*executor, request: UNUSED_SIDE, response: UNUSED_SIDE, name: "TestTreaty")
+    define_treaty(name) do
       version 1 do
         request(&request)
         response(200, &response)

@@ -146,7 +146,7 @@ module Movies
             array :tracks do
               string :title
               string :artist
-              string :album, as: :source
+              string :source, as: :album
               integer :year
             end
           end
@@ -165,7 +165,7 @@ module Movies
             string :studio
             string :director
             integer :budget
-            integer :box_office, as: :revenue
+            integer :revenue, as: :box_office
           end
 
           time :released_at

@@ -3,13 +3,7 @@
 RSpec.describe Movies::IndexTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -443,9 +437,11 @@ RSpec.describe Movies::IndexTreaty do
         }
       end
 
+      let(:expected_data) { { movies: nil, meta: nil } }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("1.0.0.rc1")) }
     end
@@ -463,9 +459,33 @@ RSpec.describe Movies::IndexTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          movies: [
+            {
+              id: a_uuid,
+              title: "Pulp Fiction",
+              year: 1994,
+              genre: "crime",
+              runtime: 154,
+              plot: "Interconnected criminal stories"
+            },
+            {
+              id: a_uuid,
+              title: "Kill Bill Vol. 1",
+              year: 2003,
+              genre: "action",
+              runtime: 111,
+              plot: "Bride seeks revenge"
+            }
+          ],
+          meta: { count: 2, page: 1, total_pages: 1 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -482,9 +502,11 @@ RSpec.describe Movies::IndexTreaty do
         }
       end
 
+      let(:expected_data) { { movies: nil, meta: nil } }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
     end
@@ -496,8 +518,11 @@ RSpec.describe Movies::IndexTreaty do
         {}
       end
 
-      it "uses default version 3" do
-        expect { perform }.not_to raise_error
+      let(:expected_data) { { movies: nil, meta: nil } }
+
+      it "uses default version 3", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end

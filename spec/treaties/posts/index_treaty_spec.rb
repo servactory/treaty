@@ -3,13 +3,9 @@
 RSpec.describe Posts::IndexTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -905,9 +901,11 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
+      let(:expected_data) { { posts: nil, meta: nil } }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("1")) }
     end
@@ -919,9 +917,24 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
+      let(:expected_data) do
+        {
+          posts: [
+            {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description 1",
+              content: "..."
+            }
+          ],
+          meta: { count: 1, page: 1, limit: 10 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -933,9 +946,24 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
+      let(:expected_data) do
+        {
+          posts: [
+            {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description 1",
+              content: "..."
+            }
+          ],
+          meta: { count: 1, page: 1, limit: 10 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
     end
@@ -947,9 +975,25 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
+      let(:expected_data) do
+        {
+          posts: [
+            {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description 1",
+              content: "...",
+              created_at: "2025-01-15T10:30:00Z"
+            }
+          ],
+          meta: { count: 1, page: 1, limit: 10 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("4")) }
     end
@@ -961,9 +1005,25 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
+      let(:expected_data) do
+        {
+          posts: [
+            {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description 1",
+              content: "...",
+              created_at: 1_736_937_000
+            }
+          ],
+          meta: { count: 1, page: 1, limit: 10 }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("5")) }
     end
@@ -975,8 +1035,25 @@ RSpec.describe Posts::IndexTreaty do
         {}
       end
 
-      it "uses default version 4" do
-        expect { perform }.not_to raise_error
+      let(:expected_data) do
+        {
+          posts: [
+            {
+              id: a_uuid,
+              title: "Title 1",
+              summary: "Summary 1",
+              description: "Description 1",
+              content: "...",
+              created_at: "2025-01-15T10:30:00Z"
+            }
+          ],
+          meta: { count: 1, page: 1, limit: 10 }
+        }
+      end
+
+      it "uses default version 4", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("4"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end

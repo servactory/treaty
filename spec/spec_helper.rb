@@ -3,7 +3,8 @@
 # Configure Rails Environment
 ENV["RAILS_ENV"] = "test"
 
-require "servactory"
+# The sandbox deprecates versions of its contracts by this variable.
+ENV.delete("RELEASE_VERSION")
 
 require_relative "sandbox/config/environment"
 
@@ -12,8 +13,6 @@ require "treaty"
 require "rspec/rails"
 
 Dir[File.join(__dir__, "support", "**", "*.rb")].each { |file| require file }
-
-I18n.load_path += Dir["#{File.expand_path('config/locales')}/*.yml"]
 
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure

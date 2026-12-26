@@ -3,13 +3,9 @@
 RSpec.describe Posts::CreateTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -2310,9 +2306,19 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Title 1",
+            summary: "Summary 1"
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(201) }
       it { expect(perform.version).to eq(Gem::Version.new("1")) }
     end
@@ -2331,9 +2337,21 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Title 1",
+            summary: "Summary 1",
+            description: "Description 1",
+            content: "..."
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(201) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -2367,9 +2385,33 @@ RSpec.describe Posts::CreateTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          post: {
+            id: a_uuid,
+            title: "Title 1",
+            summary: "Summary 1",
+            description: "Description 1",
+            content: "...",
+            published: true,
+            featured: nil,
+            tags: %w[tag1 tag2 tag3],
+            author: {
+              name: "John Doe",
+              bio: "...",
+              socials: [{ provider: "twitter", handle: "johndoe" }]
+            },
+            rating: 0,
+            views: 0,
+            created_at: Time.utc(2025, 1, 15, 10, 30),
+            updated_at: Time.utc(2025, 1, 15, 10, 30)
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(201) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
 
@@ -2382,6 +2424,7 @@ RSpec.describe Posts::CreateTreaty do
               summary: "Summary 1",
               description: "Description 1",
               content: "...",
+              published: true,
               tags: %w[TAG1 TAG2 TAG3],
               author: {
                 name: "John Doe",
@@ -2397,12 +2440,10 @@ RSpec.describe Posts::CreateTreaty do
           }
         end
 
-        it "transforms title by stripping spaces and tags to lowercase", :aggregate_failures do
-          result = perform
+        it "transforms title by stripping spaces and tags to lowercase" do
+          expected_data[:post][:title] = "Title With Spaces"
 
-          # The transformed value (stripped title) should be passed to the service
-          expect(result.data[:post][:title]).to eq("Title With Spaces")
-          expect(result.data[:post][:tags]).to eq(%w[tag1 tag2 tag3])
+          expect(perform.data).to match(expected_data)
         end
       end
     end

@@ -3,13 +3,9 @@
 RSpec.describe Movies::ShowTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -496,11 +492,11 @@ RSpec.describe Movies::ShowTreaty do
                                         },
                                         attributes: {}
                                       },
-                                      album: {
+                                      source: {
                                         type: :string,
                                         options: {
                                           required: { is: false, message: nil },
-                                          as: { is: :source, message: nil }
+                                          as: { is: :album, message: nil }
                                         },
                                         attributes: {}
                                       },
@@ -586,11 +582,11 @@ RSpec.describe Movies::ShowTreaty do
                                     },
                                     attributes: {}
                                   },
-                                  box_office: {
+                                  revenue: {
                                     type: :integer,
                                     options: {
                                       required: { is: false, message: nil },
-                                      as: { is: :revenue, message: nil }
+                                      as: { is: :box_office, message: nil }
                                     },
                                     attributes: {}
                                   }
@@ -618,6 +614,69 @@ RSpec.describe Movies::ShowTreaty do
                   ]
 
   context "when required data for work is valid" do
+    let(:data_of_version3) do
+      {
+        movie: {
+          id: movie_id,
+          title: "Pulp Fiction",
+          year: 1994,
+          genre: "crime",
+          runtime: 154,
+          plot: "Interconnected criminal stories",
+          rating: 9,
+          cult_classic: true,
+          contains_violence: true,
+          cast: [
+            {
+              actor: "John Travolta",
+              character: "Vincent Vega",
+              role_type: "protagonist",
+              lead_role: true,
+              screen_time: 45
+            },
+            {
+              actor: "Uma Thurman",
+              character: "Mia Wallace",
+              role_type: "supporting",
+              lead_role: true,
+              screen_time: 30
+            },
+            {
+              actor: "Samuel L. Jackson",
+              character: "Jules Winnfield",
+              role_type: "protagonist",
+              lead_role: true,
+              screen_time: 50
+            }
+          ],
+          scenes: [
+            { title: "Jack Rabbit Slims", location: "Restaurant", duration: 12, iconic: true },
+            { title: "Ezekiel 25:17", location: "Apartment", duration: 5, iconic: true }
+          ],
+          soundtrack: {
+            tracks: [
+              { title: "Misirlou", artist: "Dick Dale", album: "Single", year: 1962 },
+              { title: "Girl You'll Be a Woman Soon", artist: "Urge Overkill", album: "Saturation", year: 1993 }
+            ]
+          },
+          awards: { oscars: 1, golden_globes: 1, cannes_awards: 1 },
+          trivia: [
+            "Won Palme d'Or",
+            "Revived John Travolta career",
+            "Non-linear narrative structure"
+          ],
+          production: {
+            studio: "Miramax",
+            director: "Quentin Tarantino",
+            budget: 8_000_000,
+            box_office: 213_900_000
+          },
+          released_at: Time.new(1994, 10, 14),
+          updated_at: Time.utc(2025, 1, 15, 10, 30)
+        }
+      }
+    end
+
     context "when version is 1" do
       let(:version) { "1" }
 
@@ -627,9 +686,11 @@ RSpec.describe Movies::ShowTreaty do
         }
       end
 
+      let(:expected_data) { { movie: nil } }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("1")) }
     end
@@ -645,9 +706,47 @@ RSpec.describe Movies::ShowTreaty do
         }
       end
 
+      let(:expected_data) do
+        {
+          movie: {
+            id: "movie-456",
+            title: "Pulp Fiction",
+            year: 1994,
+            genre: "crime",
+            runtime: 154,
+            plot: "Interconnected criminal stories",
+            rating: 9,
+            cast: [
+              {
+                actor: "John Travolta",
+                character: "Vincent Vega",
+                role_type: "protagonist",
+                lead_role: true
+              },
+              {
+                actor: "Uma Thurman",
+                character: "Mia Wallace",
+                role_type: "supporting",
+                lead_role: true
+              },
+              {
+                actor: "Samuel L. Jackson",
+                character: "Jules Winnfield",
+                role_type: "protagonist",
+                lead_role: true
+              }
+            ],
+            scenes: [
+              { title: "Jack Rabbit Slims", location: "Restaurant", duration: 12 },
+              { title: "Ezekiel 25:17", location: "Apartment", duration: 5 }
+            ]
+          }
+        }
+      end
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("2")) }
     end
@@ -658,16 +757,19 @@ RSpec.describe Movies::ShowTreaty do
       let(:params) do
         {
           api_key: "secret-key-123",
-          id: "movie-789",
+          id: movie_id,
           include_cast: false,
           include_scenes: true,
           include_soundtrack: true
         }
       end
 
+      let(:movie_id) { "movie-789" }
+      let(:expected_data) { data_of_version3 }
+
       it { expect { perform }.not_to raise_error }
 
-      it { expect(perform.data).to be_a(Hash) }
+      it { expect(perform.data).to match(expected_data) }
       it { expect(perform.status).to eq(200) }
       it { expect(perform.version).to eq(Gem::Version.new("3")) }
     end
@@ -678,12 +780,16 @@ RSpec.describe Movies::ShowTreaty do
       let(:params) do
         {
           api_key: "default-key",
-          id: "movie-default"
+          id: movie_id
         }
       end
 
-      it "uses default version 3" do
-        expect { perform }.not_to raise_error
+      let(:movie_id) { "movie-default" }
+      let(:expected_data) { data_of_version3 }
+
+      it "uses default version 3", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end

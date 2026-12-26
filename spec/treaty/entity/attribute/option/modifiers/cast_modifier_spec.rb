@@ -226,8 +226,8 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
       it "raises error for invalid boolean string", :aggregate_failures do
         expect { modifier.transform_value("maybe") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("Cast failed")
-            expect(exception.message).to include("Cannot convert 'maybe' to boolean")
+            expect(exception.message).to eq("Cast failed for attribute 'test_attribute' from 'string' to 'boolean'")
+            expect(exception.cause).to have_attributes(message: "Cannot convert 'maybe' to boolean")
           end
         )
       end

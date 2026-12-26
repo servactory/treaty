@@ -102,13 +102,55 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
     context "when lambda raises an error" do
       let(:option_schema) { { is: ->(**attributes) { attributes.fetch(:missing_key) }, message: nil } }
 
-      it "catches the error and raises Treaty::Exceptions::Validation", :aggregate_failures do
+      it "raises Treaty::Exceptions::Execution and keeps the error as the cause", :aggregate_failures do
         expect { modifier.transform_value(nil, {}) }.to(
-          raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("Computed failed for attribute 'test_attribute'")
-            expect(exception.message).to include("key not found")
+          raise_error(Treaty::Exceptions::Execution) do |exception|
+            expect(exception.message).to eq("Computed failed for attribute 'test_attribute'")
+            expect(exception.cause).to be_a(KeyError)
           end
         )
+      end
+    end
+
+    context "when lambda raises an error that has a status in Rails" do
+      let(:option_schema) { { is: ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Rate" }, message: nil } }
+
+      it "raises a rejection with that status" do
+        expect { modifier.transform_value(nil, {}) }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Rejection)
+            .and(having_attributes(message: "Request rejected: Not Found", status: 404))
+        )
+      end
+    end
+
+    context "when lambda raises an error and the message lambda returns nil" do
+      let(:option_schema) { { is: ->(**) { raise "No rate" }, message: ->(**) {} } }
+
+      it "raises a validation error with the usual message" do
+        expect { modifier.transform_value(nil, {}) }.to raise_error(
+          Treaty::Exceptions::Validation,
+          "Computed failed for attribute 'test_attribute'"
+        )
+      end
+    end
+
+    context "when lambda names one field and params of a controller have string keys" do
+      let(:option_schema) { { is: ->(user:) { user }, message: nil } }
+
+      it "passes the field as it came" do
+        user = { name: "Ann" }.with_indifferent_access
+
+        expect(modifier.transform_value(nil, { user:, page: 1 }.with_indifferent_access))
+          .to be_a(ActiveSupport::HashWithIndifferentAccess).and(eq(user))
+      end
+    end
+
+    context "when a name is there as a symbol and as a string" do
+      let(:option_schema) { { is: ->(id:) { id }, message: nil } }
+
+      it "passes the value of the symbol whichever comes first", :aggregate_failures do
+        expect(modifier.transform_value(nil, { :id => "symbol", "id" => "string" })).to eq("symbol")
+        expect(modifier.transform_value(nil, { "id" => "string", :id => "symbol" })).to eq("symbol")
       end
     end
 

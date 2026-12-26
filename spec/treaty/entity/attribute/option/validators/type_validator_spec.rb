@@ -417,5 +417,35 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::TypeValidator do
         )
       end
     end
+
+    context "with a hash of Rails" do
+      let(:attribute_type) { :string }
+
+      it "names it Hash in the message" do
+        expect { validator.validate_value!({ name: "Ann" }.with_indifferent_access) }.to raise_error(
+          Treaty::Exceptions::Validation,
+          "Attribute 'test_attribute' must be a String, got Hash"
+        )
+      end
+    end
+  end
+
+  describe ".match?" do
+    {
+      integer: [1, "1"],
+      string: ["Hello", :hello],
+      boolean: [false, "false"],
+      object: [{}, []],
+      array: [[], {}],
+      date: [Date.new(2025, 1, 15), DateTime.new(2025, 1, 15)],
+      time: [Time.utc(2025, 1, 15).in_time_zone("Asia/Tokyo"), Date.new(2025, 1, 15)],
+      datetime: [DateTime.new(2025, 1, 15), Date.new(2025, 1, 15)]
+    }.each do |type, (accepted, rejected)|
+      it "accepts #{accepted.inspect}, but not #{rejected.inspect} and nil for #{type}", :aggregate_failures do
+        expect(described_class.match?(type, accepted)).to be(true)
+        expect(described_class.match?(type, rejected)).to be(false)
+        expect(described_class.match?(type, nil)).to be(false)
+      end
+    end
   end
 end

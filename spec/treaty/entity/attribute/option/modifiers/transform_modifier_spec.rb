@@ -66,9 +66,46 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       it "catches the error and raises Treaty::Exceptions::Validation", :aggregate_failures do
         expect { modifier.transform_value("test") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("Transform failed for attribute 'test_attribute'")
-            expect(exception.message).to include("undefined method")
+            expect(exception.message).to eq("Transform failed for attribute 'test_attribute'")
+            expect(exception.cause).to be_a(NoMethodError)
           end
+        )
+      end
+    end
+
+    context "when lambda raises an error that has a status in Rails" do
+      let(:option_schema) { { is: ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }, message: nil } }
+
+      it "raises a rejection with that status" do
+        expect { modifier.transform_value("1") }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Rejection)
+            .and(having_attributes(message: "Request rejected: Not Found", status: 404))
+        )
+      end
+    end
+
+    context "when lambda calls a contract that rejects the value" do
+      let(:option_schema) do
+        contract = build_contract(request: proc { string :title, :required })
+
+        { is: ->(value:) { contract.request({ title: value }) }, message: nil }
+      end
+
+      it "raises a validation error with a text of its own" do
+        expect { modifier.transform_value("") }.to raise_error(
+          Treaty::Exceptions::Validation,
+          "Transform failed for attribute 'test_attribute'"
+        )
+      end
+    end
+
+    context "when lambda raises an error and the message lambda returns nil" do
+      let(:option_schema) { { is: ->(**) { raise "Out of stock" }, message: ->(**) {} } }
+
+      it "uses the usual message" do
+        expect { modifier.transform_value("test") }.to raise_error(
+          Treaty::Exceptions::Validation,
+          "Transform failed for attribute 'test_attribute'"
         )
       end
     end

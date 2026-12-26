@@ -101,6 +101,32 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       end
     end
 
+    context "when Proc raises an error" do
+      let(:option_schema) { { is: -> { raise "No settings" }, message: nil } }
+
+      it "raises Treaty::Exceptions::Execution and keeps the error as the cause" do
+        expect { modifier.transform_value(nil) }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Execution).and(
+            having_attributes(
+              message: "Default failed for attribute 'limit'",
+              cause: having_attributes(message: "No settings")
+            )
+          )
+        )
+      end
+    end
+
+    context "when Proc raises an error that has a status in Rails" do
+      let(:option_schema) { { is: -> { raise ActiveRecord::RecordNotFound, "Couldn't find Plan" }, message: nil } }
+
+      it "raises a rejection with that status" do
+        expect { modifier.transform_value(nil) }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Rejection)
+            .and(having_attributes(message: "Request rejected: Not Found", status: 404))
+        )
+      end
+    end
+
     context "when value is not nil" do
       let(:option_schema) { { is: 12, message: nil } }
 

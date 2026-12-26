@@ -145,8 +145,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid UUID", :aggregate_failures do
         expect { validator.validate_value!("not-a-uuid") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-uuid")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid uuid format")
           end
         )
       end
@@ -173,8 +172,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid email", :aggregate_failures do
         expect { validator.validate_value!("not-an-email") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-an-email")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid email format")
           end
         )
       end
@@ -250,8 +248,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid date", :aggregate_failures do
         expect { validator.validate_value!("not-a-date") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-date")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid date format")
           end
         )
       end
@@ -272,8 +269,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid datetime", :aggregate_failures do
         expect { validator.validate_value!("not-a-datetime") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-datetime")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid datetime format")
           end
         )
       end
@@ -295,8 +291,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid time", :aggregate_failures do
         expect { validator.validate_value!("not-a-time") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-time")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid time format")
           end
         )
       end
@@ -320,8 +315,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       it "rejects invalid duration", :aggregate_failures do
         expect { validator.validate_value!("not-a-duration") }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-duration")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid duration format")
           end
         )
       end

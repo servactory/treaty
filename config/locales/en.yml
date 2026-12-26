@@ -12,23 +12,23 @@ en:
         type:
           unknown_type: "Unknown type '%{type}' for attribute '%{attribute}'. Allowed types: %{allowed}"
           mismatch:
-            integer: "Attribute '%{attribute}' must be an Integer, got %{actual}"
-            string: "Attribute '%{attribute}' must be a String, got %{actual}"
-            boolean: "Attribute '%{attribute}' must be a Boolean (true or false), got %{actual}"
-            object: "Attribute '%{attribute}' must be a Hash (object), got %{actual}"
-            array: "Attribute '%{attribute}' must be an Array, got %{actual}"
-            date: "Attribute '%{attribute}' must be a Date, got %{actual}"
-            time: "Attribute '%{attribute}' must be a Time, got %{actual}"
-            datetime: "Attribute '%{attribute}' must be a DateTime, got %{actual}"
+            integer: "Attribute '%{attribute}' must be an Integer, got %{actual_type}"
+            string: "Attribute '%{attribute}' must be a String, got %{actual_type}"
+            boolean: "Attribute '%{attribute}' must be a Boolean (true or false), got %{actual_type}"
+            object: "Attribute '%{attribute}' must be a Hash (object), got %{actual_type}"
+            array: "Attribute '%{attribute}' must be an Array, got %{actual_type}"
+            date: "Attribute '%{attribute}' must be a Date, got %{actual_type}"
+            time: "Attribute '%{attribute}' must be a Time, got %{actual_type}"
+            datetime: "Attribute '%{attribute}' must be a DateTime, got %{actual_type}"
 
         inclusion:
           invalid_schema: "Option 'inclusion' for attribute '%{attribute}' must have a non-empty array of allowed values"
-          not_included: "Attribute '%{attribute}' must be one of: %{allowed}. Got: '%{value}'"
+          not_included: "Attribute '%{attribute}' must be one of: %{allowed_values}. Got: '%{value}'"
 
         format:
           type_mismatch: "Option 'format' for attribute '%{attribute}' can only be used with String type. Current type: %{type}"
           unknown_format: "Unknown format '%{format_name}' for attribute '%{attribute}'. Allowed formats: %{allowed}"
-          mismatch: "Attribute '%{attribute}' has invalid %{format_name} format: '%{value}'"
+          mismatch: "Attribute '%{attribute}' has invalid %{format_name} format"
 
         # Nested structures validation
         nested:
@@ -45,7 +45,7 @@ en:
       # Attribute options
       options:
         unknown: "Unknown options for attribute '%{attribute}': %{unknown}. Known options: %{known}"
-        message_evaluation_error: "Custom message evaluation failed for attribute '%{attribute}': %{error}"
+        message_evaluation_error: "Custom message evaluation failed for attribute '%{attribute}'"
 
       # Attribute modifiers
       modifiers:
@@ -54,18 +54,21 @@ en:
 
         transform:
           invalid_type: "Option 'transform' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
-          execution_error: "Transform failed for attribute '%{attribute}': %{error}"
+          execution_error: "Transform failed for attribute '%{attribute}'"
 
         computed:
           invalid_type: "Option 'computed' for attribute '%{attribute}' must be a Proc or Lambda. Got: %{type}"
-          execution_error: "Computed failed for attribute '%{attribute}': %{error}"
+          execution_error: "Computed failed for attribute '%{attribute}'"
+
+        default:
+          execution_error: "Default failed for attribute '%{attribute}'"
 
         cast:
           invalid_type: "Option 'cast' for attribute '%{attribute}' must be a Symbol. Got: %{type}"
           source_not_supported: "Option 'cast' for attribute '%{attribute}' cannot be used with type '%{source_type}'. Casting is only supported for: %{allowed}"
           target_not_supported: "Option 'cast' for attribute '%{attribute}' cannot cast to '%{target_type}'. Supported target types: %{allowed}"
           conversion_not_supported: "Option 'cast' for attribute '%{attribute}' does not support conversion from '%{from}' to '%{to}'"
-          conversion_error: "Cast failed for attribute '%{attribute}' from '%{from}' to '%{to}'. Value: '%{value}'. Error: %{error}"
+          conversion_error: "Cast failed for attribute '%{attribute}' from '%{from}' to '%{to}'"
 
       # Attribute conditionals
       conditionals:

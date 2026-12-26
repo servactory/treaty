@@ -5,25 +5,27 @@ module Treaty
     module Attribute
       module Option
         module Validators
-          # Validates that attribute value is included in allowed set.
+          # The `in:` option: the value must be one of the list. `inclusion:` is another name for it.
           #
-          # ## Usage Examples
+          # The list is an `Array` with at least one element. Values are compared with `==`, so for a `string` write
+          # strings, not symbols. `nil` is not checked, {RequiredValidator} decides about it. An empty string is checked
+          # like any other value.
           #
-          # Simple mode:
-          #   string :provider, in: %w[twitter linkedin github]
+          # The value is checked as it came, before `transform:` and `cast:`: `" draft "` is not `"draft"`. The usual
+          # text shows both the list and the value.
           #
-          # Advanced mode:
-          #   string :provider, inclusion: { in: %w[twitter linkedin github], message: "Invalid provider" }
+          # @example
+          #   string :status, in: %w[draft published]
+          #   integer :per_page, in: { in: [10, 50], message: "Choose 10 or 50" }
           #
-          # ## Advanced Mode
+          #   # { "status": "archived", "per_page": 10 }
+          #   # raises Validation: Attribute 'status' must be one of: draft, published. Got: 'archived'
           #
-          # Uses `:in` as the value key (instead of default `:is`).
-          # Schema format: `{ in: [...], message: nil }`
+          #   # { "status": "draft", "per_page": 20 }
+          #   # raises Validation: Choose 10 or 50
           class InclusionValidator < Treaty::Entity::Attribute::Option::Base
-            # Validates that allowed values are provided as non-empty array
-            #
-            # @raise [Treaty::Exceptions::Validation] If allowed values are not valid
             # @return [void]
+            # @raise [Exceptions::Validation] if the list is not an `Array` or is empty
             def validate_schema!
               allowed_values = option_value
 
@@ -36,55 +38,24 @@ module Treaty
                     )
             end
 
-            # Validates that value is included in allowed set
-            # Skips validation for nil values (handled by RequiredValidator)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not in allowed set
+            # @param value [Object]
             # @return [void]
+            # @raise [Exceptions::Validation] if the value is not in the list
             def validate_value!(value)
-              return if value.nil? # Inclusion validation doesn't check for nil, required does.
+              return if value.nil?
 
               allowed_values = option_value
 
               return if allowed_values.include?(value)
 
-              attributes = {
-                attribute: @attribute_name,
-                value:,
-                allowed_values:
-              }
-
-              message = resolve_custom_message(**attributes) || default_message(**attributes)
-
-              raise Treaty::Exceptions::Validation, message
+              reject!("treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
             end
 
             protected
 
-            # Returns the value key for inclusion validator
-            # Uses :in instead of default :is
-            #
-            # @return [Symbol] The value key (:in)
+            # @return [Symbol]
             def value_key
               :in
-            end
-
-            private
-
-            # Generates default error message with allowed values using I18n
-            #
-            # @param attribute [Symbol] The attribute name
-            # @param value [Object] The actual value that failed validation
-            # @param allowed_values [Array] Array of allowed values
-            # @return [String] Default error message
-            def default_message(attribute:, value:, allowed_values:)
-              I18n.t(
-                "treaty.attributes.validators.inclusion.not_included",
-                attribute:,
-                allowed: allowed_values.join(", "),
-                value:
-              )
             end
           end
         end

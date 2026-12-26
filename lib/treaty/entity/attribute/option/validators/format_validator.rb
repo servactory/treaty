@@ -10,15 +10,15 @@ module Treaty
           # - `:uuid` - a UUID of any version, in upper or lower case
           # - `:email` - an address that an HTML email field accepts; `ann@localhost` is one
           # - `:password` - 8 to 16 characters, among them a digit and a lowercase and an uppercase Latin letter
-          # - `:date` - what `Date.parse` reads, such as `2025-01-15`
-          # - `:datetime` - what `DateTime.parse` reads, such as `2025-01-15T10:30:00Z`
-          # - `:time` - what `Time.parse` reads, such as `10:30`, `10:30:00` or `10:30 AM`
+          # - `:date` - ISO 8601, such as `2025-01-15`; a time after the date is allowed
+          # - `:datetime` - ISO 8601, such as `2025-01-15T10:30:00Z`, or with a space instead of `T`; the time may be
+          #   left out
+          # - `:time` - `10:30`, `10:30:00` or `10:30 AM`, or the same as for `:datetime`
           # - `:duration` - ISO 8601, such as `PT1H30M`; `1 hour` is not accepted
           # - `:boolean` - `true`, `false`, `1` or `0`, in upper or lower case
           #
           # The format is checked before `transform:` and `cast:`, and the value stays a string unless `cast:`
-          # converts it. `nil` and a string that is empty or has only spaces are not checked, {RequiredValidator}
-          # decides about them.
+          # converts it. `nil` and an empty string are not checked, {RequiredValidator} decides about them.
           #
           # @example
           #   string :email, format: :email
@@ -53,42 +53,38 @@ module Treaty
                 validator: lambda do |value|
                   ActiveSupport::Duration.parse(value)
                   true
-                rescue StandardError
+                rescue ActiveSupport::Duration::ISO8601Parser::ParsingError
                   false
                 end
               },
               date: {
                 pattern: nil,
-                validator: lambda do |value|
-                  Date.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:date, value) }
               },
               datetime: {
                 pattern: nil,
-                validator: lambda do |value|
-                  DateTime.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:datetime, value) }
               },
               time: {
                 pattern: nil,
-                validator: lambda do |value|
-                  Time.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:time, value) }
               },
               boolean: {
                 pattern: BOOLEAN_PATTERN,
                 validator: nil
               }
             }.freeze
+
+            class << self
+              private
+
+              def iso8601?(kind, value)
+                Tools::Iso8601.public_send(kind, value)
+                true
+              rescue ArgumentError
+                false
+              end
+            end
 
             # @return [void]
             # @raise [Exceptions::Validation] if the attribute is not a `string` or there is no such format
@@ -120,7 +116,7 @@ module Treaty
             # @return [void]
             # @raise [Exceptions::Base] if the value has another format
             def validate_value!(value, scope)
-              return if value.to_s.strip.empty?
+              return if value.nil? || value.empty?
 
               format_name = option_value
 

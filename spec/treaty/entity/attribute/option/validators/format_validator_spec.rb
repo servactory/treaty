@@ -137,9 +137,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
         expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "accepts empty string", :aggregate_failures do
+      it "accepts an empty string but not spaces", :aggregate_failures do
         expect { validator.validate_value!("", build_scope) }.not_to raise_error
-        expect { validator.validate_value!("   ", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("   ", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
       end
 
       it "rejects invalid UUID", :aggregate_failures do
@@ -236,9 +236,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
         expect { validator.validate_value!("2024-12-31", build_scope) }.not_to raise_error
       end
 
-      it "accepts various date formats", :aggregate_failures do
-        expect { validator.validate_value!("15/01/2025", build_scope) }.not_to raise_error  # DD/MM/YYYY
-        expect { validator.validate_value!("2025/01/15", build_scope) }.not_to raise_error  # YYYY/MM/DD
+      it "rejects dates that are not in ISO 8601", :aggregate_failures do
+        expect { validator.validate_value!("15/01/2025", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
+        expect { validator.validate_value!("2025/01/15", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
       end
 
       it "accepts nil" do

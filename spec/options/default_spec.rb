@@ -41,6 +41,42 @@ RSpec.describe "The default option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "with a value that can be changed" do
+    let(:declaration) do
+      proc do
+        array(:tags, :optional, default: []) { string :_self }
+        object :meta, :optional, type: Hash, default: { kind: +"note", links: [{ rel: "self" }] }
+        string :status, :optional, default: +"draft"
+      end
+    end
+
+    def change(data)
+      data[:tags] << "ruby"
+      data[:meta][:kind] << "book"
+      data[:meta][:links].first[:rel] = "next"
+      data[:status] << "ed"
+    end
+
+    %i[request response].each do |side|
+      it "gives the next #{side} the value from the contract" do
+        contract = build_contract(side => declaration)
+        change(contract.through(side, {}))
+
+        expect(contract.through(side, {}))
+          .to eq(tags: [], meta: { kind: "note", links: [{ rel: "self" }] }, status: "draft")
+      end
+    end
+  end
+
+  describe "with an object of another class" do
+    it "gives the same object every time" do
+      plan = Struct.new(:name).new("free")
+      contract = build_contract(request: proc { string :plan, :optional, default: plan })
+
+      expect(Array.new(2) { contract.request({})[:plan] }).to all(be(plan))
+    end
+  end
+
   describe "with the value false" do
     it_behaves_like "an option on every level", :boolean, { default: false, required: false },
                     passes: { nil => false, true => true }

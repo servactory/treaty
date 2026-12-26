@@ -50,6 +50,12 @@ module Treaty
           @processors.each_value(&:validate_schema!)
         end
 
+        # @param value [Object] what was sent for the attribute
+        # @return [Object, nil] the value both passes work with, `nil` for an empty string that `cast:` cannot convert
+        def incoming_value(value)
+          @cast ? @cast.incoming_value(value) : value
+        end
+
         # Checks what was sent. A value that `cast:` cannot convert is rejected here as well, unless `transform:` is
         # going to change it first.
         #

@@ -18,6 +18,11 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
                       passes: { LevelCatalog::ABSENT => "not set" }, levels: LevelCatalog.names - [:self]
     end
 
+    describe "cast, with an empty string" do
+      it_behaves_like "an option on every level", :string, { cast: :integer, default: 1, required: false },
+                      passes: { "" => 1 }
+    end
+
     describe "transform that returns nil" do
       it_behaves_like "an option on every level", :string,
                       { transform: ->(**) {}, default: "draft", required: false }, passes: { "Hello" => "draft" }
@@ -40,6 +45,7 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
       it_behaves_like "an option on every level", :string,
                       { required: { is: true, message: "Enter a number" }, cast: :integer },
                       passes: { "42" => 42 }, rejects: [""], message: "Enter a number"
+      it_behaves_like "an option on every level", :string, { required: false, cast: :integer }, passes: { "" => nil }
     end
 
     describe "transform that returns nil" do
@@ -72,6 +78,8 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
     describe "cast, which gets the value after the check" do
       it_behaves_like "an option on every level", :string, { in: %w[10], cast: :integer },
                       passes: { "10" => 10 }, rejects: ["11"]
+      it_behaves_like "an option on every level", :string, { in: %w[10], cast: :integer, required: false },
+                      passes: { "" => nil }, levels: %i[root]
     end
   end
 
@@ -129,10 +137,45 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
+    { time: Time, datetime: DateTime }.each do |type, received_class|
+      it "gives #{received_class} with the same offset if transform returns a time with a zone for a cast to #{type}" do
+        transform = ->(value:) { Time.iso8601(value).in_time_zone("Asia/Tokyo") }
+        contract = build_contract(request: proc { string :field, transform:, cast: type })
+
+        expect(contract.request({ field: "2025-01-15T10:30:00Z" })).to match(
+          field: an_instance_of(received_class).and(having_attributes(iso8601: "2025-01-15T19:30:00+09:00"))
+        )
+      end
+    end
+
+    describe "with a transform that returns a number for a cast to an integer" do
+      it_behaves_like "an option on every level", :string, { transform: ->(value:) { value.to_f }, cast: :integer },
+                      passes: { "4.5" => 4 }, levels: %i[root]
+    end
+
+    describe "with an empty string, which transform does not get" do
+      it_behaves_like "an option on every level", :string,
+                      { transform: ->(value:) { "#{value}0" }, cast: :integer, required: false },
+                      passes: { "" => nil, "1" => 10 }, levels: %i[root]
+    end
+
     describe "with a transform that returns an array" do
       it_behaves_like "an option on every level", :string,
                       { transform: ->(value:) { value.split(",") }, cast: { to: :integer, message: "Enter a number" } },
                       rejects: ["1,2"], message: "Enter a number"
+    end
+
+    describe "with a transform that returns an object with a call method" do
+      it "rejects the request with the text of the object and does not call it", :aggregate_failures do
+        callable = instance_double(Proc, call: "no", to_s: "callable")
+        contract = build_contract(request: proc { string :field, transform: ->(**) { callable }, cast: :boolean })
+
+        expect { contract.request({ field: "yes" }) }
+          .to raise_with_status(
+            Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'field' from 'string' to 'boolean'"
+          ).caused_by(ArgumentError, "Cannot convert 'callable' to boolean")
+        expect(callable).not_to have_received(:call)
+      end
     end
 
     describe "with a transform that returns a value without the method cast calls" do

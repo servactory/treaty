@@ -171,17 +171,17 @@ module Treaty
             I18n.t(
               key,
               attribute: scope.path_to(@attribute_name),
-              **details.transform_values { |detail| text_of(detail) }
+              **texts_of(details)
             )
           end
 
           # I18n calls whatever responds to `call`, so it gets only strings.
+          def texts_of(details)
+            details.transform_values { |detail| text_of(detail) }
+          end
+
           def text_of(detail)
-            case detail
-            when Array then detail.join(", ")
-            when Class then detail <= Hash ? "Hash" : detail.to_s
-            else detail.to_s
-            end
+            detail.is_a?(Class) && detail <= Hash ? "Hash" : detail.to_s
           end
         end
       end

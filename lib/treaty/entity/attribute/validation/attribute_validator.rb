@@ -43,7 +43,7 @@ module Treaty
           def validate_value!(scope)
             return if @options.computed
 
-            value = value_from(scope)
+            value = @options.incoming_value(value_from(scope))
             return if value.nil? && @options.default
 
             @options.validate_value!(value, scope)

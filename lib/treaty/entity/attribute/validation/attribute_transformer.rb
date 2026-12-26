@@ -54,7 +54,7 @@ module Treaty
           end
 
           def sent_value(scope)
-            value = scope.read(@attribute)
+            value = @options.incoming_value(scope.read(@attribute))
             return value if absent?(value)
 
             value = @block.transform(scope.nested(@attribute)) if @block

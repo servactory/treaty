@@ -81,7 +81,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
 
         expect(build_contract(side => declaration).through(side, { ids: [1, 2] })).to eq(ids: [1, 2])
         expect(build_contract(side => declaration)).to public_send(rejection, { ids: [1] })
-          .with_message(a_string_ending_with("Attribute 'ids' must be one of: 1, 2, 3. Got: '1'"))
+          .with_message(a_string_ending_with("Attribute 'ids' must be one of: [1, 2], [3]. Got: '[1]'"))
       end
     end
   end

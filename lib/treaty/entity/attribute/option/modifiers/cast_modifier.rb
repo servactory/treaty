@@ -10,20 +10,26 @@ module Treaty
           #
           # - `integer` to `string`, to `boolean` (`0` is `false`, any other number `true`), and to `date`, `time` and
           #   `datetime` (seconds since the Unix epoch)
-          # - `string` to `integer`, to `date`, `time` and `datetime`, and to `boolean`: `true`, `1`, `yes`, `on` and
-          #   `false`, `0`, `no`, `off` in any case
+          # - `string` to `integer`: a sign and decimal digits, `"010"` is `10`; to `date`, `time` and `datetime`:
+          #   what the `format:` of the same name accepts; and to `boolean`: `true`, `1`, `yes`, `on` and `false`, `0`,
+          #   `no`, `off` in any case
           # - `boolean` to `string` and to `integer`, `1` or `0`
           # - `date`, `time` and `datetime` to one another, to `string` (ISO 8601) and to `integer` (seconds since
           #   the Unix epoch)
           #
-          # Each of these types can be cast to itself, the value stays as it is. `object` and `array` cannot be cast.
+          # Each of these types can be cast to itself. `object` and `array` cannot be cast.
           #
-          # `nil` stays `nil`. An empty string is not a number, a date or a boolean, so it is rejected like any other
-          # value that cannot be converted: in a request with {Exceptions::Validation}, in a response with
-          # {Exceptions::Execution}, both with the original exception in `cause`.
+          # The results are `Date`, `Time` and `DateTime`, never `ActiveSupport::TimeWithZone`. A value with an offset
+          # keeps it. A value without one, such as a date, a number or `"2025-01-15T10:30:00"`, is in `Time.zone`.
+          # A date becomes midnight, and a time without a date, `"10:30"`, is today.
           #
-          # The cast runs after all checks and after `transform:`. If `transform:` has already returned a value of
-          # the target type, the value stays as it is.
+          # `nil` stays `nil`. An empty string sent for a `string` counts as `nil`, unless the cast is to `string`:
+          # an optional attribute is then `nil` or its `default:`. Any other value that cannot be converted is rejected:
+          # in a request with {Exceptions::Validation}, in a response with {Exceptions::Execution}, both with
+          # the original exception in `cause`.
+          #
+          # The cast runs after all checks and after `transform:`, which may have returned a value of the target type
+          # already.
           #
           # @example
           #   string :starts_on, cast: :date
@@ -43,17 +49,17 @@ module Treaty
                 integer: ->(value:) { value },
                 string: ->(value:) { value.to_s },
                 boolean: ->(value:) { value != 0 },
-                date: ->(value:) { Time.at(value).to_date },
-                time: ->(value:) { Time.at(value) },
-                datetime: ->(value:) { Time.at(value).to_datetime }
+                date: ->(value:) { Tools::Iso8601.zone.at(value).to_date },
+                time: ->(value:) { time_from(Tools::Iso8601.zone.at(value)) },
+                datetime: ->(value:) { Tools::Iso8601.zone.at(value).to_datetime }
               },
               string: {
                 string: ->(value:) { value },
-                integer: ->(value:) { Integer(value) },
+                integer: ->(value:) { parse_integer(value) },
                 boolean: ->(value:) { parse_boolean(value) },
-                date: ->(value:) { Date.parse(value) },
-                time: ->(value:) { Time.parse(value) },
-                datetime: ->(value:) { DateTime.parse(value) }
+                date: ->(value:) { Tools::Iso8601.date(value) },
+                time: ->(value:) { Tools::Iso8601.time(value) },
+                datetime: ->(value:) { Tools::Iso8601.datetime(value) }
               },
               boolean: {
                 boolean: ->(value:) { value },
@@ -63,23 +69,23 @@ module Treaty
               date: {
                 date: ->(value:) { value },
                 string: ->(value:) { value.iso8601 },
-                integer: ->(value:) { value.to_time.to_i },
-                time: ->(value:) { value.to_time },
-                datetime: ->(value:) { value.to_datetime }
+                integer: ->(value:) { midnight_of(value).to_i },
+                time: ->(value:) { time_from(midnight_of(value)) },
+                datetime: ->(value:) { midnight_of(value).to_datetime.gregorian }
               },
               time: {
-                time: ->(value:) { value },
+                time: ->(value:) { time_from(value) },
                 string: ->(value:) { value.iso8601 },
                 integer: ->(value:) { value.to_i },
                 date: ->(value:) { value.to_date },
                 datetime: ->(value:) { value.to_datetime }
               },
               datetime: {
-                datetime: ->(value:) { value },
+                datetime: ->(value:) { value.to_datetime },
                 string: ->(value:) { value.iso8601 },
                 integer: ->(value:) { value.to_i },
                 date: ->(value:) { value.to_date },
-                time: ->(value:) { value.to_time }
+                time: ->(value:) { time_from(value) }
               }
             }.each_value(&:freeze).freeze
             private_constant :CONVERSIONS
@@ -87,13 +93,38 @@ module Treaty
             class << self
               private
 
+              def parse_integer(value)
+                # `transform:` may have returned a number of another class.
+                return Integer(value) unless value.is_a?(String)
+
+                number = Integer(value, 10)
+                # Even with the base Ruby reads "1_000" and "0d10".
+                reject_value!(value, :integer) if value.match?(/[_d]/i)
+
+                number
+              end
+
               def parse_boolean(value)
                 normalized = value.to_s.downcase.strip
 
                 return true if %w[true 1 yes on].include?(normalized)
                 return false if %w[false 0 no off].include?(normalized)
 
-                raise ArgumentError, "Cannot convert '#{value}' to boolean"
+                reject_value!(value, :boolean)
+              end
+
+              def reject_value!(value, type)
+                # I18n calls whatever responds to `call`, and `transform:` may have returned such an object.
+                raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value: value.to_s, type:)
+              end
+
+              def midnight_of(date)
+                date.in_time_zone(Tools::Iso8601.zone)
+              end
+
+              # `to_time` would depend on a setting of the application and could give the zone of the server.
+              def time_from(value)
+                value.instance_of?(Time) ? value : value.getlocal(value.utc_offset)
               end
             end
 
@@ -144,14 +175,21 @@ module Treaty
                     )
             end
 
+            # @param value [Object] what was sent for the attribute
+            # @return [Object, nil] the value to check and to convert: `nil` in place of an empty string that has no
+            #   meaning in the target type
+            def incoming_value(value)
+              value == "" && @attribute_type == :string && option_value != :string ? nil : value
+            end
+
             # @param value [Object]
             # @param scope [Validation::Scope]
             # @return [Object, nil] the converted value, `nil` for `nil`
             # @raise [Exceptions::Base] if the value cannot be converted
             def transform_value(value, scope)
-              return value if value.nil? || converted?(value)
+              return value if value.nil?
 
-              CONVERSIONS.dig(@attribute_type, option_value).call(value:)
+              CONVERSIONS.dig(type_of(value), option_value).call(value:)
             rescue StandardError => e
               reject_conversion!(scope, value, e)
             end
@@ -176,11 +214,9 @@ module Treaty
               )
             end
 
-            # A `TimeWithZone` is both a `time` and a `datetime`, so the type that was sent comes first.
-            def converted?(value)
-              types = Validators::TypeValidator
-
-              !types.match?(@attribute_type, value) && types.match?(option_value, value)
+            # The type of the attribute, unless `transform:` has already returned the target type.
+            def type_of(value)
+              Validators::TypeValidator.match?(option_value, value) ? option_value : @attribute_type
             end
 
             def conversion_supported?(from_type, to_type)

@@ -7,12 +7,13 @@ module Treaty
         module Modifiers
           # The `default:` option: the value of an attribute that was not sent or is `nil`.
           #
-          # An empty string, an empty array and `false` are values, the default does not replace them.
+          # An empty array and `false` are values, the default does not replace them. So is an empty string, unless
+          # `cast:` turns it into `nil`.
           #
           # A lambda gets no arguments and runs every time the default is needed. Use one for a value that differs from
-          # request to request, such as the current time, and for an array or a hash: a constant is the same object in
-          # all requests, so a service that changes it changes the default. Only a `Proc` is called, any other object
-          # is the value itself.
+          # request to request, such as the current time. Only a `Proc` is called, any other object is the value itself.
+          # A string, an array and a hash are copied every time, together with those inside them, so a service can
+          # change what it gets. An object of any other class is the same in all requests.
           #
           # The default is applied after `transform:` and `cast:`, so write it in the type they give. It is not
           # checked, with two exceptions. For an object or an array it goes through the block, which fills in
@@ -38,7 +39,7 @@ module Treaty
             # @raise [Exceptions::Base] if the lambda fails
             def transform_value(value, scope)
               return value unless value.nil?
-              return option_value unless option_value.is_a?(Proc)
+              return copy_of(option_value) unless option_value.is_a?(Proc)
 
               run(scope, "treaty.attributes.modifiers.default.execution_error", {})
             end
@@ -48,6 +49,18 @@ module Treaty
             #   the author of the contract
             def scope_for(scope)
               scope.with_fault(Treaty::Exceptions::Definition, "treaty.attributes.modifiers.default.attribute_error")
+            end
+
+            private
+
+            # `deep_dup` would also copy other objects, and a copy of a record is a new record without an id.
+            def copy_of(value)
+              case value
+              when Hash then value.dup.transform_values! { |nested| copy_of(nested) }
+              when Array then value.map { |nested| copy_of(nested) }
+              when String then value.dup
+              else value
+              end
             end
           end
         end

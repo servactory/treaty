@@ -8,7 +8,8 @@ module Treaty
           # The `transform:` option: a lambda that gets the value and returns the one to use instead.
           #
           # The lambda takes `value:` and runs after all checks and before `cast:`. Its result is not checked and may be
-          # of any type. It is not called for `nil`, but it is for an empty string.
+          # of any type. It is not called for `nil`. It is called for an empty string, unless `cast:` turns that into
+          # `nil`.
           #
           # On an object or an array it gets the value after the attributes of the block have been processed.
           #

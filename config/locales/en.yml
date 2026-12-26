@@ -65,6 +65,7 @@ en:
           target_not_supported: "Option 'cast' for attribute '%{attribute}' cannot cast to '%{target_type}'. Supported target types: %{allowed}"
           conversion_not_supported: "Option 'cast' for attribute '%{attribute}' does not support conversion from '%{from}' to '%{to}'"
           conversion_error: "Cast failed for attribute '%{attribute}' from '%{from}' to '%{to}'"
+          invalid_value: "Cannot convert '%{value}' to %{type}"
 
       # Attribute conditionals
       conditionals:

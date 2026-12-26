@@ -1,0 +1,110 @@
+# frozen_string_literal: true
+
+# Declares small contracts inside examples and shows what passes through them: what the service receives
+# and what the client gets.
+#
+# A side of a contract is an entity or a block. Write the block as a `proc`: Treaty runs it with
+# `instance_eval`, which a lambda without arguments rejects. `self` in it is not the example, so it does not
+# see `let`: use local variables.
+#
+# @example
+#   contract = build_contract(request: proc { string :title }, response: proc { string :id })
+#
+#   contract.request({ title: "Hello", admin: true }) # => { title: "Hello" }
+#   contract.respond({ id: "1", secret: "x" })        # => { id: "1" }
+module ContractHelper
+  # A contract with one version, whose service returns what the example tells it to.
+  class Contract
+    # @return [Array<Hash>] `params` of every call of the service
+    attr_reader :calls
+
+    # @param treaty [Class] a subclass of {Treaty::Action::Base}
+    # @param request [Proc, Class]
+    # @param response [Proc, Class]
+    def initialize(treaty, request:, response:)
+      @treaty = treaty
+      @calls = []
+
+      declare(request, response, service)
+    end
+
+    # @param params [Hash] what the client sends
+    # @param returns [Hash] what the service returns
+    # @return [Treaty::Action::Result]
+    def call(params: {}, returns: {})
+      @returns = returns
+      @treaty.call!(version: "1", params:)
+    end
+
+    # @param params [Hash] what the client sends
+    # @return [Hash] what the service receives
+    def request(params)
+      call(params:)
+      calls.last
+    end
+
+    # @param data [Hash] what the service returns
+    # @return [Hash] what the client gets
+    def respond(data)
+      call(returns: data).data
+    end
+
+    # @return [Boolean]
+    def called?
+      calls.any?
+    end
+
+    private
+
+    def service
+      lambda do |params:|
+        @calls << params
+        @returns
+      end
+    end
+
+    def declare(request_side, response_side, service)
+      @treaty.class_eval do
+        version 1 do
+          request_side.is_a?(Class) ? request(request_side) : request(&request_side)
+          response_side.is_a?(Class) ? response(200, response_side) : response(200, &response_side)
+          delegate_to service
+        end
+      end
+    end
+  end
+
+  UNUSED_SIDE = proc { string :unused, :optional }
+  private_constant :UNUSED_SIDE
+
+  # @param request [Proc, Class] a block with attributes or an entity
+  # @param response [Proc, Class] a block with attributes or an entity
+  # @param name [String] the constant the contract is available under until the end of the example
+  # @return [Contract]
+  def build_contract(request: UNUSED_SIDE, response: UNUSED_SIDE, name: "TestTreaty")
+    Contract.new(define_treaty(name), request:, response:)
+  end
+
+  # Defines a contract with any versions, for examples that {#build_contract} does not fit.
+  #
+  # @param name [String] the constant the contract is available under until the end of the example
+  # @yield runs in the class of the contract
+  # @return [Class] a subclass of {Treaty::Action::Base}
+  def define_treaty(name = "TestTreaty", &block)
+    # The class gets its name before its body runs, so that errors of the declaration can show it.
+    stub_const(name, Class.new(Treaty::Action::Base)).tap do |treaty|
+      treaty.class_eval(&block) if block
+    end
+  end
+
+  # @param name [String] the constant the entity is available under until the end of the example
+  # @yield runs in the class of the entity
+  # @return [Class] a subclass of {Treaty::Entity::Base}
+  def define_entity(name = "TestEntity", &block)
+    stub_const(name, Class.new(Treaty::Entity::Base)).tap { |entity| entity.class_eval(&block) }
+  end
+end
+
+RSpec.configure do |config|
+  config.include ContractHelper
+end

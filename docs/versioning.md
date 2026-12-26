@@ -1,729 +1,323 @@
 # Versioning
 
-[← Back to Documentation](./README.md)
+A contract can have several versions side by side, each with its own request, response and service. Every request goes to one of them. This page describes how the version is chosen, which changes need a new one, and how to release a second version and remove the first.
 
-## Overview
-
-This guide covers Treaty's powerful versioning system, allowing multiple API versions to run simultaneously. Learn about version formats, deprecation, version selection, migration strategies, and best practices for evolving your API without breaking existing clients.
-
-## Version Formats
-
-Treaty supports multiple version number formats:
-
-### Numeric Versions
+A contract with two versions. The first one gives the name of the author as a string, the second one as an object:
 
 ```ruby
-version 1 do
-  # Version 1
-end
-
-version 2 do
-  # Version 2
-end
-
-version 3 do
-  # Version 3
-end
-```
-
-### Semantic Versioning
-
-```ruby
-version "1.0.0" do
-  # Version 1.0.0
-end
-
-version "1.1.0" do
-  # Version 1.1.0
-end
-
-version "2.0.0" do
-  # Version 2.0.0
-end
-```
-
-### With Pre-release Labels
-
-```ruby
-version "1.0.0.rc1" do
-  # Release Candidate 1
-end
-
-version [1, 0, 0, :rc2] do
-  # Release Candidate 2
-end
-
-version "2.0.0.beta1" do
-  # Beta 1
-end
-```
-
-### Shorthand Formats
-
-```ruby
-version 1    # Equivalent to 1.0.0
-version 1.5  # Equivalent to 1.5.0
-version "1"  # Equivalent to 1.0.0
-```
-
-## Default Version
-
-Mark one version as default - it will be used when clients don't specify a version:
-
-```ruby
-version 1 do
-  # Not default
-end
-
-version 2 do
-  # Not default
-end
-
-version 3, default: true do
-  # This is the default version
-end
-```
-
-**Best practice:** The default version should be your latest stable version.
-
-## Version Selection
-
-### How Treaty Determines Version
-
-Treaty can determine the version from several sources (in order of priority):
-
-1. **URL parameter** - `?version=3`
-2. **HTTP Header** - `API-Version: 3`
-3. **Accept header** - `Accept: application/vnd.api+json; version=3`
-4. **Default version** - If none specified
-
-### Version Resolution Exceptions
-
-Treaty raises specific exceptions during version resolution:
-
-#### SpecifiedVersionNotFound
-
-Raised when no version is specified and no default version is configured:
-
-```ruby
-class PostsTreaty < ApplicationTreaty
-  version 1 do
-    # No default: true
-  end
-
-  version 2 do
-    # No default: true
-  end
-end
-
-# Client doesn't specify version
-PostsTreaty.call!(version: nil, params: {})
-# => Raises Treaty::Exceptions::SpecifiedVersionNotFound
-# => "Specified version is required for validation"
-```
-
-**HTTP Status:** 400 Bad Request
-
-**Solution:** Define a default version or ensure clients always specify a version.
-
-#### VersionNotFound
-
-Raised when a specific version is requested but doesn't exist:
-
-```ruby
-class PostsTreaty < ApplicationTreaty
-  version 1 do
-    # Version 1 definition
-  end
-
-  version 2, default: true do
-    # Version 2 definition
-  end
-end
-
-# Client requests non-existent version
-PostsTreaty.call!(version: "3", params: {})
-# => Raises Treaty::Exceptions::VersionNotFound
-# => "Version 3 not found in treaty definition"
-```
-
-**HTTP Status:** 404 Not Found
-
-**Solution:** Use an available version or add the requested version to the treaty.
-
-#### Deprecated
-
-Raised when a deprecated version is requested:
-
-```ruby
-class PostsTreaty < ApplicationTreaty
-  version 1 do
-    deprecated true
-  end
-
-  version 2, default: true do
-    # Current version
-  end
-end
-
-# Client requests deprecated version
-PostsTreaty.call!(version: "1", params: {})
-# => Raises Treaty::Exceptions::Deprecated
-# => "Version 1 is deprecated and cannot be used"
-```
-
-**HTTP Status:** 410 Gone
-
-**Solution:** Migrate to a non-deprecated version.
-
-#### VersionDefaultDeprecatedConflict
-
-Raised when a version is configured as both default and deprecated:
-
-```ruby
-class PostsTreaty < ApplicationTreaty
+# app/treaties/posts/show_treaty.rb
+class Posts::ShowTreaty < ApplicationTreaty
   version 1, default: true do
-    deprecated true  # ERROR: Cannot be both default and deprecated
-  end
-end
-```
-
-This is a **configuration error** caught during class loading. A default version must be active and usable - it cannot be deprecated.
-
-**HTTP Status:** 500 Internal Server Error
-
-**Solution:** Choose one of:
-- Remove `default: true` if the version should be deprecated
-- Remove the `deprecated` call if the version should be default
-- Create a new version to be the default, and deprecate the old one
-
-**Valid configurations:**
-
-```ruby
-# Option 1: Default version without deprecation
-version 1, default: true do
-  # No deprecated - valid
-end
-
-# Option 2: Deprecated version without default
-version 1 do
-  deprecated true  # Valid
-end
-
-# Option 3: Separate default and deprecated versions
-version 1 do
-  deprecated true
-end
-
-version 2, default: true do
-  # Current default - valid
-end
-```
-
-#### VersionMultipleDefaults
-
-Raised when multiple versions are marked as default:
-
-```ruby
-class PostsTreaty < ApplicationTreaty
-  version 1, default: true do
-    # First default
-  end
-
-  version 2, default: true do
-    # ERROR: Cannot have multiple defaults
-  end
-end
-```
-
-This is a **configuration error** caught during class loading. Only one version can be the default version.
-
-**HTTP Status:** 500 Internal Server Error
-
-**Solution:** Choose which version should truly be the default and remove `default: true` from all others.
-
-**Valid configuration:**
-
-```ruby
-version 1 do
-  deprecated true  # Old version
-end
-
-version 2 do
-  # Stable version, not default
-end
-
-version 3, default: true do
-  # Only one default - valid
-end
-```
-
-**Best practice:** The newest stable version should typically be the default.
-
-### Exception Handling in Controllers
-
-```ruby
-class ApplicationController < ActionController::API
-  rescue_from Treaty::Exceptions::SpecifiedVersionNotFound,
-              with: :render_version_required
-  rescue_from Treaty::Exceptions::VersionNotFound,
-              with: :render_version_not_found
-  rescue_from Treaty::Exceptions::Deprecated,
-              with: :render_version_deprecated
-  rescue_from Treaty::Exceptions::VersionDefaultDeprecatedConflict,
-              with: :render_config_error
-  rescue_from Treaty::Exceptions::VersionMultipleDefaults,
-              with: :render_config_error
-
-  private
-
-  def render_version_required(exception)
-    render json: {
-      error: exception.message,
-      hint: "Please specify an API version"
-    }, status: :bad_request
-  end
-
-  def render_version_not_found(exception)
-    render json: {
-      error: exception.message,
-      available_versions: extract_available_versions,
-      hint: "Please use one of the available versions"
-    }, status: :not_found
-  end
-
-  def render_version_deprecated(exception)
-    render json: {
-      error: exception.message,
-      hint: "This version is no longer supported. Please upgrade."
-    }, status: :gone
-  end
-
-  def render_config_error(exception)
-    render json: {
-      error: exception.message,
-      hint: "This is a configuration error. Please contact the development team."
-    }, status: :internal_server_error
-  end
-end
-```
-
-### URL Parameter
-
-```bash
-GET /api/posts?version=2
-```
-
-### HTTP Header
-
-```bash
-GET /api/posts
-Headers:
-  API-Version: 2
-```
-
-### Accept Header
-
-```bash
-GET /api/posts
-Headers:
-  Accept: application/vnd.api+json; version=2
-```
-
-## Deprecation
-
-Mark versions as deprecated to warn clients:
-
-### Simple Boolean
-
-```ruby
-version 1 do
-  deprecated true
-  # ... rest of definition
-end
-```
-
-### Block/Lambda
-
-```ruby
-version 1 do
-  deprecated do
-    Time.current > Time.zone.parse("2024-12-31")
-  end
-  # ... rest of definition
-end
-```
-
-### Environment-Based
-
-```ruby
-version 1 do
-  deprecated(lambda do
-    Gem::Version.new(ENV.fetch("RELEASE_VERSION", "0.0.0")) >=
-      Gem::Version.new("3.0.0")
-  end)
-  # ... rest of definition
-end
-```
-
-**When deprecated:**
-- Version still works normally
-- Can trigger warnings/logging
-- Helps clients know to upgrade
-
-## Version Metadata
-
-### Summary
-
-Add human-readable descriptions to versions:
-
-```ruby
-version 1 do
-  summary "Initial release with basic post management"
-end
-
-version 2 do
-  summary "Added category and tags support"
-end
-
-version 3 do
-  summary "Added author information and social links"
-end
-```
-
-## Version Evolution Example
-
-Here's how an API evolves through versions:
-
-```ruby
-class Posts::CreateTreaty < ApplicationTreaty
-  # Version 1: Basic implementation
-  version 1 do
-    summary "Initial release"
-    deprecated true
-
-
-    request { object :post }
-    response(201) { object :post }
-
-    delegate_to Posts::V1::CreateService
-  end
-
-  # Version 2: Added validation and new fields
-  version 2 do
-    summary "Added validation and category support"
-    deprecated(lambda do
-      ENV["APP_VERSION"] >= "3.0"
-    end)
-
-
     request do
+      string :id, cast: :integer
+    end
+
+    response 200 do
       object :post do
         string :title
-        string :content
-        string :category, :optional, in: %w[tech business lifestyle]
+        string :author_name, computed: ->(post:) { post.author.name }
       end
     end
 
-    response 201 do
-      object :post do
-        string :id
-        string :title
-        string :content
-        string :category
-        time :created_at
-      end
-    end
-
-    delegate_to Posts::Stable::CreateService
+    delegate_to Posts::ShowService
   end
 
-  # Version 3: Added author and tags
-  version 3, default: true do
-    summary "Added author information and tags"
-
-
+  version 2 do
     request do
+      string :id, cast: :integer
+    end
+
+    response 200 do
       object :post do
         string :title
-        string :content
-        string :category, in: %w[tech business lifestyle]
-
-        array :tags, :optional do
-          string :_self
-        end
 
         object :author do
           string :name
-          string :email
         end
       end
+    end
+
+    delegate_to Posts::ShowService
+  end
+end
+```
+
+Both versions use one service:
+
+```ruby
+# app/services/posts/show_service.rb
+class Posts::ShowService
+  def self.call(params:)
+    { post: Post.find(params[:id]) }
+  end
+end
+```
+
+## Where the version comes from
+
+Treaty does not look for a version in a request by itself. Until you say where it is, every request gets the default version. Say it in an initializer:
+
+```ruby
+# config/initializers/treaty.rb
+Treaty::Engine.configure do |config|
+  config.version = ->(controller) { controller.request.headers["X-Api-Version"] }
+end
+```
+
+| Request | Answer |
+|---|---|
+| `GET /posts/1` with `X-Api-Version: 1` | `{ "post": { "title": "Hello", "author_name": "Ann" } }` |
+| `GET /posts/1` with `X-Api-Version: 2` | `{ "post": { "title": "Hello", "author": { "name": "Ann" } } }` |
+| `GET /posts/1` | The same as for version 1, the default one |
+| `GET /posts/1` with `X-Api-Version: 3` | 404: `Version 3 not found in treaty definition` |
+
+The lambda gets the controller, so the version can be anywhere in the request:
+
+| The client sends | `config.version` |
+|---|---|
+| `X-Api-Version: 2` | `->(controller) { controller.request.headers["X-Api-Version"] }` |
+| `GET /posts/1?version=2` | `->(controller) { controller.params[:version] }` |
+| `GET /v2/posts/1`, with the route in `scope "v:version"` | `->(controller) { controller.params[:version] }` |
+| `Accept: application/json; version=2` | `->(controller) { controller.request.headers["Accept"].to_s[/version=([\d.]+)/, 1] }` |
+
+Any object with the method `call` will do in place of a lambda. If it returns `nil` or a blank string, the request gets the default version.
+
+A controller that needs a rule of its own overrides `treaty_version`:
+
+```ruby
+# app/controllers/internal/posts_controller.rb
+class Internal::PostsController < ApplicationController
+  treaty :show, Posts::ShowTreaty
+
+  private
+
+  def treaty_version = "2"
+end
+```
+
+## Numbers
+
+| In the contract | Version |
+|---|---|
+| `version 1` | 1 |
+| `version "1.10"` | 1.10. Write a number with a dot as a string: Ruby reads `version 1.10` as 1.1 |
+| `version "2.0.0.rc1"`, `version [2, 0, 0, :rc1]` | A version that comes before 2 |
+
+Versions are compared as numbers and not as text, so `2`, `2.0` and `2.0.0` are one version. A contract cannot have it twice: `Version 2.0 is already declared as 2 at <file>:<line>`.
+
+A request gets exactly the version it names. If the contract has only 1 and 2, then `2.0.1`, `3` and `v2` are all answered with 404. Remove a letter from the number in `config.version`.
+
+### An action that has not changed
+
+A version belongs to one contract, not to the whole API. A client that sends `X-Api-Version: 2` with every request gets 404 from a contract that has only version 1. Either clients name the version for each action, or every contract has all versions. Versions that do not differ are declared together:
+
+```ruby
+# app/treaties/tags/index_treaty.rb
+class Tags::IndexTreaty < ApplicationTreaty
+  [1, 2].each do |number|
+    version number, default: number == 1 do
+      response 200 do
+        array :tags do
+          string :name
+        end
+      end
+
+      delegate_to -> { { tags: Tag.order(:name) } }
+    end
+  end
+end
+```
+
+## The default version
+
+`default: true` marks the version for requests that name none. There can be one, and two are an error when the contract is loaded: `Posts::ShowTreaty: Versions 1 and 2 are both the default. Only one version can be the default`. If there is none, a request without a version is answered with 400: `Specified version is required for validation`.
+
+When you move `default: true` to another version, all clients that name none get the other contract at once.
+
+`default:` can also be a lambda, for example to move the default version on a certain day:
+
+```ruby
+version 1, default: -> { Date.current < Date.new(2027, 3, 1) } do
+  response 204
+  delegate_to -> {}
+end
+
+version 2, default: -> { Date.current >= Date.new(2027, 3, 1) } do
+  response 204
+  delegate_to -> {}
+end
+```
+
+The lambdas run on every request that names no version, and each has to return `true` or `false`. If two versions are the default at the same moment, the answer is 500, and the log has the message above.
+
+## `deprecated`
+
+`deprecated` switches a version off. It is not a warning: from this moment every request to the version is answered with 410 and `Version 1 is deprecated and cannot be used`, and the service is not called. Do not add it while clients still use the version.
+
+| In the block of a version | When it is computed |
+|---|---|
+| `deprecated true` | The version is off |
+| `deprecated Date.current >= Date.new(2027, 3, 1)` | Once, when the contract is loaded. If the application started in February, the version works until the next restart |
+| `deprecated { Date.current >= Date.new(2027, 3, 1) }` | On every request to this version |
+
+A value has to be `true` or `false`: `deprecated ENV["V1_OFF"]` is an error, write `deprecated ENV["V1_OFF"] == "true"`. A block may return anything, and `nil` and `false` mean that the version works.
+
+A version does not change after it is loaded, so a block cannot keep a value in a variable of its own: `deprecated { @off ||= … }` raises `FrozenError`, and the answer is 500.
+
+A version with both `default: true` and `deprecated true` is not loaded. If the default version is switched off by a block, clients that name no version get 410 too.
+
+## Which changes break clients
+
+A change that breaks clients needs a new version. Any other one is made in the version that is already there.
+
+| Change in `request` | Breaks clients |
+|---|---|
+| An optional attribute is added, or a required one with `default:` | No |
+| A required attribute is added, or an optional one becomes required | Yes |
+| A required attribute becomes optional | No |
+| An attribute is renamed or gets another type | Yes |
+| An attribute is removed | Yes, and silently: the request is accepted, and what the client sends is dropped |
+| `in:` gets another value | No |
+| `in:` loses a value, or `format:` is added | Yes |
+| `default:` gets another value | Yes, for those who rely on it |
+
+| Change in `response` | Breaks clients |
+|---|---|
+| An attribute is added | No, if clients ignore names they do not know |
+| An attribute is removed, renamed, moved into an object or gets another type | Yes |
+| An attribute that was always filled can be `null` | Yes |
+| The status is another one | Yes |
+
+## One service for both versions
+
+A service can work with the names and the shape of the last version, and the options of the first version translate for it. Here version 2 has renamed `body` to `content` and added the required `category`:
+
+```ruby
+# app/treaties/posts/create_treaty.rb
+class Posts::CreateTreaty < ApplicationTreaty
+  version 1, default: true do
+    request do
+      string :title
+      string :body, as: :content
+      string :category, default: "general"
     end
 
     response 201 do
-      object :post do
-        string :id, :required
-        string :title, :required
-        string :content, :required
-        string :category, :required
-
-        array :tags, :required do
-          string :_self
-        end
-
-        object :author, :required do
-          string :name, :required
-          string :email, :required
-        end
-
-        time :created_at, :required
-        time :updated_at, :required
-      end
+      integer :id
+      string :content, as: :body
     end
 
-    delegate_to Posts::Stable::CreateService
+    delegate_to Posts::CreateService
   end
-end
-```
 
-## Multiple Versions Running Simultaneously
-
-All versions run simultaneously. Clients can choose which version to use:
-
-```ruby
-# Client using version 1
-GET /api/posts?version=1
-
-# Client using version 2
-GET /api/posts?version=2
-
-# Client using version 3 (default)
-GET /api/posts
-```
-
-Each version has its own:
-- Request structure
-- Response structure
-- Validation rules
-- Service delegation
-
-## Migration Strategy
-
-### Phase 1: Add New Version
-
-```ruby
-version 2 do
-  summary "New version with breaking changes"
-  # New structure
-end
-
-version 1, default: true do
-  # Keep as default initially
-end
-```
-
-### Phase 2: Switch Default
-
-```ruby
-version 2, default: true do
-  # New version is now default
-end
-
-version 1 do
-  deprecated true
-  # Old version still works
-end
-```
-
-### Phase 3: Remove Old Version
-
-```ruby
-version 2, default: true do
-  # Only version remaining
-end
-
-# Version 1 removed completely
-```
-
-## Backward Compatibility
-
-### Adding Fields (Non-Breaking)
-
-```ruby
-version 1 do
-  response 200 do
-    object :post do
-      string :id
+  version 2 do
+    request do
       string :title
+      string :content
+      string :category
     end
-  end
-end
 
-version 2, default: true do
-  response 200 do
-    object :post do
-      string :id
-      string :title
-      string :author  # New field - non-breaking
-      time :created_at  # New field - non-breaking
+    response 201 do
+      integer :id
+      string :content
+      string :category
     end
-  end
-end
-```
 
-### Changing Structure (Breaking)
-
-```ruby
-version 1 do
-  response 200 do
-    # Old structure
-    object :post do
-      string :author_name
-    end
-  end
-end
-
-version 2, default: true do
-  response 200 do
-    # New structure - breaking change
-    object :post do
-      object :author do
-        string :name
-        string :email
-      end
-    end
+    delegate_to Posts::CreateService
   end
 end
 ```
 
-### Field Renaming (Breaking)
-
 ```ruby
-version 1 do
-  request do
-    object :post do
-      string :title
-      string :body  # Old name
-    end
-  end
-end
-
-version 2, default: true do
-  request do
-    object :post do
-      string :title
-      string :content  # New name - breaking change
-    end
+# app/services/posts/create_service.rb
+class Posts::CreateService
+  def self.call(params:)
+    Post.create!(params)
   end
 end
 ```
 
-## Version-Specific Services
+| Version | The client sends | The service receives | The client gets |
+|---|---|---|---|
+| 1 | `{ "title": "Hello", "body": "Text" }` | `{ title: "Hello", content: "Text", category: "general" }` | `{ "id": 2, "body": "Text" }` |
+| 2 | `{ "title": "Hello", "content": "Text", "category": "ruby" }` | `{ title: "Hello", content: "Text", category: "ruby" }` | `{ "id": 3, "content": "Text", "category": "ruby" }` |
 
-Different versions can delegate to different services:
+| Difference between the versions | Option in version 1 |
+|---|---|
+| Another name | [`as:`](./options.md#as) |
+| A value that clients of version 1 do not send | [`default:`](./options.md#default) |
+| Another shape, such as `author_name` in place of `author` | [`computed:`](./options.md#computed), as in the contract at the beginning of this page |
+
+If the versions differ in what they do and not only in their data, see [One service for two versions](./recipes.md#one-service-for-two-versions).
+
+## Release a second version and remove the first
+
+The order matters: the clients move first, and only then the old version is switched off.
+
+### 1. Add version 2
+
+Declare it next to version 1 and leave `default: true` where it is. Clients that name no version notice nothing, those that send `X-Api-Version: 2` get the new contract.
+
+### 2. Move the clients
+
+Let the authors of the clients know what has changed. `summary` in each version is a place for it in the contract, and [`info`](./contracts.md#compare-two-versions) can compare the attributes of two versions.
+
+### 3. Find out who still uses version 1
+
+Write the version of every request to the log. `treaty_version` returns what `config.version` has read:
+
+```ruby
+# app/controllers/application_controller.rb
+class ApplicationController < ActionController::API
+  before_action :log_version
+
+  private
+
+  def log_version
+    version = treaty_version.presence || "default"
+
+    logger.info "API #{controller_path}##{action_name} version=#{version} client=#{request.user_agent}"
+  end
+end
+```
+
+```text
+API posts#show version=1 client=Example/3.1
+API posts#show version=default client=Example/2.0
+```
+
+Look for both: `default` is version 1 as well. If your clients sign in, the number of the account says more than `User-Agent`.
+
+### 4. Make version 2 the default one
+
+When all clients name a version, move `default: true` to version 2. You can also remove it altogether, and a client that forgets the version gets 400 instead of a contract it does not expect.
+
+### 5. Switch version 1 off
+
+On a certain day, in `config.time_zone`:
 
 ```ruby
 version 1 do
-  delegate_to Posts::V1::CreateService
-end
-
-version 2 do
-  delegate_to Posts::V2::CreateService
-end
-
-version 3 do
-  delegate_to Posts::Stable::CreateService
+  deprecated { Date.current >= Date.new(2027, 3, 1) }
+  response 204
+  delegate_to -> {}
 end
 ```
 
-## Best Practices
-
-### 1. Semantic Versioning for Breaking Changes
-
-```ruby
-version "1.0.0" do
-  summary "Initial release"
-end
-
-version "1.1.0" do
-  summary "Added optional fields"  # Minor - backward compatible
-end
-
-version "2.0.0" do
-  summary "Changed response structure"  # Major - breaking change
-end
-```
-
-### 2. Always Have a Default
-
-```ruby
-# Good
-version 3, default: true do
-  # Latest stable version as default
-end
-
-# Bad - no default specified
-version 1 do; end
-version 2 do; end
-```
-
-### 3. Deprecate Before Removing
-
-```ruby
-# Step 1: Add new version
-version 2 do
-  # New version
-end
-
-# Step 2: Deprecate old version
-version 1, default: true do
-  deprecated true
-end
-
-# Step 3: Make new version default
-version 2, default: true do
-end
-
-version 1 do
-  deprecated true
-end
-
-# Step 4: Remove old version (after transition period)
-version 2, default: true do
-end
-```
-
-### 4. Document Changes
+With a certain release of your application:
 
 ```ruby
 version 1 do
-  summary "Initial release"
-end
-
-version 2 do
-  summary "Added category field, changed author from string to object"
-end
-
-version 3 do
-  summary "Added tags array and social links to author"
+  deprecated { Gem::Version.new(ENV.fetch("RELEASE_VERSION", "0")) >= Gem::Version.new("3.10.0") }
+  response 204
+  delegate_to -> {}
 end
 ```
 
-### 5. Use Environment Variables for Deprecation
+Compare numbers of releases with `Gem::Version`. Strings are compared by characters, and `"3.10.0" >= "3.9.0"` is `false`.
 
-```ruby
-version 1 do
-  deprecated(lambda do
-    # Automatically deprecate when app version reaches 3.0
-    Gem::Version.new(ENV.fetch("APP_VERSION", "0.0.0")) >=
-      Gem::Version.new("3.0.0")
-  end)
-end
-```
+Those who have not moved get 410 with an explanation. If one of them turns out to be important, remove `deprecated`, and the version works again.
 
-## Next Steps
+### 6. Remove version 1
 
-- [Validation](./validation.md) - Validation across versions
-- [Transformation](./transformation.md) - Data transformation between versions
-
-[← Back to Documentation](./README.md)
+Delete its block from the contract, and its service if nothing else uses it. After that a request to version 1 is answered with 404 instead of 410.

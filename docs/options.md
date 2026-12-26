@@ -243,7 +243,7 @@ end
 # { "tags": ["Ruby", "ruby"] } => { tags: ["ruby"] }
 ```
 
-If the lambda fails in a request, the value of the client does not suit it, and the answer is 422: `Transform failed for attribute 'settings'`. An exception that has a status in Rails keeps it: with `transform: ->(value:) { User.find(value) }` an unknown `id` is a 404. In a response any failure is a 500.
+If the lambda fails in a request, the value of the client does not suit it, and the answer is 422: `Transform failed for attribute 'settings'`. An exception with a status of its own [keeps it](#if-a-lambda-fails).
 
 ## `cast`
 
@@ -314,7 +314,7 @@ The client does not have to send the attribute, and it does not need `:optional`
 
 The result may be of any type. It goes through the block, `transform:` and `cast:` of the attribute, if there are any. If the lambda returns `nil`, `default:` is used.
 
-A failure is a 500, since the client did not send this value and cannot correct it: `Computed failed for attribute 'total'`. So is a result that the block, `transform:` or `cast:` does not accept. If it is the data of the client that breaks the lambda, give the option a message, and in a request the answer is 422 with it:
+A [failure](#if-a-lambda-fails) is a 500, since the client did not send this value and cannot correct it: `Computed failed for attribute 'total'`. So is a result that the block, `transform:` or `cast:` does not accept. If it is the data of the client that breaks the lambda, give the option a message, and in a request the answer is 422 with it:
 
 ```ruby
 request do
@@ -367,7 +367,7 @@ end
 # Treaty::Exceptions::Definition: Option 'default' for attribute 'page' must be a value of type 'integer', the target of 'cast'. Got: String
 ```
 
-What a lambda returns is not checked. If the lambda fails, the answer is 500.
+What a lambda returns is not checked. If the lambda [fails](#if-a-lambda-fails), the answer is 500.
 
 A hash is the default itself, `default: { color: "red" }`, unless its key is `is:`, as in the [full form](#your-own-messages) of an option.
 
@@ -436,7 +436,7 @@ end
 # { "post": { "status": "published" } } => 422: Attribute 'post.published_at' is required but was not provided or is empty
 ```
 
-The optional `status` may be missing, hence `&.`. A lambda that fails is a 500: `Conditional evaluation failed for attribute 'post.published_at'`.
+The optional `status` may be missing, hence `&.`. A lambda that [fails](#if-a-lambda-fails) is a 500: `Conditional evaluation failed for attribute 'post.published_at'`.
 
 In a response:
 
@@ -518,6 +518,15 @@ end
 Name the array here, as in `->(rows:)`: for `->(**attributes)` everything in the root is copied for every element, which is noticeable on a long list.
 
 If you call the contract without a controller, the keys of nested hashes are what you passed, see [Calling a contract yourself](./contracts.md#calling-a-contract-yourself).
+
+### If a lambda fails
+
+A bug in a lambda is a 500, except for `transform:` in a request, where it is a 422. But a lambda in a request can also refuse on purpose:
+
+- An exception that has a status in Rails keeps it. With `transform: ->(value:) { User.find(value) }` an unknown `id` is a 404, and it is the same in `computed:`, `default:`, `if:` and `unless:`
+- `raise Treaty::Exceptions::Failure, "Choose another day"` is a 422 with this text
+
+A message of your own in `transform:` or `computed:` comes before the first rule: the answer is 422 with it. In a response every failure is a 500. [Errors](./errors.md#when-a-lambda-fails) has the whole table.
 
 ## Your own messages
 

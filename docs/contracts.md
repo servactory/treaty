@@ -136,7 +136,7 @@ A contract has one or several versions, and every request goes to one of them. [
 | Method | What it says | Required | Written twice |
 |---|---|---|---|
 | `summary` | What the version is for | No | Error |
-| `deprecated` | That the version is [switched off](./versioning.md) | No | Error |
+| `deprecated` | That the version is [switched off](./versioning.md#deprecated) | No | Error |
 | `request` | What the client sends | No | Adds up |
 | `response` | The status and what the client gets | Yes | Adds up if the status is the same, otherwise an error |
 | `delegate_to` | Which service does the work | Yes | Error |
@@ -228,7 +228,7 @@ A lambda is enough when the work fits in a line:
 delegate_to ->(params:) { { post: Post.create!(params[:post]) } }
 ```
 
-If there is no such class, `delegate_to Posts::CreateService` raises `NameError` when the contract is loaded. A class named by a string is looked up only on a request, and so is the method in every form. If one of them is missing, the answer is 500, and the log says ``Executor class `Posts::CreateService` not found`` or `Method 'perform' not found in class 'Posts::CreateService'`.
+If there is no such class, `delegate_to Posts::CreateService` raises `NameError` when the contract is loaded. A class named by a string is looked up only on a request, and so is the method in every form. If one of them is missing, the answer is 500, and the log says ``Posts::CreateTreaty, version 1: Executor class `Posts::CreateService` not found`` or `Posts::CreateTreaty, version 1: Method 'perform' not found in class 'Posts::CreateService'`.
 
 ## What the service receives
 

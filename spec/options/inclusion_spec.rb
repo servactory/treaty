@@ -1,0 +1,65 @@
+# frozen_string_literal: true
+
+RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
+  describe "forms" do
+    {
+      "in: [...]" => { in: %w[draft published] },
+      "in: { in: [...] }" => { in: { in: %w[draft published] } },
+      "inclusion: { in: [...] }" => { inclusion: { in: %w[draft published] } }
+    }.each do |form, options|
+      describe form do
+        it_behaves_like "an option on every level", :string, options,
+                        passes: { "published" => "published" }, rejects: ["archived"], levels: %i[root]
+      end
+    end
+  end
+
+  describe "with a list of strings" do
+    it_behaves_like "an option on every level", :string, { in: %w[draft published] },
+                    passes: { "draft" => "draft", "published" => "published" }, rejects: %w[archived Draft]
+    it_behaves_like "an option on every level", :string, { in: %w[draft published] },
+                    passes: { "draft" => "draft" }, rejects: ["archived"], entity: true
+  end
+
+  describe "with a list of integers" do
+    it_behaves_like "an option on every level", :integer, { in: [10, 2**64] },
+                    passes: { 10 => 10, 2**64 => 2**64 }, rejects: [1, 11], levels: %i[root]
+  end
+
+  describe "with a list of true and false" do
+    it_behaves_like "an option on every level", :boolean, { in: [true, false] },
+                    passes: { true => true, false => false }, rejects: ["true", 1], levels: %i[root]
+    it_behaves_like "an option on every level", :boolean, { in: [true] },
+                    passes: { true => true }, rejects: [false], levels: %i[root]
+  end
+
+  describe "with a list of values of several types" do
+    it_behaves_like "an option on every level", :string, { in: ["draft", 1, true] },
+                    passes: { "draft" => "draft" }, rejects: %w[1 true], levels: %i[root]
+    it_behaves_like "an option on every level", :integer, { in: ["1", 2] },
+                    passes: { 2 => 2 }, rejects: [1], levels: %i[root]
+  end
+
+  describe "with a list of dates" do
+    it_behaves_like "an option on every level", :date, { in: [Date.new(2025, 1, 15)] },
+                    passes: { Date.new(2025, 1, 15) => Date.new(2025, 1, 15) },
+                    rejects: [Date.new(2025, 1, 16)], levels: %i[root]
+  end
+
+  describe "with a list of times" do
+    it_behaves_like "an option on every level", :time, { in: [Time.utc(2025, 1, 15, 10, 30)] },
+                    passes: {
+                      Time.utc(2025, 1, 15, 10, 30) => Time.utc(2025, 1, 15, 10, 30),
+                      Time.new(2025, 1, 15, 12, 30, 0, "+02:00") => Time.utc(2025, 1, 15, 10, 30)
+                    },
+                    rejects: [Time.utc(2025, 1, 15, 10, 31)], levels: %i[root]
+    it_behaves_like "an option on every level", :datetime, { in: [DateTime.new(2025, 1, 15, 10, 30)] },
+                    passes: { DateTime.new(2025, 1, 15, 10, 30) => DateTime.new(2025, 1, 15, 10, 30) },
+                    rejects: [DateTime.new(2025, 1, 15, 10, 31)], levels: %i[root]
+  end
+
+  describe "of an optional attribute" do
+    it_behaves_like "an option on every level", :string, { in: %w[draft published], required: false },
+                    passes: { nil => nil }, rejects: [""]
+  end
+end

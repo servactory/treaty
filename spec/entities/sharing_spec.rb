@@ -41,6 +41,21 @@ RSpec.describe "Entity in several contracts" do # rubocop:disable RSpec/Describe
     end
   end
 
+  describe "in a response, where attributes of a block are optional" do
+    it "keeps its attributes required" do
+      contract = build_contract(response: entity)
+
+      expect(contract).to reject_response({ status: "draft" }).naming(:title)
+    end
+
+    it "keeps them required inside a block" do
+      entity = self.entity
+      contract = build_contract(response: proc { object(:post) { use_entity entity } })
+
+      expect(contract).to reject_response({ post: { status: "draft" } })
+    end
+  end
+
   it "stays as it was declared" do
     writer.call!(version: "1", params: { post: raw })
     reader.call(params: raw, returns: raw)

@@ -161,6 +161,33 @@ RSpec.describe "Arguments of a service" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "that is a class with something unusual" do
+    {
+      "its own `method`" => proc do
+        class << self
+          attr_accessor :method
+
+          def call(params:) = { title: "#{method} #{params[:title]}" }
+        end
+        self.method = "POST"
+      end,
+      "method_missing in place of the method" => proc do
+        define_singleton_method(:method_missing) do |name, **arguments|
+          name == :call ? { title: "POST #{arguments.dig(:params, :title)}" } : super(name, **arguments)
+        end
+        define_singleton_method(:respond_to_missing?) { |name, all = false| name == :call || super(name, all) }
+      end
+    }.each do |title, body|
+      it "are passed to a class with #{title}" do
+        treaty = define_treaty_with_executor(
+          Class.new(&body), request: proc { string :title }, response: proc { string :title }
+        )
+
+        expect(treaty.call!(version: "1", params: { title: "Hello" }).data).to eq(title: "POST Hello")
+      end
+    end
+  end
+
   describe "that accepts nothing" do
     {
       "a class" => -> { Class.new { def self.call = { title: "Hello" } } },

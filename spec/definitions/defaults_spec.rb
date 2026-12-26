@@ -34,6 +34,16 @@ RSpec.describe "Declaration of default" do # rubocop:disable RSpec/DescribeClass
         .to be_wrong("Option 'default' for attribute 'meta' must be a value of type 'Hash'. Got: Account")
     end
 
+    { :none => "Symbol", 1.5 => "Float", String => "Class", Kernel => "Module" }.each do |value, shown|
+      it "is an error for an object and #{value.inspect}, which has no fields", :aggregate_failures do
+        side = proc { object(:post, default: value) { string :title } }
+        text = "Option 'default' for attribute 'post' must be a value of type 'object'. Got: #{shown}"
+
+        expect { build_contract(request: side) }.to be_wrong(text)
+        expect { build_contract(response: side) }.to be_wrong(text)
+      end
+    end
+
     it "calls any hash a Hash" do
       expect { build_contract(request: proc { string :title, default: {}.with_indifferent_access }) }
         .to be_wrong("Option 'default' for attribute 'title' must be a value of type 'string'. Got: Hash")

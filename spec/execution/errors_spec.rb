@@ -129,8 +129,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
 
   describe "that does not exist" do
     [
-      "Posts::MissingService", :"Posts::MissingService", "MissingService", "posts-create", "1", "missing_service",
-      "RUBY_VERSION"
+      "Posts::MissingService", :"Posts::MissingService", "MissingService", "posts-create", "1", "missing_service"
     ].each do |name|
       it "is Definition for #{name.inspect}" do
         expect { call(name) }.to raise_definition("Executor class `#{name}` not found").without_cause
@@ -140,6 +139,17 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     it "is Definition with the name of the class for a path" do
       expect { call("posts/v9/missing_service") }
         .to raise_definition("Executor class `Posts::V9::MissingService` not found").without_cause
+    end
+  end
+
+  describe "whose name belongs to something else" do
+    it "is Definition with the class of what was found, also if it responds to call", :aggregate_failures do
+      caller = stub_const("Caller", Class.new { def call(params:) = params })
+      stub_const("Posts::CALLABLE", caller.new)
+      text = "Expected Proc, Class, Module, String, or Symbol"
+
+      expect { call("Posts::CALLABLE") }.to raise_definition("Invalid executor type: Caller. #{text}").without_cause
+      expect { call(:RUBY_VERSION) }.to raise_definition("Invalid executor type: String. #{text}").without_cause
     end
   end
 

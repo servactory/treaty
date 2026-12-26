@@ -4,7 +4,7 @@ module Treaty
   module Action
     module Executor
       # What the service receives as `inventory:`: the data that the controller lists with `provide`, see
-      # {Action::Inventory::Factory#provide}. Every name is a method without arguments.
+      # {Action::Inventory::Factory#provide}. Every name is a method, which ignores its arguments.
       #
       # A value is taken from the controller when it is read for the first time and then kept, `nil` and `false` too.
       # `inspect` shows only the names, so the data do not get into logs.
@@ -44,11 +44,8 @@ module Treaty
 
         private
 
-        # The lambda takes no arguments, so `inventory.posts(1)` is the usual `ArgumentError` of Ruby.
-        def method_missing(name, ...)
-          item = find_item(name)
-
-          -> { value_of(item) }.call(...)
+        def method_missing(name, *)
+          value_of(find_item(name))
         end
 
         def respond_to_missing?(name, include_private = false)

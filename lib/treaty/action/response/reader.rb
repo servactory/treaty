@@ -32,10 +32,6 @@ module Treaty
       #
       # @api private
       class Reader
-        WITHOUT_FIELDS = [
-          Hash, NilClass, TrueClass, FalseClass, String, Symbol, Numeric, Date, Time, Module, Proc
-        ].freeze
-
         # Objects get methods from these classes and from the modules inside of them, such as `Enumerable` for `Struct`.
         FOUNDATIONS = [Object, Struct, Data, SimpleDelegator].freeze
 
@@ -44,17 +40,16 @@ module Treaty
         RESPOND_TO = Kernel.instance_method(:respond_to?)
         METHOD = Kernel.instance_method(:method)
 
-        private_constant :WITHOUT_FIELDS, :FOUNDATIONS, :RESPOND_TO, :METHOD
+        private_constant :FOUNDATIONS, :RESPOND_TO, :METHOD
 
         class << self
           # @param value [Object]
           # @return [Boolean] whether the value is an object with fields. A collection is not, nor is a hash.
           # @raise [StandardError] whatever `respond_to_missing?` of the value raises
           def readable?(value)
-            case target = target_of(value)
-            when *WITHOUT_FIELDS then false
-            else !target.respond_to?(:to_ary)
-            end
+            target = target_of(value)
+
+            !target.is_a?(Hash) && Treaty::Entity::Attribute::Option::Validators::TypeValidator.fields?(target)
           end
 
           # @param value [Object]
@@ -76,11 +71,6 @@ module Treaty
           @values = {}
         end
 
-        # @return [Array<Symbol>] the declared fields that the object has
-        def keys
-          @scope.collection.names.select { |name| key?(name) }
-        end
-
         # Does not call the method of the field, but may call `respond_to_missing?` of the object.
         #
         # @param name [Symbol]
@@ -95,11 +85,22 @@ module Treaty
 
         # Reads the field once, however often it is asked for.
         #
-        # @param name [Symbol] a field that {#key?} knows
-        # @return [Object]
+        # @param name [Symbol]
+        # @yield if {#key?} does not know the field
+        # @return [Object] the value or what the block returns
         # @raise [Exceptions::Execution] if the method fails
         def fetch(name)
+          return yield unless key?(name)
+
           @values.fetch(name) { @values[name] = guard(name) { value_of(name) } }
+        end
+
+        # @return [Hash{Symbol => Object}] a new hash of the declared fields that the object has
+        # @raise [Exceptions::Execution] if the method of one of them fails
+        def to_h
+          names = @scope.collection.names.select { |name| key?(name) }
+
+          names.to_h { |name| [name, fetch(name)] }
         end
 
         # @return [String] the class of the object, for a `Delegator` that of the object inside of it

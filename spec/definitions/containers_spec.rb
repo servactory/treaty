@@ -161,6 +161,19 @@ RSpec.describe "Declaration of blocks" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
+    it "is an error with a message for required, which a group never uses", :aggregate_failures do
+      text = "message. Known keys: is"
+
+      [true, false].each do |required|
+        group = proc { object(:_self, required: { is: required, message: "Own text" }) { string :title } }
+
+        expect { build_contract(request: group) }
+          .to be_wrong("Unknown keys in option 'required' for attribute '_self': #{text}")
+        expect { build_contract(response: proc { object(:post, &group) }) }
+          .to be_wrong("Unknown keys in option 'required' for attribute 'post._self': #{text}")
+      end
+    end
+
     it "is allowed with required and with conditions" do
       declaration = proc do
         object(:_self, :optional) { string :title }
@@ -190,6 +203,13 @@ RSpec.describe "Declaration of blocks" do # rubocop:disable RSpec/DescribeClass
           .to be_wrong("Unsupported options for 'post.rows[]': #{text}")
       end
     end
+  end
+
+  it "uses a message for required of an element of an array" do
+    required = { is: true, message: "Own text" }
+    contract = build_contract(request: proc { array(:rows) { object(:_self, required:) { string :title } } })
+
+    expect(contract).to reject_request({ rows: [{}] }).with_message("Error in array 'rows' at index 0: Own text")
   end
 
   it "takes a scalar named :_self outside of an array for an attribute like any other" do

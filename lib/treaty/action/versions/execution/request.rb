@@ -33,8 +33,9 @@ module Treaty
           end
 
           # @return [Object] what the service returned
-          # @raise [Exceptions::Definition] if the class or its method does not exist. A mistake inside of the file of
-          #   the class is {Exceptions::Execution}.
+          # @raise [Exceptions::Definition] if the class or its method does not exist, or if the name belongs to
+          #   a constant that is not a class, a module or a lambda. A mistake inside of the file of the class is
+          #   {Exceptions::Execution}.
           # @raise [Exceptions::Rejection] if the service refuses, or if it fails with an exception that has a status
           #   in Rails
           # @raise [Exceptions::Execution] if the service fails otherwise
@@ -51,7 +52,8 @@ module Treaty
             service = Treaty::Constant.find(class_name)
             return service if service?(service)
 
-            reject!("treaty.execution.executor_not_found", class_name:)
+            reject!("treaty.execution.executor_not_found", class_name:) if service.nil?
+            reject!("treaty.execution.executor_invalid_type", type: service.class.to_s)
           end
 
           def service?(value)

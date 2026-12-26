@@ -27,12 +27,13 @@ module Treaty
 
           # @return [void]
           # @raise [Exceptions::Definition] if the attribute, or one inside of it, is nested too deep, if an array gets
-          #   both `:_self` and other attributes, if `:_self` has an option that does nothing there, or if the name or
-          #   the name in the result is taken
+          #   both `:_self` and other attributes, if `:_self` has an option or a `message:` that does nothing there, or
+          #   if the name or the name in the result is taken
           def check!
             check_level!
             check_elements!
             check_options_of_self!
+            check_message_of_group!
             check_name!
             check_target_names!
           end
@@ -77,6 +78,19 @@ module Treaty
             elsif @collection.elements? && @attribute.name == :_self then all - [:as, *conditionals]
             else all
             end
+          end
+
+          # An error about a required group names the attribute that is missing, never the group.
+          def check_message_of_group!
+            return if !@collection.group?(@attribute) || @attribute.options.dig(:required, :message).nil?
+
+            reject!(
+              "treaty.attributes.options.unknown_keys",
+              option: :required,
+              attribute: @collection.path_to(:_self),
+              unknown: :message,
+              known: :is
+            )
           end
 
           def check_name!

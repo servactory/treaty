@@ -14,7 +14,7 @@ en:
 
         type:
           unknown_type: "Unknown type '%{type}' for attribute '%{attribute}'. Allowed types: %{allowed}"
-          conflicting_type: "Option 'type' for attribute '%{attribute}' must be :%{declared} (a class is allowed only for an object). Got: %{value}"
+          conflicting_type: "Option 'type' for attribute '%{attribute}' contradicts its declared type '%{declared}'. Got: %{value}"
           mismatch:
             integer: "Attribute '%{attribute}' must be an Integer, got %{actual_type}"
             string: "Attribute '%{attribute}' must be a String, got %{actual_type}"

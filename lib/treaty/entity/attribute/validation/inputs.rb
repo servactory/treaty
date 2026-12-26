@@ -11,7 +11,7 @@ module Treaty
         # The values are those that were sent, before `transform:`, `cast:` and `default:`, together with undeclared
         # ones. Only if the root of a response is an object and not a hash, its undeclared fields are not known.
         #
-        # {Arguments} reads only the names a lambda accepts, so nothing is collected in advance.
+        # {Arguments} asks only for the names a lambda accepts, so nothing is collected in advance.
         #
         # @api private
         class Inputs
@@ -26,11 +26,6 @@ module Treaty
             @name = scope.name == :_self ? @outer.name : scope.name
           end
 
-          # @return [Array<Symbol>] the names of what was sent
-          def keys
-            @outer ? @outer.keys | [name] : sent.keys
-          end
-
           # @param name [Symbol]
           # @return [Boolean] whether it was sent or is declared in the root
           def key?(name)
@@ -39,12 +34,21 @@ module Treaty
             sent.key?(name) || @scope.collection.names.include?(name)
           end
 
-          # @param name [Symbol] a name that {#key?} knows
-          # @return [Object, nil] `nil` if it is declared but was not sent
-          def fetch(name)
-            return name == self.name ? @scope.value : @outer.fetch(name) if @outer
+          # @param name [Symbol]
+          # @yield if it was not sent
+          # @return [Object] the value or what the block returns
+          def fetch(name, &block)
+            return name == self.name ? @scope.value : @outer.fetch(name, &block) if @outer
 
-            sent.fetch(name) if sent.key?(name)
+            sent.fetch(name, &block)
+          end
+
+          # The hash of an inner place is not kept: every element of an array would hold a copy of the root.
+          #
+          # @return [Hash{Symbol => Object}] everything that was sent. For the root it is the hash that all lambdas
+          #   share, so it must not be changed.
+          def to_h
+            @outer ? @outer.to_h.merge(name => @scope.value) : sent.to_h
           end
 
           private

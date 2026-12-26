@@ -87,6 +87,15 @@ RSpec.describe "Inheritance of entities" do # rubocop:disable RSpec/DescribeClas
     expect(build_contract(request: child).request({ page: 1, limit: 10 })).to eq(page: 1, limit: 10)
   end
 
+  it "does not replace an attribute inside of a group of the parent" do
+    parent = define_entity("PageEntity") { object(:_self) { integer :page } }
+
+    expect { inherit(parent) { integer :page, :optional } }.to raise_declaration_error(
+      "Attributes 'page' and 'page' have the same result name 'page'. " \
+      "Two attributes can share a name only if each has 'if' or 'unless'"
+    )
+  end
+
   it "does not take its own group for an attribute of the parent named :_self" do
     parent = define_entity("PageEntity") { string :_self }
     child = inherit(parent) { object(:_self) { integer :limit } }

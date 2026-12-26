@@ -55,8 +55,7 @@ module Treaty
           # @return [Hash] Simple mode options hash
           def map(helpers)
             helpers.each_with_object({}) do |helper, result|
-              mapping = HELPER_MAPPINGS.fetch(helper)
-              result.merge!(mapping) if mapping.present?
+              result.merge!(HELPER_MAPPINGS.fetch(helper))
             end
           end
 

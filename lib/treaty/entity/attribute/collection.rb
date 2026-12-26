@@ -15,9 +15,8 @@ module Treaty
         extend Forwardable
 
         def_delegators :@collection,
-                       :to_h, :map,
-                       :each_with_object, :each,
-                       :select, :reject, :size,
+                       :map, :each,
+                       :reject, :size,
                        :find, :first,
                        :empty?, :to_a
 

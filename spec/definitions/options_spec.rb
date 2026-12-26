@@ -146,27 +146,27 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
     ],
     "the class of another type" => [
       proc { string :age, type: Integer },
-      "Option 'type' for attribute 'age' must be :string (a class is allowed only for an object). Got: Integer"
+      "Option 'type' for attribute 'age' contradicts its declared type 'string'. Got: Integer"
     ],
     "a class for an array" => [
       proc { array(:rows, type: Hash) { string :title } },
-      "Option 'type' for attribute 'rows' must be :array (a class is allowed only for an object). Got: Hash"
+      "Option 'type' for attribute 'rows' contradicts its declared type 'array'. Got: Hash"
     ],
     "the class of its own type" => [
       proc { string :title, type: String },
-      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: String"
+      "Option 'type' for attribute 'title' contradicts its declared type 'string'. Got: String"
     ],
     "the class of its own type next to a message" => [
       proc { string :title, type: { is: String, **only_message } },
-      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: String"
+      "Option 'type' for attribute 'title' contradicts its declared type 'string'. Got: String"
     ],
     "the name of another type" => [
       proc { object(:post, type: :string) { string :title } },
-      "Option 'type' for attribute 'post' must be :object (a class is allowed only for an object). Got: :string"
+      "Option 'type' for attribute 'post' contradicts its declared type 'object'. Got: :string"
     ],
     "the type nil" => [
       proc { string :title, type: nil },
-      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: nil"
+      "Option 'type' for attribute 'title' contradicts its declared type 'string'. Got: nil"
     ],
     "in without a value of the type" => [
       proc { string :page, cast: :integer, in: [10, 20] },
@@ -182,6 +182,11 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
       proc { object(:post, in: ["draft", nil, [1]]) { string :title } },
       "Option 'inclusion' for attribute 'post' has no value of type 'object', so every value is rejected. " \
       "Allowed values: draft, , [1]"
+    ],
+    "in with symbols in place of objects" => [
+      proc { object(:post, in: [:draft]) { string :title } },
+      "Option 'inclusion' for attribute 'post' has no value of type 'object', so every value is rejected. " \
+      "Allowed values: draft"
     ]
   }.each do |title, (declaration, text)|
     it "with #{title} is an error" do
@@ -237,7 +242,7 @@ RSpec.describe "Declaration of options" do # rubocop:disable RSpec/DescribeClass
     stub_const("Account", Class.new { def self.inspect = raise("Asked the database") })
 
     expect { build_contract(request: proc { string :title, type: Account }) }.to be_wrong(
-      "Option 'type' for attribute 'title' must be :string (a class is allowed only for an object). Got: Account"
+      "Option 'type' for attribute 'title' contradicts its declared type 'string'. Got: Account"
     )
   end
 

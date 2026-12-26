@@ -56,6 +56,69 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
     end
   end
 
+  describe "replaced with an object that has its own `method`" do
+    it "works in transform" do
+      transform = Class.new do
+        def method = :upcase
+        def call(value:) = value.public_send(method)
+      end.new
+      contract = build_contract(request: proc { string :title, transform: })
+
+      expect(contract.request({ title: "Hello" })).to eq(title: "HELLO")
+    end
+
+    it "gives the text of a message" do
+      message = Class.new do
+        def method = "Enter"
+        def call(attribute:) = "#{method} the #{attribute}"
+      end.new
+      contract = build_contract(request: proc { string :title, required: { is: true, message: } })
+
+      expect(contract).to reject_request({ title: "" }).with_message("Enter the title")
+    end
+  end
+
+  describe "in an element of an array" do
+    %i[request response].each do |side|
+      it "gets the root with the element under the name of the array in a #{side}, an undeclared field too" do
+        seen = []
+        rows = [{ title: "First" }, { title: "Second" }]
+        contract = build_contract(
+          side => proc do
+            string :note, :optional
+            array(:rows) do
+              string :title
+              string :by_rest, :optional, if: ->(**attributes) { seen.push(attributes) }
+              string :by_hash, :optional, if: ->(attributes) { seen.push(attributes) }
+              string :all, :optional, computed: ->(**attributes) { attributes.inspect }
+            end
+          end
+        )
+        all = contract.through(side, { extra: 1, rows: })[:rows].pluck(:all)
+
+        expect([seen, all]).to eq(
+          [rows.flat_map { |row| [{ extra: 1, rows: row }] * 2 }, [{ extra: 1, rows: }.inspect] * 2]
+        )
+      end
+    end
+
+    it "cannot change the root for the others" do
+      clear = ->(attributes) { attributes.clear && true }
+      contract = build_contract(
+        request: proc do
+          string :note
+          string :first, if: clear
+          array(:rows) { string :title, if: clear }
+          string :last, :optional, computed: clear
+          string :all, :optional, computed: ->(**attributes) { attributes.keys.inspect }
+        end
+      )
+      sent = { note: "Note", first: "a", rows: [{ title: "Hello" }, { title: "Bye" }] }
+
+      expect(contract.request(sent)).to eq(**sent, last: true, all: "[:note, :first, :rows]")
+    end
+  end
+
   describe "of default" do
     it_behaves_like "an option on every level", :string, { default: proc { "draft" }, required: false },
                     passes: { nil => "draft" }, levels: %i[root]

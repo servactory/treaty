@@ -133,7 +133,7 @@ module Treaty
           # came: `symbolize_keys` of `HashWithIndifferentAccess` would turn them into plain hashes.
           #
           # @param fields [Hash]
-          # @return [Hash, #keys, #key?, #fetch]
+          # @return [Hash, #key?, #fetch, #to_h]
           def visible(fields)
             strings, others = fields.partition { |name, _value| name.is_a?(String) }
 

@@ -59,6 +59,12 @@ module Treaty
 
             ALLOWED_TYPES = CLASSES.keys.freeze
 
+            # A value of these classes is not an object with fields, although it has methods.
+            WITHOUT_FIELDS = [
+              NilClass, TrueClass, FalseClass, String, Symbol, Numeric, Date, Time, Module, Proc
+            ].freeze
+            private_constant :WITHOUT_FIELDS
+
             # @param type [Symbol] one of {ALLOWED_TYPES}
             # @param value [Object]
             # @return [Boolean] whether an attribute of this type accepts the value, `false` for `nil`
@@ -66,6 +72,16 @@ module Treaty
               return false if type == :date && value.is_a?(DateTime)
 
               CLASSES.fetch(type).any? { |expected| value.is_a?(expected) }
+            end
+
+            # @param value [Object]
+            # @return [Boolean] whether the value is a hash or can be an object with fields, such as a model.
+            #   A collection is neither.
+            def self.fields?(value)
+              case value
+              when *WITHOUT_FIELDS then false
+              else !value.respond_to?(:to_ary)
+              end
             end
 
             # Is asked about values from the contract, while it is not known yet whose data they will meet. An `object`
@@ -76,7 +92,7 @@ module Treaty
             # @return [Boolean] whether an attribute of this type can accept the value, `false` for `nil`
             def self.possible?(type, value)
               case type
-              when :object then !value.nil? && (ALLOWED_TYPES - [:object]).none? { |other| possible?(other, value) }
+              when :object then fields?(value)
               when :array then value.respond_to?(:to_ary)
               else match?(type, value)
               end

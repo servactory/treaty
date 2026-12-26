@@ -77,7 +77,7 @@ module Treaty
         def read(fields, name)
           return super unless fields.is_a?(Reader)
 
-          fields.key?(name) ? fields.fetch(name) : Treaty::Entity::Attribute::Validation::Scope::MISSING
+          fields.fetch(name) { Treaty::Entity::Attribute::Validation::Scope::MISSING }
         end
 
         # @param fields [Hash, Reader]

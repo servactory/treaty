@@ -125,7 +125,7 @@ module Treaty
 
         def build_block(&block)
           @collection_of_attributes = Collection.new(self)
-          Builder.new(self).instance_eval(&block) if block && object_or_array?
+          Builder.new(self).instance_eval(&block) if block_given? && object_or_array?
 
           @depth = nested? ? collection_of_attributes.map(&:depth).max + 1 : 0
         end

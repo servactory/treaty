@@ -12,10 +12,6 @@ module Treaty
         # @!method <<(item)
         #   @param item [Inventory]
         #   @return [Set<Inventory>]
-        # @!method each_with_object(memo)
-        #   @yieldparam item [Inventory]
-        #   @yieldparam memo [Object]
-        #   @return [Object] `memo`
         # @!method to_h
         #   @yieldparam item [Inventory]
         #   @yieldreturn [Array(Object, Object)] a key and a value
@@ -25,7 +21,7 @@ module Treaty
         #   @return [Inventory, nil]
         # @!method empty?
         #   @return [Boolean]
-        def_delegators :@collection, :<<, :each_with_object, :to_h, :find, :empty?
+        def_delegators :@collection, :<<, :to_h, :find, :empty?
 
         def initialize
           @collection = Set.new

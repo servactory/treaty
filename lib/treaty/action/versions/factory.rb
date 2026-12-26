@@ -228,7 +228,7 @@ module Treaty
 
         def fill(side, entity_class, &block)
           side.use_entity(entity_class) unless entity_class.nil?
-          side.instance_eval(&block) if block
+          side.instance_eval(&block) if block_given?
         end
 
         def evaluate(option, value)

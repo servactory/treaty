@@ -22,6 +22,10 @@ module Treaty
         # A subclass starts with the attributes its parent has at that moment. What either of them declares later does
         # not change the other.
         #
+        # An attribute declared again takes the place of the inherited one, and a group `object :_self` is added to
+        # the inherited ones. An attribute inside of an inherited group cannot be replaced: the same name next to
+        # the group is an error, unless both have `if:` or `unless:`.
+        #
         # @api private
         module ClassMethods
           include Types

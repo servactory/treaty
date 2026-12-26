@@ -152,12 +152,11 @@ RSpec.describe "Inventory of a service" do # rubocop:disable RSpec/DescribeClass
       .to eq("#<Treaty::Action::Executor::Inventory items=[:token]>")
   end
 
-  it "does not accept arguments" do
+  it "gives the value whatever arguments it is read with" do
     inventory = build_inventory { provide :posts }
 
-    expect { read(inventory) { |provided| provided.posts(1) } }.to raise_with_status(
-      Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised ArgumentError"
-    ).caused_by(ArgumentError, "wrong number of arguments (given 1, expected 0)")
+    expect(read(inventory) { |provided| [provided.posts(1), provided.posts(limit: 1) { "block" }] })
+      .to eq([["Post by Ann"], ["Post by Ann"]])
   end
 
   it "does not share values between requests" do

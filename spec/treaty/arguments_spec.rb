@@ -109,14 +109,53 @@ RSpec.describe Treaty::Arguments do
 
       expect(call(service)).to eq("Hello")
     end
+
+    it "can have its own `method`", :aggregate_failures do
+      service = Class.new do
+        class << self
+          attr_accessor :method
+
+          def call(title:) = title
+        end
+      end
+      callable = Class.new do
+        def method = :upcase
+        def call(title:, **) = title.public_send(method)
+      end.new
+
+      expect(call(service)).to eq("Hello")
+      expect(call(callable)).to eq("HELLO")
+      expect(call(SimpleDelegator.new(callable))).to eq("HELLO")
+    end
+
+    it "can answer through method_missing, which gets everything" do
+      service = Class.new do
+        def self.method_missing(name, **arguments) = name == :call ? arguments : super
+        def self.respond_to_missing?(name, all = false) = name == :call || super
+      end
+
+      expect(call(service)).to eq(title: "Hello", page: 1)
+    end
+  end
+
+  {
+    "a positional argument" => ->(attributes) { attributes.clear && attributes.store(:added, 1) },
+    "*args" => ->(*arguments) { arguments.first.clear && arguments.first.store(:added, 1) },
+    "**" => ->(**attributes) { attributes.clear && attributes.store(:added, 1) }
+  }.each do |title, callable|
+    it "gives #{title} a hash that can be changed without changing what is known" do
+      [known, {}].each do |hash|
+        expect { described_class.call(callable, hash) }.not_to(change(hash, :to_a))
+      end
+    end
   end
 
   describe "known arguments that are not a hash" do
     let(:known) do
       Class.new do
-        def keys = [:title]
         def key?(name) = %i[title page].include?(name)
-        def fetch(name) = name == :title ? "Hello" : nil
+        def fetch(name) = name == :title ? "Hello" : yield
+        def to_h = { title: "Hello" }
       end.new
     end
 
@@ -126,6 +165,17 @@ RSpec.describe Treaty::Arguments do
 
     it "keeps the default of an optional one that was not sent" do
       expect(call(->(page: 1) { page })).to eq(1)
+    end
+
+    it "passes nil for a required one that was not sent next to **" do
+      expect(call(->(page:, **rest) { [page, rest] })).to eq([nil, { title: "Hello" }])
+    end
+
+    it "are not collected for named ones", :aggregate_failures do
+      allow(known).to receive(:to_h)
+
+      expect(call(->(title:, page:, limit: 10) { [title, page, limit] })).to eq(["Hello", nil, 10])
+      expect(known).not_to have_received(:to_h)
     end
 
     it "leaves one that was not sent out of **" do

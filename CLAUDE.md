@@ -18,7 +18,7 @@ A group, `object :_self` outside of an array, is required everywhere unless it i
 
 ## A new option
 
-1. Write a subclass of `Option::Base` in `lib/treaty/entity/attribute/option/`, in `validators/` or `modifiers/`. `validate_schema!` checks the declaration, `validate_default!` checks a constant `default:`, and `validate_value!` or `transform_value` works with the data. An optional attribute can be `nil` there.
+1. Write a subclass of `Option::Base` in `lib/treaty/entity/attribute/option/`, in `validators/` or `modifiers/`. `validate_schema!` checks the declaration, and `validate_value!` or `transform_value` works with the data. An optional attribute can be `nil` there. A validator also has `validate_default!`, which checks a constant `default:`. It is called only if the attribute has neither `cast:` nor `transform:`, and for a new modifier it is never called.
 2. Register it at the end of `option/registry.rb`. `position` sets the order, except for `computed:` and `default:`, whose place is fixed.
 3. Add its texts to `config/locales/en.yml`.
 
@@ -29,11 +29,21 @@ Then add what the new option makes incomplete:
 - a file in `spec/options/` with the shared examples `an option on every level`, and cases of a wrong declaration in `spec/definitions/options_spec.rb`
 - the lists of options in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
 - the table, the list of known options and an entry in `docs/options.md`, and the options named in `README.md`
+- in `docs/options.md` also the section "Order", the sentence in "default" about what a constant is checked against, the table of arguments in "Your own messages" and, if the option checks a value, what "Which option to choose" and "A check of your own" say about checks that no option has
+- the order of checks in the comment of `Option::Base` and, for a validator, what a constant must suit in the comment of `DefaultModifier`
 - the options listed in the comment of `string` in `dsl/types.rb` and, if `message:` gets a new argument, the comment of `Option::Base`
 
 ## A new type
 
 It needs its classes in `TypeValidator::CLASSES`, a method in `dsl/types.rb`, a text `type.mismatch.<type>` in `config/locales/en.yml` and an entry in `spec/support/type_catalog.rb`. Without the entry the specs that go through all types do not load.
+
+Then add what the new type makes incomplete:
+
+- a file `spec/contract/types/<type>_spec.rb` with the shared examples `a type`
+- the lists after `Allowed types:` in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
+- the table of types in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
+
+`cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, its specs, `castable` in `spec/definitions/options_spec.rb` and the table of conversions in `docs/options.md`.
 
 ## Errors
 

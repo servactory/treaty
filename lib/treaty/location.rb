@@ -5,7 +5,7 @@ module Treaty
   #
   # @api private
   module Location
-    # Ruby 3.3 shows its own methods written in Ruby, such as `Kernel#tap`, as lines of `<internal:kernel>`.
+    # Ruby 3.3 and 3.4 show their own methods written in Ruby, such as `Kernel#tap`, as lines of `<internal:kernel>`.
     SKIPPED = ["#{__dir__}/", "<internal:"].freeze
     private_constant :SKIPPED
 

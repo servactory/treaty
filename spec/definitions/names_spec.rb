@@ -85,6 +85,16 @@ RSpec.describe "Declaration of names" do # rubocop:disable RSpec/DescribeClass
         .to be_wrong("Attribute 'post.title' is already declared at #{location}")
     end
 
+    it "is an error at the line of the application if `Kernel#tap` declares the attribute" do
+      fields = proc do
+        declare = method(:string)
+        2.times { :title.tap(&declare) }
+      end
+      location = "#{__FILE__}:#{__LINE__ - 2}"
+
+      expect { build_contract(request: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+    end
+
     it "is an error if one of them comes from an entity", :aggregate_failures do
       entity = define_entity("PostEntity") { object(:post) { string :title } }
       text = "Attribute 'post' is already declared at #{__FILE__}:#{__LINE__ - 1}"

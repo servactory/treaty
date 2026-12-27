@@ -161,7 +161,7 @@ module Treaty
 
         return text if text.include?(exception)
 
-        text.end_with?(".", "!", "?") ? "#{text} #{exception}" : "#{text}. #{exception}"
+        text.end_with?(".", "!", "?", ":", "…") ? "#{text} #{exception}" : "#{text}. #{exception}"
       end
 
       def chain_of(error)

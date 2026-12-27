@@ -380,7 +380,9 @@ RSpec.describe Treaty::Boundary do
       "Cannot compute the price" => "Cannot compute the price. ",
       "Cannot compute the price." => "Cannot compute the price. ",
       "Cannot compute the price!" => "Cannot compute the price! ",
-      "Is there a price?" => "Is there a price? "
+      "Is there a price?" => "Is there a price? ",
+      "Cannot compute the price:" => "Cannot compute the price: ",
+      "Cannot compute the price…" => "Cannot compute the price… "
     }.each do |text, start|
       it "adds the exception as a new sentence after #{text.inspect}" do
         expect { described_class.break!(missing) { text } }.to raise_error(

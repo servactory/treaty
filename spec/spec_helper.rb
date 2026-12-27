@@ -3,8 +3,9 @@
 # Configure Rails Environment
 ENV["RAILS_ENV"] = "test"
 
-# The sandbox deprecates versions of its contracts by this variable.
-ENV.delete("RELEASE_VERSION")
+# Servactory adds its texts to `I18n` only if Rails is loaded before it.
+require "rails"
+require "servactory"
 
 require_relative "sandbox/config/environment"
 

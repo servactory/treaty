@@ -11,8 +11,8 @@ module Treaty
           # - `:email` - an address that an HTML email field accepts; `ann@localhost` is one
           # - `:password` - 8 to 16 characters, among them a digit and a lowercase and an uppercase Latin letter
           # - `:date` - ISO 8601, such as `2025-01-15`; a time after the date is allowed
-          # - `:datetime` - ISO 8601, such as `2025-01-15T10:30:00Z`, or with a space instead of `T`; the time may be
-          #   left out
+          # - `:datetime` - ISO 8601, such as `2025-01-15T10:30:00Z`, or with spaces, such as
+          #   `2025-01-15 10:30:00 +0300`, see {Tools::Iso8601}; the time may be left out
           # - `:time` - `10:30`, `10:30:00` or `10:30 AM`, or the same as for `:datetime`
           # - `:duration` - ISO 8601, such as `PT1H30M`; `1 hour` is not accepted
           # - `:boolean` - `true`, `false`, `1` or `0`, in upper or lower case

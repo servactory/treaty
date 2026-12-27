@@ -19,8 +19,9 @@ module Treaty
     # If an exception has led to the error, the message names it with its text and then everything in its chain of
     # `cause`, from the last one raised to the first. After them stands the line where the last one was raised, a line
     # of the application if there is one: `Service raised SyncError (closed) <- ActiveRecord::RecordNotFound
-    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. There is no line if no code of the application was
-    # running, as for a value that `cast:` cannot read.
+    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. There is no line if only Treaty and Ruby itself were
+    # running, as for `"ten"` with `cast: :integer`. What the text of an exception already shows is not repeated: the
+    # text of an {Execution} of a nested contract names its own chain.
     #
     # The exception itself is in `cause`. `rescue_from` looks through the chain of `cause` as well, so there is no
     # `cause` if the chain holds a {Rejection}, `fail!` of Servactory or an exception with a status in Rails, such as

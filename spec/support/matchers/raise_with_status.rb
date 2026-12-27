@@ -5,15 +5,15 @@
 # `raised_in` is for a message that ends with the place of the original exception, see `be_message_with_place`.
 #
 # @example
-#   expect { contract.request({ title: 1 }) }
-#     .to raise_with_status(Treaty::Exceptions::Validation, 422, "Attribute 'title' must be a String, got Integer")
+#   contract = build_contract(request: proc { string :title, computed: -> { raise "No connection" } })
 #   expect { contract.request({ title: "Hello" }) }
-#     .to raise_with_status(Treaty::Exceptions::Execution, 500, "Computed failed for attribute 'title'")
-#     .caused_by(RuntimeError, "No connection")
+#     .to raise_with_status(
+#       Treaty::Exceptions::Execution, 500, "Computed failed for attribute 'title'. RuntimeError (No connection)"
+#     ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
 #
-#   expect { contract.respond({ id: "1" }) }
-#     .to raise_with_status(Treaty::Exceptions::Execution, 500, "Service raised RecordNotFound (No post)")
-#     .without_cause.raised_in(__FILE__)
+#   treaty = define_treaty_with_executor(->(**) { raise Treaty::Exceptions::Failure, "Sold out" })
+#   expect { treaty.call!(version: "1", params: {}) }
+#     .to raise_with_status(Treaty::Exceptions::Failure, 422, "Sold out").without_cause
 RSpec::Matchers.define :raise_with_status do |exception, status, message|
   supports_block_expectations
 

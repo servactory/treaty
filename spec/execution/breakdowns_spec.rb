@@ -112,4 +112,63 @@ RSpec.describe "The message of Execution" do # rubocop:disable RSpec/DescribeCla
     it_behaves_like "a breakdown",
                     "Conditional evaluation failed for attribute 'title'. NoMethodError (No user)", NoMethodError
   end
+
+  describe "of a service that rescues a breakdown and raises its own error" do
+    def call(treaty, **)
+      treaty.call!(version: "1", params: {}, **)
+    end
+
+    def message_of(treaty, **)
+      execution_of { call(treaty, **) }.message
+    end
+
+    def broken_treaty
+      define_treaty_with_executor(->(**) { raise "No rate" }, name: "BrokenTreaty")
+    end
+
+    def treaty_around(nested, name)
+      service = lambda do |**|
+        call(nested)
+      rescue Treaty::Exceptions::Execution
+        raise IOError, "#{name} failed"
+      end
+
+      define_treaty_with_executor(service, name:)
+    end
+
+    it "names every error once if a nested contract has failed", :aggregate_failures do
+      message = message_of(treaty_around(broken_treaty, "OuterTreaty"))
+
+      expect(message).to be_message_with_place(
+        "OuterTreaty, version 1: Service raised IOError (OuterTreaty failed) <- " \
+        "Treaty::Exceptions::Execution (#{message_of(broken_treaty)})",
+        __FILE__
+      )
+      expect(message.scan("No rate").size).to eq(1)
+    end
+
+    it "names every error once if contracts are nested three levels deep", :aggregate_failures do
+      names = %w[InnerTreaty MiddleTreaty OuterTreaty]
+      message = message_of(names.reduce(broken_treaty) { |nested, name| treaty_around(nested, name) })
+
+      expect(["No rate", *names.map { |name| "#{name} failed" }].map { |text| message.scan(text).size }).to all(eq(1))
+      expect(message.scan(" <- ").size).to eq(3)
+    end
+
+    it "names every error once if a source of provide has failed", :aggregate_failures do
+      service = lambda do |inventory:, **|
+        inventory.rate
+      rescue Treaty::Exceptions::Execution
+        raise IOError, "No price"
+      end
+      inventory = build_inventory { provide :rate, from: -> { raise "No rate" } }
+      message = message_of(define_treaty_with_executor(service), inventory:)
+
+      expect(message).to start_with(
+        "TestTreaty, version 1: Service raised IOError (No price) <- " \
+        "Treaty::Exceptions::Execution (Inventory item 'rate' raised RuntimeError (No rate), #{__FILE__}:"
+      )
+      expect(message.scan("No rate").size).to eq(1)
+    end
+  end
 end

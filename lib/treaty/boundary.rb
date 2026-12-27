@@ -12,6 +12,7 @@ module Treaty
   #
   # The message of an {Exceptions::Execution} names the rescued exception and everything in its chain of `cause`, each
   # with its text, and ends with the place where the application failed. Rails 7.1 writes no `cause` to the log.
+  # What the text of an exception already shows, as that of a nested {Exceptions::Execution} does, is not repeated.
   #
   # `rescue_from` and error trackers look through the whole chain of `cause`. An {Exceptions::Execution} therefore
   # has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or an exception with a status:
@@ -160,13 +161,19 @@ module Treaty
         exception = chain_of(error)
         text = message.call(exception:, error: error.message)
 
-        text.include?(exception) ? text : "#{text}. #{exception}"
+        return text if text.include?(exception)
+
+        text.end_with?(".", "!", "?") ? "#{text} #{exception}" : "#{text}. #{exception}"
       end
 
       def chain_of(error)
-        exception = "#{Text.utf8(error.class)} (#{Text.utf8(error.message)})"
+        text = Text.utf8(error.message)
+        exception = "#{Text.utf8(error.class)} (#{text})"
+        return exception if error.cause.nil?
 
-        error.cause.nil? ? exception : "#{exception} <- #{chain_of(error.cause)}"
+        rest = chain_of(error.cause)
+        # The class is left out of the comparison: `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
+        text.include?(rest) ? exception : "#{exception} <- #{rest}"
       end
 
       def line_for(error, message)
@@ -174,7 +181,7 @@ module Treaty
       end
 
       # The first line of the application. If the cleaner knows none, as for code outside `app`, the first line outside
-      # of Treaty. There is none if Treaty itself has failed on a value, as `Integer("ten")` of `cast:` does.
+      # of Treaty. There is none if only Treaty and Ruby itself were running, as for `"ten"` with `cast: :integer`.
       def place_of(error)
         # The cleaner fails on a path with broken bytes or in another encoding.
         lines = lines_inside_call(error).map { |line| Text.utf8(line) }

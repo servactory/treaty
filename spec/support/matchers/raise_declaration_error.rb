@@ -3,7 +3,7 @@
 # Passes if the block raises an error of a contract declaration with exactly this message.
 #
 # @example
-#   expect { build_contract(request:) }.to raise_declaration_error("Nesting level 6 exceeds ...")
+#   expect { build_contract(request:) }.to raise_declaration_error("Nesting level 6 exceeds maximum allowed level of 5")
 RSpec::Matchers.define :raise_declaration_error do |message|
   supports_block_expectations
 

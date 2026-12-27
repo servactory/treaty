@@ -338,6 +338,20 @@ RSpec.describe Treaty::Boundary do
       )
     end
 
+    {
+      "Cannot compute the price" => "Cannot compute the price. ",
+      "Cannot compute the price." => "Cannot compute the price. ",
+      "Cannot compute the price!" => "Cannot compute the price! ",
+      "Is there a price?" => "Is there a price? "
+    }.each do |text, start|
+      it "adds the exception as a new sentence after #{text.inspect}" do
+        expect { described_class.break!(missing) { text } }.to raise_error(
+          Treaty::Exceptions::Execution,
+          "#{start}ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
+        )
+      end
+    end
+
     it "is found by the status the application gave it" do
       define_error("OutOfStock")
       statuses = ActionDispatch::ExceptionWrapper.rescue_responses
@@ -462,6 +476,19 @@ RSpec.describe Treaty::Boundary do
           end
         end
       end
+    end
+
+    it "names both errors if one was raised from another with the same class and text" do
+      result = outcome do
+        raise "No connection"
+      rescue RuntimeError => e
+        raise e.message
+      end
+
+      expect(result.message).to be_message_with_place(
+        "Posts::ShowTreaty, version 2: Service raised RuntimeError (No connection) <- RuntimeError (No connection)",
+        __FILE__
+      )
     end
 
     it "gives the text of the error to the message", :aggregate_failures do

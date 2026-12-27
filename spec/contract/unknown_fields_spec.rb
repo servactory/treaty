@@ -30,6 +30,13 @@ RSpec.describe "Undeclared fields" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  it "reach lambdas if their names have letters outside of ASCII" do
+    name = "caf\u00E9"
+    contract = build_contract(request: proc { string :all, :optional, computed: ->(**fields) { fields.keys.inspect } })
+
+    expect(contract.request({ name => 1 })).to eq(all: [name.to_sym].inspect)
+  end
+
   # JSON of a client can have such a key: Rails checks the bytes of values only.
   describe "with broken bytes in the name" do
     %i[request response].each do |side|

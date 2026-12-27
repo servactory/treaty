@@ -158,6 +158,18 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  it "does not call a contract or a class that responds to call to name them" do
+    configured = Class.new { def self.call(*) = raise("Called") }
+    stub_const("Setting", configured)
+    stub_const("Posts::SETTING", configured.new)
+    treaty = define_treaty_with_executor("Posts::SETTING")
+    treaty.define_singleton_method(:call) { |*| raise("Called") }
+
+    expect { treaty.call!(version: "1", params: {}) }.to raise_definition(
+      "TestTreaty, version 1: Executor `Posts::SETTING` must be a Proc, Class or Module, got: Setting"
+    )
+  end
+
   describe "without the method that delegate_to names" do
     let(:calls) { [] }
     let(:service) do

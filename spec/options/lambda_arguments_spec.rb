@@ -267,6 +267,22 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
       expect([contract.request(sent), seen]).to eq([sent, [nil, 1, sent]])
     end
 
+    it "gets the same inside of objects and arrays" do
+      seen = []
+      contract = build_contract(
+        request: proc do
+          integer :flag, :optional
+          object :post do
+            string :title, if: ->(flag:) { seen.push(flag) }
+            array(:tags) { string :name, if: ->(flag: 1) { seen.push(flag) } }
+          end
+        end
+      )
+      sent = { post: { title: "Hello", tags: [{ name: "ruby" }] } }
+
+      expect([contract.request(sent), seen]).to eq([sent, [nil, 1]])
+    end
+
     {
       computed: "Computed failed for attribute 'title'",
       if: "Conditional evaluation failed for attribute 'title'",

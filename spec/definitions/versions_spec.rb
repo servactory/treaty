@@ -22,6 +22,33 @@ RSpec.describe "Declaration of versions" do # rubocop:disable RSpec/DescribeClas
     )
   end
 
+  describe "in a contract that has a class method `call`" do
+    def define_versions(defaults)
+      version_body = body
+
+      define_treaty do
+        define_singleton_method(:call) { |*| raise("Called") }
+
+        defaults.each { |number, default| version(number, default:, &version_body) }
+      end
+    end
+
+    it "names the contract with two default versions and does not call it" do
+      expect { define_versions({ 1 => true, 2 => true }) }.to raise_declaration_error(
+        "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
+      )
+    end
+
+    it "names the contract with an incorrect default and the class of the value, and calls neither" do
+      stub_const("Setting", Class.new { def self.call(*) = raise("Called") })
+
+      expect { define_versions({ 1 => Setting.new }) }.to raise_declaration_error(
+        "TestTreaty, version 1: Option 'default' must be true or false, or a lambda that returns one of them, " \
+        "got: Setting"
+      )
+    end
+  end
+
   it "rejects a default version that is deprecated" do
     version_body = body
 

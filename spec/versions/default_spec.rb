@@ -87,6 +87,16 @@ RSpec.describe "The default version" do # rubocop:disable RSpec/DescribeClass
       )
     end
 
+    it "is an error that does not call a contract with a class method `call`" do
+      treaty = define_treaty_with_defaults({ 1 => -> { true }, 2 => -> { true } })
+      treaty.define_singleton_method(:call) { |*| raise("Called") }
+
+      expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
+        Treaty::Exceptions::Definition, 500,
+        "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
+      )
+    end
+
     it "is an error if the lambda returns neither true nor false" do
       treaty = define_treaty_with_defaults({ 1 => false, 2 => -> { "yes" } })
 

@@ -71,6 +71,15 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
           .with_message(a_string_ending_with("Attribute 'post' must be a Hash (object), got #{value.class}"))
       end
     end
+
+    { "a hash" => { title: "Hello" }, "a string" => "Hello", "an array" => ["Hello"] }.each do |title, value|
+      it "is rejected in place of an object if #{title} is inside of a delegator" do
+        contract = build_contract(response: proc { object(:post) { integer :size } })
+
+        expect(contract).to reject_response({ post: SimpleDelegator.new(value) })
+          .with_message(a_string_ending_with("Attribute 'post' must be a Hash (object), got SimpleDelegator"))
+      end
+    end
   end
 
   describe "an object with fields in a request" do

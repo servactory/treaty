@@ -37,6 +37,21 @@ RSpec.describe Treaty::Arguments do
         .to raise_error(ArgumentError, /wrong number of arguments \(given 0, expected 1/)
     end
 
+    {
+      "an optional positional one" => ->(page = nil, title:) { [title, page] },
+      "a block" => ->(title:, &page) { [title, page] }
+    }.each do |kind, callable|
+      it "does not pass the one whose name belongs to #{kind}" do
+        expect(call(callable)).to eq(["Hello", nil])
+      end
+    end
+
+    it "passes a value whose `==` is true for everything" do
+      value = Class.new { def ==(_other) = true }.new
+
+      expect(described_class.call(->(title:) { title }, { title: value })).to be(value)
+    end
+
     it "reads them from a proc" do
       expect(call(proc { |title:| title })).to eq("Hello")
     end

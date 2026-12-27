@@ -9,6 +9,7 @@ module Treaty
       class Attribute < Base
         private
 
+        # The rule for an attribute with neither `:required` nor `:optional`.
         def required_by_default?
           true
         end

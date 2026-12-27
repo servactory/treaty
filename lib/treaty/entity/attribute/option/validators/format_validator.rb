@@ -78,6 +78,7 @@ module Treaty
             class << self
               private
 
+              # The format is right if {Tools::Iso8601} can read the string.
               def iso8601?(kind, value)
                 Tools::Iso8601.public_send(kind, value)
                 true
@@ -129,6 +130,7 @@ module Treaty
 
             private
 
+            # `true` for an empty string: {RequiredValidator} decides about it.
             def match?(value)
               return true if value.empty?
 
@@ -137,6 +139,7 @@ module Treaty
               (pattern && value.match?(pattern)) || validator&.call(value)
             end
 
+            # The keys are the names that `format:` accepts.
             def formats
               DEFAULT_FORMATS
             end

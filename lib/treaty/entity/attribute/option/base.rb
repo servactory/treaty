@@ -203,12 +203,14 @@ module Treaty
             end
           end
 
+          # The text from `message:` has no path, so {Validation::Scope#locate} adds the element of an array.
           def rejection_text(scope, key, details)
             text = custom_text_for(scope, details)
 
             text ? scope.locate(text) : usual_text_for(scope, key, details)
           end
 
+          # `nil` without `message:` and if its lambda fails or returns `nil`: then the usual text is used.
           def custom_text_for(scope, details)
             message = custom_message
             if message.respond_to?(:call)
@@ -224,6 +226,7 @@ module Treaty
             nil
           end
 
+          # The text from the locale file with the whole path of the attribute.
           def usual_text_for(scope, key, details)
             I18n.t(
               key,

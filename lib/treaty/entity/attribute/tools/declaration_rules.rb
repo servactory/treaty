@@ -43,12 +43,14 @@ module Treaty
 
           private
 
+          # Only a symbol is accepted, not a string.
           def check_name!
             return if @name.is_a?(Symbol)
 
             reject!("treaty.attributes.errors.invalid_name", type: @name.class.to_s, value: @name.inspect)
           end
 
+          # Only an `object` and an `array` can have a block.
           def check_block!
             types = Option::Validators::TypeValidator::ALLOWED_TYPES
             nested_types = %i[object array]
@@ -58,6 +60,7 @@ module Treaty
             reject!("treaty.attributes.errors.block_not_supported", type: @type, allowed: nested_types.join(", "))
           end
 
+          # Only `:required` and `:optional` can stand before the options.
           def check_helpers!
             unknown = @helpers.reject { |helper| HelperMapper.helper?(helper) }
             return if unknown.empty?
@@ -69,6 +72,7 @@ module Treaty
             )
           end
 
+          # A helper and the option `required:` can stand together if they say the same.
           def check_required!
             written = @options[:required]
             written = written[:is] if written.is_a?(Hash)
@@ -78,6 +82,7 @@ module Treaty
             reject!("treaty.attributes.validators.required.conflict")
           end
 
+          # Finds `in:` next to `inclusion:`, which are one option.
           def check_names_of_options!
             same = @options.keys.group_by { |key| OptionNormalizer.option_name(key) }.values.find(&:many?)
             return if same.nil?
@@ -85,6 +90,7 @@ module Treaty
             reject!("treaty.attributes.options.same_option", names: same.map { |key| "'#{key}'" }.join(" and "))
           end
 
+          # Finds a wrong key in the hash of an option, such as `required: { is: true, text: "Enter it" }`.
           def check_keys!(key, value)
             known = OptionNormalizer.keys_of(key)
             # An unknown option has an error of its own, and the value of `default:` can be a hash with any keys.
@@ -106,6 +112,7 @@ module Treaty
             key.is_a?(Symbol) ? key.name : key.inspect
           end
 
+          # Raises {Exceptions::Definition} with the text under the key, which can name the attribute.
           def reject!(key, **details)
             raise Treaty::Exceptions::Definition, I18n.t(key, attribute: @path, **details)
           end

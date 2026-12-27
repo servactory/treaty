@@ -57,12 +57,14 @@ module Treaty
             version_factory_by_number
         end
 
+        # Finds version 1 for `"1.0"`, and nothing for a string that is not a version.
         def version_factory_by_number
           number = Semantic.parse(@specified_version)
 
           @collection_of_versions.find { |factory| factory.version == number }
         end
 
+        # `nil` if no version is the default at this moment, while two of them are an error.
         def default_version_factory
           first, second = @collection_of_versions.select(&:default_result).to_a
           return first if second.nil?
@@ -99,6 +101,7 @@ module Treaty
                 cause: nil
         end
 
+        # The contract has this version, but it is switched off at this moment.
         def raise_version_deprecated!(factory)
           raise Treaty::Exceptions::Deprecated,
                 I18n.t(

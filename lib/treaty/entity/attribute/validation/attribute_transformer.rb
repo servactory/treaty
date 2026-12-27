@@ -49,10 +49,12 @@ module Treaty
 
           private
 
+          # `nil` counts as absent, just like a value that was left out.
           def absent?(value)
             value.nil? || value.equal?(Scope::MISSING)
           end
 
+          # An absent value does not go through the block, `transform:` and `cast:`.
           def sent_value(scope)
             value = @options.incoming_value(scope.read(@attribute))
             return value if absent?(value)
@@ -61,6 +63,7 @@ module Treaty
             @options.transform_value(value, scope)
           end
 
+          # What the lambda returns goes through the block, `transform:` and `cast:`, unless it is `nil`.
           def computed_value(scope)
             computed = @options.computed
             value = computed.transform_value(nil, scope)
@@ -70,6 +73,7 @@ module Treaty
             @options.transform_value(through_block(value, scope), scope)
           end
 
+          # A default that turns out to be `nil` does not fill a required attribute.
           def default_value(scope)
             default = @options.default
             value = default.transform_value(nil, scope)
@@ -82,10 +86,12 @@ module Treaty
             through_block(value, default.scope_for(scope))
           end
 
+          # `false` also with `computed:` and in an optional group for which nothing was sent.
           def required?(scope)
             @options.required.required? && !@options.computed && !GroupValidator.skips_attribute?(@attribute, scope)
           end
 
+          # The block has not checked this value yet: it comes from `computed:` or `default:`.
           def through_block(value, scope)
             return value if @block.nil?
 

@@ -37,6 +37,7 @@ module Treaty
       class << self
         private
 
+        # The class decides whether an attribute is required by default.
         def attribute_class
           Attribute::Attribute
         end

@@ -81,6 +81,7 @@ module Treaty
 
         private
 
+        # Modifiers do not include `computed:` and `default:`, which do not change a value but give one.
         def sort_processors
           @conditional = processors_of(Option::Registry.conditionals).first
           @validators = processors_of(Option::Registry.validators)
@@ -88,6 +89,7 @@ module Treaty
           @target_name = @modifiers.find(&:transforms_name?)&.target_name || @attribute.name
         end
 
+        # Adds `type:` if the author has not written it: the type is always checked.
         def build_processors
           options = { type: nil, **@attribute.options }
 
@@ -111,10 +113,12 @@ module Treaty
           @transform ? [] : @validators
         end
 
+        # Those of the registered options that the attribute has, in the same order.
         def processors_of(registered)
           @processors.values_at(*registered.keys).compact
         end
 
+        # {#build_processors} skips an unknown option, so it is reported here.
         def validate_known_options!
           unknown_options = @attribute.options.keys - Option::Registry.all_options
 
@@ -129,6 +133,7 @@ module Treaty
                 )
         end
 
+        # An attribute can have either `if:` or `unless:`.
         def validate_conditionals!
           return if processors_of(Option::Registry.conditionals).size < 2
 

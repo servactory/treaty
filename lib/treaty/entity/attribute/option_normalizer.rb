@@ -42,16 +42,19 @@ module Treaty
 
           private
 
+          # `:in` for `in:` and `inclusion:`, `:to` for `cast:`, and `:is` for all others, unknown ones included.
           def value_key_of(key)
             (Option::Registry.processor_for(option_name(key)) || Option::Base).value_key
           end
 
+          # Both keys are always there: without `message:` it is `nil`.
           def full_form_of(value, value_key)
             return { value_key => value, message: nil } unless full_form?(value, value_key)
 
             { value_key => value.fetch(value_key), message: value.fetch(:message, nil) }
           end
 
+          # With any key besides the value and `message:` the hash is a value itself.
           def full_form?(value, value_key)
             value.is_a?(Hash) && value.key?(value_key) && (value.keys - [value_key, :message]).empty?
           end

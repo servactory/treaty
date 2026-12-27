@@ -196,6 +196,7 @@ module Treaty
 
           private
 
+          # Every attribute gets to its level through here, those of `use_entity` too.
           def declare(attribute)
             collection_of_attributes << attribute
           end

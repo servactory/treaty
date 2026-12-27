@@ -72,6 +72,7 @@ module Treaty
 
             private
 
+            # The parts by the first pattern that matches, and an `ArgumentError` if none does.
             def parts_of(string, type, *patterns)
               patterns.each do |pattern|
                 match = pattern.match(string)
@@ -81,14 +82,17 @@ module Treaty
               raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value: string, type:)
             end
 
+            # Raises `ArgumentError` if there is no such day, such as February 30.
             def day_of(parts)
               Date.iso8601(parts[:date])
             end
 
+            # Today at this offset, without one today in `Time.zone`.
             def today(offset)
               offset ? Time.now.getlocal(offset_of(offset)).to_date : zone.today
             end
 
+            # A `Time` with the offset from the string or, without one, with that of `Time.zone`.
             def moment(day, parts)
               numbers = [day.year, day.month, day.day, *clock_of(parts)]
               # Adding zero makes the leap second, `23:59:60`, the next minute, as it is in a time without an offset.
@@ -98,10 +102,12 @@ module Treaty
               time.getlocal(time.utc_offset)
             end
 
+            # Hours, minutes and seconds, zero for those that are not written.
             def clock_of(parts)
               [hour_of(parts), parts[:minute].to_i, Rational((parts[:second] || "0").tr(",", "."))]
             end
 
+            # `12 AM` is 0 and `12 PM` is 12.
             def hour_of(parts)
               hour = parts[:hour].to_i
               return hour unless parts[:half]
@@ -109,6 +115,7 @@ module Treaty
               (hour % 12) + (parts[:half].casecmp?("PM") ? 12 : 0)
             end
 
+            # `Time.new` accepts neither a space before the offset nor a lowercase `z`.
             def offset_of(text)
               text.strip.upcase
             end

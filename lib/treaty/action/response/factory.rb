@@ -41,6 +41,7 @@ module Treaty
 
         private
 
+        # The class decides whether an attribute is required by default.
         def attribute_class
           Attribute::Attribute
         end
@@ -56,6 +57,7 @@ module Treaty
           nil
         end
 
+        # Raises {Exceptions::Definition}. The text names the class and the value: `got String: "201"`.
         def reject_status!
           raise Treaty::Exceptions::Definition,
                 I18n.t(
@@ -66,6 +68,7 @@ module Treaty
                 )
         end
 
+        # Has a text of its own: an entity can stand right after `response 200`, without `use_entity`.
         def reject_entity_class!(**details)
           raise Treaty::Exceptions::Definition, I18n.t("treaty.response.factory.invalid_entity_class", **details)
         end

@@ -33,12 +33,14 @@ module Treaty
 
         private
 
+        # Sets {#attributes}.
         def build_all(attributes:)
           @attributes = build_attributes_with(
             collection: attributes.to_a
           )
         end
 
+        # Attributes with the same name become one entry, which has the attributes of all their blocks.
         def build_attributes_with(collection:)
           collection.group_by(&:name).transform_values do |namesakes|
             {
@@ -51,6 +53,7 @@ module Treaty
           end
         end
 
+        # A single attribute keeps all options, several only those that are the same in all of them.
         def common_options_of(attributes)
           first, *others = attributes.map(&:options)
           return first if others.empty?

@@ -29,10 +29,12 @@ module Treaty
 
         private
 
+        # The class decides whether an attribute is required by default.
         def attribute_class
           Attribute::Attribute
         end
 
+        # Also checks the classes that `type:` names, because a request carries only hashes.
         def declare(attribute)
           super
           validate_object_classes!([attribute])
@@ -58,6 +60,7 @@ module Treaty
                 I18n.t("treaty.request.factory.object_class_not_supported", attribute:, type: object_class.to_s)
         end
 
+        # Has a text of its own: an entity can stand right after `request`, without `use_entity`.
         def reject_entity_class!(**details)
           raise Treaty::Exceptions::Definition, I18n.t("treaty.request.factory.invalid_entity_class", **details)
         end

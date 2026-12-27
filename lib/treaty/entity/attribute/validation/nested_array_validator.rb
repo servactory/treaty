@@ -25,12 +25,14 @@ module Treaty
 
           private
 
+          # Without `:_self` an element has no option to check its type, so it is checked here.
           def validate_object!(scope)
             reject!(scope) unless scope.object?(scope.value)
 
             @block.validate!(scope)
           end
 
+          # The text names the element by its path, such as `rows[1]`.
           def reject!(scope)
             scope.fault.reject!(
               I18n.t(

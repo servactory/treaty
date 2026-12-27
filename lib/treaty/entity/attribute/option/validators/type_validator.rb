@@ -160,6 +160,7 @@ module Treaty
 
             private
 
+            # The type is already declared: `type:` can only repeat it or name the class of an `object`.
             def reject_conflict!
               named = option_value
 
@@ -171,6 +172,7 @@ module Treaty
               )
             end
 
+            # The side says what an object is, and `type:` can ask for a class besides that.
             def validate_object!(value, scope)
               expected = object_class
               return if scope.object?(value) && (expected.nil? || value.is_a?(expected))
@@ -185,6 +187,7 @@ module Treaty
               )
             end
 
+            # Every type has a text of its own in the locale file.
             def reject_mismatch!(value, scope)
               reject!(
                 scope,
@@ -195,6 +198,7 @@ module Treaty
               )
             end
 
+            # `:object` for `type: Hash` too: the usual text already says that a hash is expected.
             def expected_type
               object_class.nil? || object_class == Hash ? @attribute_type : object_class
             end

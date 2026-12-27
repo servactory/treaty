@@ -33,12 +33,14 @@ module Treaty
 
         private
 
+        # Sets {#versions}.
         def build_all(versions:)
           build_versions_with(
             collection: versions
           )
         end
 
+        # Describes every version as a hash. The lambdas of `default:` and `deprecated` are called for it.
         def build_versions_with(collection:) # rubocop:disable Metrics/MethodLength
           @versions = collection.map do |version|
             {
@@ -54,6 +56,7 @@ module Treaty
           end
         end
 
+        # The service as the contract names it: a string or a symbol is not turned into a class.
         def build_executor_with(version)
           {
             executor: version.executor.executor,
@@ -61,10 +64,12 @@ module Treaty
           }
         end
 
+        # Only the attributes: unlike a response, a request has no status.
         def build_request_with(version)
           build_attributes_structure(version.request_factory)
         end
 
+        # The status as the contract has it, `201` or `:created`, and the attributes.
         def build_response_with(version)
           response_factory = version.response_factory
           {
@@ -72,6 +77,7 @@ module Treaty
           }.merge(build_attributes_structure(response_factory))
         end
 
+        # The attributes of one side in the form that {Entity::Info::Builder} gives them.
         def build_attributes_structure(factory)
           {
             attributes: Treaty::Entity::Info::Builder.build(

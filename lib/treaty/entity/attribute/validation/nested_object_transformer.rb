@@ -31,6 +31,7 @@ module Treaty
 
           private
 
+          # Rejects two attributes that get the same name in the result if the conditions of both are met.
           def validate_namesakes!(fields, scope)
             other, attribute = included_of(fields, scope)
             return if attribute.nil?
@@ -45,6 +46,7 @@ module Treaty
                   )
           end
 
+          # A condition of a group around the attribute has to be met too.
           def included_of(fields, scope)
             fields.filter_map do |field, groups|
               field if [*groups, field].all? { |attribute| scope.included?(attribute) }

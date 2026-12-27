@@ -108,6 +108,7 @@ module Treaty
 
         private
 
+        # A `Delegator` also has the fields of the object inside of it.
         def field?(object, name)
           return true if attribute?(object, name) || method?(object, name)
 
@@ -120,6 +121,7 @@ module Treaty
           record?(object) && (name == :id || object.has_attribute?(name)) && object.respond_to?(name)
         end
 
+        # Whether the object answers to the name and the rules of {Reader} let it be a field.
         def method?(object, name)
           return false unless RESPOND_TO.bind_call(object, name)
 
@@ -130,6 +132,7 @@ module Treaty
           !persistence?(name) && !object.is_a?(Delegator)
         end
 
+        # `false` for a method from {#foundations} and, in a record or a `Delegator`, for any name like `destroy`.
         def defined_by_application?(object, name, owner)
           return false if persistence?(name) && (record?(object) || object.is_a?(Delegator))
 
@@ -144,10 +147,12 @@ module Treaty
           persistence?(name) && attribute?(target, name) ? target[name] : @object.public_send(name)
         end
 
+        # Whether it is a public method of `ActiveRecord::Persistence`, such as `destroy`: these have a stricter rule.
         def persistence?(name)
           records? && ::ActiveRecord::Persistence.public_method_defined?(name)
         end
 
+        # Can be asked in an application without `ActiveRecord` too.
         def record?(object)
           records? && object.is_a?(::ActiveRecord::Base)
         end
@@ -172,6 +177,7 @@ module Treaty
           Treaty::Boundary.call(failure_text(name), refusal: false, &block)
         end
 
+        # A lambda for {Boundary.call}: the text is put together only if something fails.
         def failure_text(name)
           lambda do |exception:, **|
             I18n.t(

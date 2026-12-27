@@ -38,6 +38,7 @@ module Treaty
 
           private
 
+          # Raises {Exceptions::Definition} with the text under the key, which can name the attribute.
           def reject!(key)
             raise Treaty::Exceptions::Definition,
                   I18n.t(key, attribute: @attribute.path, name: @attribute.name.to_s)

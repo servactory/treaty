@@ -30,10 +30,12 @@ module Treaty
 
         private
 
+        # Whether it is a hash such as `{ Posts::CreateService => :perform }`: one service and a symbol for its method.
         def pair?(executor)
           executor.is_a?(Hash) && executor.size == 1 && executor.each_value.all?(Symbol)
         end
 
+        # Rejects an empty name and what cannot be a service. Whether a named class exists is checked only on a request.
         def validate!
           case @executor
           when Proc, Module then nil
@@ -42,6 +44,7 @@ module Treaty
           end
         end
 
+        # Raises {Exceptions::Definition} with the text under the key.
         def reject!(key, **details)
           raise Treaty::Exceptions::Definition, I18n.t(key, **details)
         end

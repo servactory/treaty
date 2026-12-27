@@ -90,6 +90,7 @@ module Treaty
 
       private
 
+      # Goes through every `cause`, as `rescue_from` does.
       def refusal_in_chain?(error)
         return false if error.nil?
 
@@ -108,20 +109,24 @@ module Treaty
         original.is_a?(NameError) || original.message == error.message ? origin_of(original) : error
       end
 
+      # Whether Servactory is installed and this is the exception of its `fail!`.
       def servactory_failure?(error)
         defined?(::Servactory::Exceptions::Failure) && error.is_a?(::Servactory::Exceptions::Failure)
       end
 
+      # Errors of Treaty go on as they are, except a rejection by a nested contract or after the service has answered.
       def passes?(error, refusal)
         return false unless error.is_a?(Exceptions::Base)
 
         error.is_a?(Exceptions::Rejection) ? refusal && !nested_rejection?(error) : true
       end
 
+      # Whether a nested contract raised it. Subclasses do not count, {NESTED_REJECTIONS} says why.
       def nested_rejection?(error)
         NESTED_REJECTIONS.include?(error.class)
       end
 
+      # Returns only if the error is a breakdown, a refusal is raised from here.
       def reject_if_refusal!(error, message, refuse)
         # An application could not render the text as JSON with broken bytes.
         raise Exceptions::Failure, Text.utf8(error.message), cause: error if servactory_failure?(error)
@@ -134,6 +139,7 @@ module Treaty
         raise rejection, cause: error
       end
 
+      # `nil` for a breakdown, otherwise the text from `refuse` wins over the status of the exception.
       def rejection_for(error, refuse)
         status = status?(error) && !nested_rejection?(error)
         text = refuse&.call(error, status)
@@ -142,10 +148,12 @@ module Treaty
         Exceptions::Rejection.new(rejection_text_for(error)) if status
       end
 
+      # Whether Rails has a status for this very class: a subclass does not inherit it.
       def status?(error)
         ActionDispatch::ExceptionWrapper.rescue_responses.key?(error.class.name)
       end
 
+      # Names only the status, such as `Not Found`: the client must not see the text of the exception.
       def rejection_text_for(error)
         status = ActionDispatch::ExceptionWrapper.status_code_for_exception(error.class.name)
 
@@ -155,6 +163,7 @@ module Treaty
         )
       end
 
+      # Adds the chain of exceptions at the end, unless the text already shows it.
       def full_text_for(error, message)
         exception = chain_of(error)
         text = message.call(exception:, error: error.message)
@@ -164,6 +173,7 @@ module Treaty
         text.end_with?(".", "!", "?", ":", "…") ? "#{text} #{exception}" : "#{text}. #{exception}"
       end
 
+      # The error and its causes: `RuntimeError (No post) <- KeyError (key not found: :id)`.
       def chain_of(error)
         text = Text.utf8(error.message)
         exception = "#{Text.utf8(error.class)} (#{text})"
@@ -175,6 +185,7 @@ module Treaty
         text.include?(rest) ? exception : "#{exception} <- #{rest}"
       end
 
+      # The full text and, if the backtrace has one, the line that failed.
       def line_for(error, message)
         [full_text_for(error, message), place_of(error)].compact.join(", ")
       end

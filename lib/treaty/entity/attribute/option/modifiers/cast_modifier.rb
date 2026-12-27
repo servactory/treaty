@@ -115,6 +115,7 @@ module Treaty
 
               private
 
+              # Reads only decimal numbers: `"010"` is 10, and `"0x10"` is rejected.
               def parse_integer(value)
                 number = Integer(value, 10)
                 # Even with the base Ruby reads "1_000" and "0d10".
@@ -123,6 +124,7 @@ module Treaty
                 number
               end
 
+              # Neither the case nor spaces around the word matter, and any other word is rejected.
               def parse_boolean(value)
                 normalized = value.downcase.strip
 
@@ -132,10 +134,12 @@ module Treaty
                 reject_value!(value, :boolean)
               end
 
+              # A lambda in `message:` gets this text as `error`.
               def reject_value!(value, type)
                 raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value:, type:)
               end
 
+              # A date has no zone, so its midnight is that of `Time.zone`.
               def midnight_of(date)
                 date.in_time_zone(Tools::Iso8601.zone)
               end
@@ -201,6 +205,7 @@ module Treaty
 
             private
 
+            # Checks each type first, so that the text can say which of the two is wrong.
             def validate_conversion!(from, to)
               validate_castable!(from, "treaty.attributes.modifiers.cast.source_not_supported", source_type: from)
               validate_castable!(to, "treaty.attributes.modifiers.cast.target_not_supported", target_type: to)
@@ -209,12 +214,14 @@ module Treaty
               reject_declaration!("treaty.attributes.modifiers.cast.conversion_not_supported", from:, to:)
             end
 
+            # Rejects the types that have no conversions at all, `:object` and `:array`, and unknown names.
             def validate_castable!(type, key, **details)
               return if ALLOWED_CAST_TYPES.include?(type)
 
               reject_declaration!(key, **details, allowed: ALLOWED_CAST_TYPES.join(", "))
             end
 
+            # The text names the type of the attribute, even if the value has another one.
             def reject_conversion!(scope, value, error)
               reject!(
                 scope,
@@ -235,6 +242,7 @@ module Treaty
               !MOMENTS.include?(type) || !conversion_supported?(type, option_value)
             end
 
+            # Raises `ArgumentError` if there is none: `transform:` can return a value of any class.
             def conversion_for(value, type)
               conversion = CONVERSIONS.dig(type, option_value)
               return conversion if conversion
@@ -257,6 +265,7 @@ module Treaty
               ALLOWED_CAST_TYPES.find { |type| Validators::TypeValidator.match?(type, value) } || :unknown
             end
 
+            # Not every pair has a conversion: a boolean does not become a date.
             def conversion_supported?(from_type, to_type)
               CONVERSIONS.dig(from_type, to_type).present?
             end

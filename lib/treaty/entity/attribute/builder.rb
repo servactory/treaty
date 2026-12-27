@@ -47,6 +47,7 @@ module Treaty
 
         private
 
+        # The class of the attribute whose block it is: those inside get the same one.
         attr_reader :attribute_class
       end
     end

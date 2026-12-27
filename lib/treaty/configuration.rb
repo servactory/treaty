@@ -49,6 +49,7 @@ module Treaty
 
     private
 
+    # Raises {Exceptions::Definition} with the text under the key.
     def reject!(key, **details)
       raise Treaty::Exceptions::Definition, I18n.t(key, **details)
     end

@@ -114,6 +114,7 @@ module Treaty
 
         private
 
+        # `nil` counts as absent, just like a value that was left out.
         def absent?(value)
           value.nil? || Treaty::Entity::Attribute::Validation::Scope::MISSING.equal?(value)
         end
@@ -125,10 +126,12 @@ module Treaty
           Treaty::Boundary.call(text, refusal: false, &block)
         end
 
+        # The attributes that this version declares for the side, an empty collection if there are none.
         def collection_of_attributes
           @version_factory.response_factory.collection_of_attributes
         end
 
+        # What the service returned, or `data` of a wrapper. Only a hash or an object with fields is accepted.
         def data
           returned = ask { wrapper?(@response_data) ? @response_data.data : @response_data }
           data = object_of(returned)
@@ -139,6 +142,7 @@ module Treaty
           end
         end
 
+        # Whether to take `data` of the result: a class with `attribute_names` is a model, where it is a field.
         def wrapper?(result)
           !Reader.target_of(result).class.respond_to?(:attribute_names) && result.respond_to?(:data)
         end

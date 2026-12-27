@@ -59,6 +59,7 @@ module Treaty
 
           private
 
+          # The attributes of a group that {.skips?} is true for are not checked, required ones included.
           def validate_fields!(scope)
             @block.validate!(scope) unless self.class.skips?(@attribute, scope)
           end

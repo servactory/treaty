@@ -10,6 +10,7 @@ module Treaty
       module Workspace
         private
 
+        # Returns a {Result}, and calls `super` first, because it sets `@collection_of_versions`.
         def call!(context:, inventory:, version:, params:, **) # rubocop:disable Metrics/MethodLength
           super
 

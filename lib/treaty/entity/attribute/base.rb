@@ -98,12 +98,14 @@ module Treaty
         #   @abstract
         #   @return [Boolean] whether the attribute is required without `:required` and `:optional`
 
+        # Takes the paths from the level, which gets the attribute only once it is complete.
         def place_on(level)
           @nesting_level = level.nesting_level
           @path = level.path_to(@name)
           @block_path = level.group?(self) ? level.path : @path
         end
 
+        # Puts helpers and options into one hash, adds `required:` if it is not there and checks the result.
         def apply_options(helpers, options)
           options = OptionNormalizer.normalize(HelperMapper.map(helpers).merge(options, declared_type_in(options)))
 
@@ -123,6 +125,7 @@ module Treaty
           written.is_a?(Hash) ? { type: { is: type, **written } } : {}
         end
 
+        # Without a block the collection is empty and the depth is 0.
         def build_block(&block)
           @collection_of_attributes = Collection.new(self)
           Builder.new(self).instance_eval(&block) if block_given? && object_or_array?

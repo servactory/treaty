@@ -46,6 +46,7 @@ module Treaty
 
           private
 
+          # Looks up a name, while a class, a module and a lambda are returned as they are.
           def find_service(executor)
             return executor if service?(executor)
 
@@ -57,6 +58,7 @@ module Treaty
             reject!("treaty.execution.executor_invalid_constant", name: class_name, type: service.class.to_s)
           end
 
+          # An object with the method `call` is not a service, only a lambda, a class or a module is.
           def service?(value)
             value.is_a?(Proc) || value.is_a?(Module)
           end
@@ -71,6 +73,7 @@ module Treaty
             string
           end
 
+          # The method from `delegate_to` is not used for a lambda and for a service of Servactory.
           def call_service(service)
             return Treaty::Arguments.call(service, arguments) if service.is_a?(Proc)
             return call_servactory(service) if servactory?(service)
@@ -81,6 +84,7 @@ module Treaty
             reject!("treaty.execution.method_not_found", method: method_name.to_s, class_name: service.to_s)
           end
 
+          # Asks the service itself, because Servactory may not be installed.
           def servactory?(service)
             service.respond_to?(:servactory?) && service.servactory?
           end
@@ -91,16 +95,19 @@ module Treaty
             Treaty::Arguments.call(service, arguments.slice(*service.info.inputs.keys), :call!)
           end
 
+          # What the service is called with: `params:` and, if the controller provides something, `inventory:`.
           def arguments
             return { params: @validated_params } unless @inventory&.exists?
 
             { params: @validated_params, inventory: Treaty::Action::Executor::Inventory.new(@inventory, @context) }
           end
 
+          # A lambda for {Boundary.call}: the text is put together only if something fails.
           def failure_text
             ->(exception:, **) { text_for("treaty.execution.service_error", exception:) }
           end
 
+          # Raises {Exceptions::Definition} with the text under the key, which names the contract and the version.
           def reject!(key, **details)
             raise Treaty::Exceptions::Definition, text_for(key, **details)
           end

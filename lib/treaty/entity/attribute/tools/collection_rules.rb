@@ -40,6 +40,7 @@ module Treaty
 
           private
 
+          # Counts the levels inside of the attribute too: one from an entity comes with all of them.
           def check_level!
             level = @collection.nesting_level + @attribute.depth
             max_level = Treaty::Engine.config.treaty.attribute_nesting_level
@@ -48,6 +49,7 @@ module Treaty
             reject!("treaty.attributes.errors.nesting_level_exceeded", level:, max_level:)
           end
 
+          # In an array `:_self` stands alone, without other attributes next to it.
           def check_elements!
             return if !@collection.elements? || @others.empty?
             return if [@attribute, *@others].none? { |attribute| attribute.name == :_self }
@@ -55,6 +57,7 @@ module Treaty
             reject!("treaty.attributes.errors.array_elements_conflict", attribute: @collection.container.path)
           end
 
+          # Concerns only `:_self`, which does not support every option.
           def check_options_of_self!
             supported = supported_options
             unsupported = @attribute.options.keys - supported
@@ -93,6 +96,7 @@ module Treaty
             )
           end
 
+          # A name can stand on a level only once. Groups are left out: all of them are called `:_self`.
           def check_name!
             return if @collection.group?(@attribute)
 
@@ -106,6 +110,7 @@ module Treaty
             )
           end
 
+          # Two attributes can share a name in the result only if both have a condition.
           def check_target_names!
             others = @others.flat_map { |other| @collection.fields_of(other) }
 
@@ -116,6 +121,7 @@ module Treaty
             end
           end
 
+          # The text names both attributes and the name that they share.
           def reject_target_name!(field, other)
             reject!(
               "treaty.attributes.errors.target_name_taken",
@@ -125,6 +131,7 @@ module Treaty
             )
           end
 
+          # The name in the result, which `as:` can change.
           def target_name_of(field)
             field.first.option_orchestrator.target_name
           end
@@ -134,6 +141,7 @@ module Treaty
             field.flatten.any? { |attribute| attribute.option_orchestrator.conditional }
           end
 
+          # Raises {Exceptions::Definition} with the text under the key.
           def reject!(key, **details)
             raise Treaty::Exceptions::Definition, I18n.t(key, **details)
           end

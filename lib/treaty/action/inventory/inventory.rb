@@ -45,6 +45,7 @@ module Treaty
 
         private
 
+        # Rejects an empty name and the names of public methods that {Executor::Inventory} has itself.
         def validate_name!(name)
           reject!("treaty.inventory.invalid_name", name: name.inspect) if name.empty?
           return unless Treaty::Action::Executor::Inventory.method_defined?(name)
@@ -52,6 +53,7 @@ module Treaty
           reject!("treaty.inventory.reserved_name", name: name.name)
         end
 
+        # Raises {Exceptions::Definition} with the text under the key.
         def reject!(key, **details)
           raise Treaty::Exceptions::Definition, I18n.t(key, **details)
         end

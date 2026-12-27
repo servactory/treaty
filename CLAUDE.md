@@ -88,6 +88,7 @@ Then add what the new type makes incomplete:
 - Ask of every line what the reader loses without it. If nothing, remove it: do not retell the code, praise it, tell its history or list who calls it.
 - Every class and module has a description: what it is for and what is not obvious about it. Exceptions: a module that is only a namespace, and `version.rb`, where the names say it all. `bundle exec rubocop --only Style/Documentation lib` finds what is missing.
 - Every public method has the tags that apply: `@param`, `@return`, `@yieldparam`, `@raise`. There is no RBS, so the types are written only here.
+- Every private method has one line without tags: what it returns, on what condition or what it is for. Only a reason may take more lines.
 - `@return [void]` means that the result is not to be used. `@raise` names the condition, unless the description makes it clear or the method only passes on the errors of what it calls.
 - Describe methods made by `def_delegators` with `@!method`, and the members of a `Data` with `@attr_reader`.
 - What an application uses has an `@example` of its usual use. A second one shows a different case.

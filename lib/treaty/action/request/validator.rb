@@ -28,10 +28,12 @@ module Treaty
 
         private
 
+        # The attributes that this version declares for the side, an empty collection if there are none.
         def collection_of_attributes
           @version_factory.request_factory.collection_of_attributes
         end
 
+        # What the client sent, with params of a controller as a hash and `{}` in place of `nil`.
         def data
           object_of(@params || {})
         end

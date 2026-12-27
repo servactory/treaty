@@ -45,22 +45,27 @@ module Treaty
 
         private
 
+        # Accepts the names that the controller provides, any other one raises {Exceptions::Execution}.
         def method_missing(name, *)
           value_of(find_item(name))
         end
 
+        # `true` only for the names that the controller provides.
         def respond_to_missing?(name, include_private = false)
           @inventory.names.include?(name) || super
         end
 
+        # Asks the source only once, also if it gives `nil` or `false`.
         def value_of(item)
           @values.fetch(item.name) { @values[item.name] = item.evaluate(@context) }
         end
 
+        # Never returns `nil`: a name that is not provided is an error.
         def find_item(name)
           @inventory.find { |item| item.name == name } || raise_item_not_found!(name)
         end
 
+        # The text lists the names that the controller does provide.
         def raise_item_not_found!(name)
           Treaty::Boundary.break! do
             I18n.t(

@@ -30,15 +30,18 @@ module Treaty
 
           private
 
+          # The subclass gets the attributes declared so far, and those declared later do not reach it.
           def inherited(subclass)
             super
             subclass.send(:inherit, collection_of_attributes)
           end
 
+          # Adds the inherited attributes and remembers them: only they can be declared again on another line.
           def inherit(attributes)
             @inherited_attributes = attributes.each { |attribute| collection_of_attributes << attribute }.to_a
           end
 
+          # Replaces the same declaration or an inherited namesake, otherwise adds the attribute.
           def declare(attribute)
             previous = previous_declaration_of(attribute) || inherited_namesake_of(attribute)
             return super if previous.nil?
@@ -53,10 +56,12 @@ module Treaty
             end
           end
 
+          # For a group the names of its attributes, for any other attribute its own.
           def names_of(attribute)
             collection_of_attributes.fields_of(attribute).map { |field, _groups| field.name }
           end
 
+          # `nil` if the class itself has declared the name: then a second declaration is an error.
           def inherited_namesake_of(attribute)
             # All groups are called `:_self`, and they add up.
             return if collection_of_attributes.group?(attribute)

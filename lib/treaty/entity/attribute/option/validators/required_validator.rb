@@ -53,6 +53,7 @@ module Treaty
 
             private
 
+            # Unlike `present?` of Rails, it is `true` for `false` and `" "`.
             def present?(value)
               case value
               when nil then false

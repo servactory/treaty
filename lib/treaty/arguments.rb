@@ -66,6 +66,7 @@ module Treaty
         end
       end
 
+      # Everything that was sent if the code takes `**`, otherwise only the keywords that it names.
       def keywords_for(parameters, known)
         named = named_keywords_for(parameters, known)
         return named if parameters.none? { |kind, _name| kind == :keyrest }
@@ -76,6 +77,7 @@ module Treaty
         named.each_key.all? { |name| sent.key?(name) } ? sent : sent.merge(named)
       end
 
+      # Without a value a required keyword that is known gets `nil`, and any other one is left out.
       def named_keywords_for(parameters, known)
         parameters.each_with_object({}) do |(kind, name), keywords|
           next unless NAMED.include?(kind)

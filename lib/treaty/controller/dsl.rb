@@ -78,6 +78,7 @@ module Treaty
           end
         end
 
+        # Rejects anything but a contract while the controller is being loaded, not on the first request.
         def validate_treaty_class!(action_name, treaty_class)
           return if treaty_class.is_a?(Class) && treaty_class < Treaty::Action::Base
 
@@ -136,6 +137,7 @@ module Treaty
 
         private
 
+        # The names for this controller and its parents up to the one with `treaty`, the nearest first.
         def treaty_class_names
           declared_in = @treaty_controller || self.class
           controllers = self.class.ancestors.select { |ancestor| ancestor <= declared_in }
@@ -146,6 +148,7 @@ module Treaty
           end
         end
 
+        # `nil` if `treaty` has no block, and then the service gets no `inventory:`.
         def treaty_build_inventory_for(action_name, block)
           return nil unless block
 

@@ -28,8 +28,8 @@ module Treaty
         # Gives the service a value under a name: `inventory.posts` for `provide :posts`. A method and a lambda are
         # called when the service reads the value for the first time, and not at all if it never does.
         #
-        # The name of a method that `inventory` itself has, such as `:method` or `:to_h`, is not allowed: the service
-        # would call that method instead.
+        # The name of a public method that `inventory` itself has, such as `:method` or `:to_h`, is not allowed:
+        # the service would call that method instead.
         #
         # @param name [Symbol]
         # @param from [Symbol, Proc, Object] a method of the controller, which may be private, a lambda that runs in
@@ -51,18 +51,22 @@ module Treaty
 
         private
 
+        # Whether the block has already provided something under this name.
         def taken?(name)
           @collection.names.include?(name)
         end
 
+        # Raises {Exceptions::Definition} with the text under the key.
         def reject!(key, **details)
           raise Treaty::Exceptions::Definition, I18n.t(key, **details)
         end
 
+        # Raises {Exceptions::Definition} for any name: the block takes only `provide`.
         def method_missing(name, *, &_block)
           reject!("treaty.inventory.unknown_method", method: name.name, action: @action_name.to_s)
         end
 
+        # `false` for any name: {#method_missing} only raises an error.
         def respond_to_missing?(name, *)
           super
         end

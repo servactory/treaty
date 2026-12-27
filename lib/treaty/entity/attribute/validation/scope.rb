@@ -170,10 +170,12 @@ module Treaty
 
           protected
 
+          # @param value [Fault] for the copy that {#with_fault} makes
           attr_writer :fault
 
           private
 
+          # The copy starts without the places that {#nest} has opened.
           def initialize_copy(source)
             super
             @nested = nil
@@ -184,6 +186,7 @@ module Treaty
             name == :_self && !collection.element.nil?
           end
 
+          # An object has no index, unlike an element of an array.
           def place_of(attribute, value)
             self.class.new(
               validation, fault, value, attribute.collection_of_attributes,
@@ -191,6 +194,7 @@ module Treaty
             )
           end
 
+          # An element declared as `:_self` is unwrapped when it is read, any other one is unwrapped here.
           def elements_of(attribute, values)
             collection = attribute.collection_of_attributes
 

@@ -10,6 +10,7 @@ module Treaty
       module Workspace
         private
 
+        # Leads from {Callable#call!} to {#call!} of the instance, which {Versions::Workspace} redefines.
         def _call!(
           context:,
           inventory:,
@@ -26,6 +27,7 @@ module Treaty
           )
         end
 
+        # Only keeps the versions: the steps of a call are in {Versions::Workspace#call!}.
         def call!(
           collection_of_versions:,
           **

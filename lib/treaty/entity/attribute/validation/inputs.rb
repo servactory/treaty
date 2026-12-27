@@ -57,6 +57,7 @@ module Treaty
 
           private
 
+          # What was sent for the root: an inner place does not call it.
           def sent
             @sent ||= @scope.validation.visible(@scope.fields)
           end

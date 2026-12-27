@@ -70,6 +70,7 @@ module Treaty
 
             private
 
+            # The class, the category and the position of every option under its full name.
             def registry
               @registry ||= {}
             end

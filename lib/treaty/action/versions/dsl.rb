@@ -61,10 +61,12 @@ module Treaty
             declare_version(factory.freeze)
           end
 
+          # Every class has its own, so a subclass starts without versions.
           def collection_of_versions
             @collection_of_versions ||= Collection.new
           end
 
+          # Adds the version or puts it in the place of the one with the same number declared on the same line.
           def declare_version(factory)
             namesake = collection_of_versions.find { |declared| declared.version == factory.version }
 
@@ -74,6 +76,7 @@ module Treaty
             namesake ? collection_of_versions.replace(namesake, factory) : collection_of_versions << factory
           end
 
+          # The same number is an error only if it comes from another line.
           def validate_namesake!(namesake, factory)
             return if namesake.location == factory.location
 
@@ -86,6 +89,7 @@ module Treaty
                   )
           end
 
+          # Counts only `default: true`: what a lambda returns is known only on a request.
           def validate_multiple_defaults!(replaced, factory)
             default = collection_of_versions.find { |other| other.always_default? && !other.equal?(replaced) }
             return if default.nil?

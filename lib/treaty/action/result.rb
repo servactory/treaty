@@ -39,6 +39,7 @@ module Treaty
 
       private
 
+      # What {#inspect} shows after the name of the class.
       def draw_result
         "@data=#{@data.inspect}, @status=#{@status.inspect}, @version=#{@version.inspect}"
       end

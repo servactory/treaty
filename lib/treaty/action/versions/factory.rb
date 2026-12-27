@@ -247,11 +247,13 @@ module Treaty
 
         private
 
+        # Adds an entity and a block to a side, each of them if it is given.
         def fill(side, entity_class, &block)
           side.use_entity(entity_class) unless entity_class.nil?
           side.instance_eval(&block) if block_given?
         end
 
+        # Calls a lambda, any other value is returned as it is.
         def evaluate(option, value)
           return value unless value.is_a?(Proc)
 
@@ -262,6 +264,7 @@ module Treaty
           Treaty::Boundary.call(text) { value.call }
         end
 
+        # `true` only for `true` and `false` themselves, not for `nil` or any other value.
         def boolean?(value)
           [true, false].include?(value)
         end
@@ -274,6 +277,7 @@ module Treaty
           reject!("treaty.versioning.factory.invalid_default_option", treaty: @treaty.to_s, type: value.class.to_s)
         end
 
+        # The text shows both statuses as the contract has them.
         def reject_second_status!(declared)
           reject!(
             "treaty.versioning.factory.multiple_responses",
@@ -282,14 +286,17 @@ module Treaty
           )
         end
 
+        # Raises {Exceptions::Definition} with the text under the key, which can name the version.
         def reject!(key, **details)
           raise Treaty::Exceptions::Definition, I18n.t(key, version: @version.to_s, **details)
         end
 
+        # Raises {Exceptions::Definition} for any name. The text lists what the block takes.
         def method_missing(name, *, &_block)
           reject!("treaty.versioning.factory.unknown_method", method: name.to_s)
         end
 
+        # `false` for any name: {#method_missing} only raises an error.
         def respond_to_missing?(name, *)
           super
         end

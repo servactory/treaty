@@ -43,6 +43,7 @@ module Treaty
 
         private
 
+        # Hands the instance the versions, which are declared in the class of the contract.
         def _call!(treaty_instance, context:, inventory:, version:, params:)
           treaty_instance.send(
             :_call!,

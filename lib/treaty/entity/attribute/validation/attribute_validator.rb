@@ -69,6 +69,7 @@ module Treaty
 
           private
 
+          # `nil` if nothing was sent, unless the side makes an error of it in {Base#missing!}.
           def value_from(scope)
             value = scope.read(@attribute)
             return value unless value.equal?(Scope::MISSING)
@@ -77,6 +78,7 @@ module Treaty
             nil
           end
 
+          # `nil` is skipped: the options have already decided whether it is allowed.
           def validate_nested!(value, scope)
             @block.validate!(scope.nest(@attribute, value)) if @block && !value.nil?
           end

@@ -79,6 +79,45 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
   end
 
   describe "in an element of an array" do
+    def hashes_as_large_as(hash)
+      ObjectSpace.each_object(Hash).count { |other| other.size >= hash.size }
+    end
+
+    # The time of a copy depends on the machine, the number of copies does not.
+    def copies_of(hash)
+      GC.start
+      GC.disable
+      existing = hashes_as_large_as(hash)
+      yield
+      hashes_as_large_as(hash) - existing
+    ensure
+      GC.enable
+    end
+
+    {
+      "the copy that Ruby makes for computed" => [:computed, [], 0],
+      "the copy that Ruby makes for computed inside of objects" => [:computed, %i[post author], 0],
+      "one more copy with the element for if" => [:if, [], 1],
+      "one more copy with the element for if inside of objects" => [:if, %i[post author], 1]
+    }.each do |title, (option, objects, added)|
+      it "costs only #{title}" do
+        callable = ->(**attributes) { attributes.key?(:missing) }
+        rows = proc { array(:rows) { string :title, :optional, option => callable } }
+        contract = build_contract(request: objects.inject(rows) { |inner, name| proc { object(name, &inner) } })
+        root = Array.new(3000) { |index| [:"field_#{index}", index] }.to_h
+        send_rows = lambda do |count|
+          elements = { rows: Array.new(count) { {} } }
+          contract.request(root.merge(objects.inject(elements) { |inner, name| { name => inner } }))
+        end
+
+        one = copies_of(root) { send_rows.call(1) }
+        eleven = copies_of(root) { send_rows.call(11) }
+        by_hand = copies_of(root) { callable.call(**root) }
+
+        expect(eleven - one).to eq(10 * (by_hand + added))
+      end
+    end
+
     %i[request response].each do |side|
       it "gets the root with the element under the name of the array in a #{side}, an undeclared field too" do
         seen = []

@@ -48,7 +48,7 @@ module Treaty
         kinds = parameters.map(&:first)
 
         if kinds.intersect?(KEYWORDS)
-          callable.public_send(method, **keywords_for(parameters, known))
+          call_with_keywords(callable, keywords_for(parameters, known), method)
         elsif kinds.intersect?(POSITIONAL)
           call_with_hash(callable, known.to_h, method)
         else
@@ -68,8 +68,12 @@ module Treaty
 
       def keywords_for(parameters, known)
         named = named_keywords_for(parameters, known)
+        return named if parameters.none? { |kind, _name| kind == :keyrest }
 
-        parameters.any? { |kind, _name| kind == :keyrest } ? known.to_h.merge(named) : named
+        sent = known.to_h
+        # Only a required keyword that was not sent is missing there. Without one the hash is not copied: the call makes
+        # a copy anyway, and the client decides how large it is.
+        named.each_key.all? { |name| sent.key?(name) } ? sent : sent.merge(named)
       end
 
       def named_keywords_for(parameters, known)
@@ -86,7 +90,14 @@ module Treaty
       def call_with_hash(callable, attributes, method)
         return callable.public_send(method, {}) if attributes.empty?
 
-        callable.public_send(method, **attributes)
+        call_with_keywords(callable, attributes, method)
+      end
+
+      # The code gets a copy of the keywords. `public_send` would make one more on the way.
+      def call_with_keywords(callable, keywords, method)
+        return callable.call(**keywords) if method == :call
+
+        callable.public_send(method, **keywords)
       end
     end
   end

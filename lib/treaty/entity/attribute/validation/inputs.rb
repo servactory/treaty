@@ -39,12 +39,20 @@ module Treaty
             sent.fetch(name, &block)
           end
 
-          # The hash of an inner place is not kept: every element of an array would hold a copy of the root.
+          # The hash of an inner place is not kept: every element of an array would hold a copy of the root. The root is
+          # copied once, however deep the place is.
           #
           # @return [Hash{Symbol => Object}] everything that was sent. For the root it is the hash that all lambdas
           #   share, so it must not be changed.
           def to_h
-            @outer ? @outer.to_h.merge(name => @scope.value) : sent.to_h
+            @outer ? @scope.root.inputs.to_h.merge(around) : sent.to_h
+          end
+
+          protected
+
+          # The objects around this place and its own one. If two have the same name, the nearest wins.
+          def around
+            @outer ? @outer.around.merge(name => @scope.value) : {}
           end
 
           private

@@ -173,7 +173,7 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
           Treaty::Exceptions::Execution,
           500,
           "TestTreaty, version 1: Daten nicht lesbar: ActiveRecord::RecordNotFound (No country)"
-        ).without_cause
+        ).without_cause.raised_in(__FILE__)
       end
 
       it "is a refusal if a result of transform cannot be shown and its exception has a status" do

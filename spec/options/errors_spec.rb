@@ -195,7 +195,7 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
             Treaty::Exceptions::Execution,
             500,
             in_response("#{text}. ActiveRecord::RecordNotFound (Couldn't find User)")
-          ).without_cause
+          ).without_cause.raised_in(__FILE__)
         end
       end
     end

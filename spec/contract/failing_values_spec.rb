@@ -28,14 +28,14 @@ RSpec.describe "A value whose own method fails" do # rubocop:disable RSpec/Descr
         error = ActiveRecord::RecordNotFound.new("No country")
 
         expect { contract.respond({ field: build_value(parent, method, error) }) }
-          .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause
+          .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
       end
 
       it "is a breakdown if the exception is a refusal" do
         error = Treaty::Exceptions::Failure.new("Already paid")
 
         expect { contract.respond({ field: build_value(parent, method, error) }) }
-          .to raise_breakdown("Treaty::Exceptions::Failure (Already paid)").without_cause
+          .to raise_breakdown("Treaty::Exceptions::Failure (Already paid)").without_cause.raised_in(__FILE__)
       end
 
       it "is a breakdown if the exception has no status" do

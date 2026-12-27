@@ -65,6 +65,25 @@ RSpec.describe "A contract called inside a rescue of the application" do # ruboc
       ).without_cause
     end
 
+    {
+      nil => [Treaty::Exceptions::SpecifiedVersionNotFound, 400, "Specified version is required for validation"],
+      "9" => [Treaty::Exceptions::VersionNotFound, 404, "Version 9 not found in treaty definition"],
+      "1" => [Treaty::Exceptions::Deprecated, 410, "Version 1 is deprecated and cannot be used"]
+    }.each do |version, (exception, status, text)|
+      it "of #{exception.name.demodulize}" do
+        treaty = define_treaty do
+          version 1 do
+            deprecated true
+            response 204
+            delegate_to ->(**) {}
+          end
+        end
+
+        expect { after_failure { treaty.call!(version:, params: {}) } }
+          .to raise_with_status(exception, status, text).without_cause
+      end
+    end
+
     it "of a rejected request" do
       contract = build_contract(request: proc { integer :age })
 
@@ -80,7 +99,7 @@ RSpec.describe "A contract called inside a rescue of the application" do # ruboc
 
     expect { after_failure { contract.respond({ age: "ten" }) } }.to raise_execution(
       "TestTreaty, version 1, response: Cast failed for attribute 'age' from 'string' to 'integer'. " \
-      "ArgumentError (invalid value for Integer(): \"ten\"), caused by ActiveRecord::RecordNotFound (No draft)"
-    ).without_cause
+      "ArgumentError (invalid value for Integer(): \"ten\") <- ActiveRecord::RecordNotFound (No draft)"
+    ).without_cause.raised_in("lib/treaty/entity/attribute/option/modifiers/cast_modifier.rb")
   end
 end

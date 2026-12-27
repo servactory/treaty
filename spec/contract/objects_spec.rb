@@ -491,7 +491,7 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       expect { contract.respond({ post: account }) }.to raise_execution(
         ": Attribute 'post.title' cannot be read, " \
         "Account#title raised ActiveRecord::RecordNotFound (Couldn't find User)"
-      ).without_cause
+      ).without_cause.raised_in(__FILE__)
     end
   end
 

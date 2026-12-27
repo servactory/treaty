@@ -313,7 +313,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
     it "is a breakdown if the exception has a status" do
       expect { respond_with(ActiveRecord::RecordNotFound.new("No age")) }
-        .to raise_breakdown("ActiveRecord::RecordNotFound (No age)").without_cause
+        .to raise_breakdown("ActiveRecord::RecordNotFound (No age)").without_cause.raised_in(__FILE__)
     end
 
     it "is a breakdown if the exception has no status" do
@@ -359,12 +359,13 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     describe "in a response" do
       it "is a breakdown without a cause for an exception that has a status" do
         expect { respond_with(build_date("an exception that has a status")) }
-          .to raise_breakdown("ActiveRecord::RecordNotFound (No calendar)").without_cause
+          .to raise_breakdown("ActiveRecord::RecordNotFound (No calendar)").without_cause.raised_in(__FILE__)
       end
 
       it "is a breakdown without a cause for fail! of Servactory" do
         expect { respond_with(build_date("fail! of Servactory")) }
-          .to raise_breakdown("ApplicationService::Exceptions::Failure (Calendar is closed)").without_cause
+          .to raise_breakdown("ApplicationService::Exceptions::Failure (Calendar is closed)")
+          .without_cause.raised_in(ApplicationService::Base.instance_method(:fail!).source_location.first)
       end
 
       it "is a breakdown with a cause for any other exception" do
@@ -380,8 +381,8 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         end
 
         expect { respond_with(day) }.to raise_breakdown(
-          "RuntimeError (Calendar is closed), caused by ActiveRecord::RecordNotFound (No calendar)"
-        ).without_cause
+          "RuntimeError (Calendar is closed) <- ActiveRecord::RecordNotFound (No calendar)"
+        ).without_cause.raised_in(__FILE__)
       end
     end
 
@@ -433,6 +434,8 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "if the application gives a status to what an unreadable value raises" do
+    let(:conversions) { "lib/treaty/entity/attribute/option/modifiers/cast_modifier.rb" }
+
     before do
       allow(ActionDispatch::ExceptionWrapper).to receive(:rescue_responses).and_return(
         ActionDispatch::ExceptionWrapper.rescue_responses.merge("ArgumentError" => 400, "Date::Error" => 400)
@@ -449,10 +452,10 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
     [
       ["ten", :integer, 'ArgumentError (invalid value for Integer(): "ten")'],
-      ["2025-02-30", :date, "Date::Error (invalid date)"],
+      ["2025-02-30", :date, "Date::Error (invalid date)", "lib/treaty/entity/attribute/tools/iso8601.rb"],
       [["ten"], :integer, "ArgumentError (Cannot convert 'Array' to integer)"],
       [Date.new(2025, 1, 15), :boolean, "ArgumentError (Cannot convert 'Date' to boolean)"]
-    ].each do |value, to, error|
+    ].each do |value, to, error, file|
       it "is a wrong value of `computed:` for #{value.inspect} to #{to}" do
         contract = build_contract(request: proc { string :age, computed: -> { value }, cast: to })
 
@@ -461,7 +464,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
           500,
           "TestTreaty, version 1: Option 'computed' returned a wrong value. " \
           "Cast failed for attribute 'age' from 'string' to '#{to}'. #{error}"
-        ).without_cause
+        ).without_cause.raised_in(file || conversions)
       end
     end
 
@@ -475,7 +478,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         500,
         "TestTreaty, version 1: Option 'computed' returned a wrong value. " \
         "Enter a number. ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause
+      ).without_cause.raised_in(conversions)
     end
 
     it "is a default that does not match its block" do
@@ -489,7 +492,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         "TestTreaty, version 1: Option 'default' does not match its block. " \
         "Cast failed for attribute 'post.age' from 'string' to 'integer'. " \
         "ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause
+      ).without_cause.raised_in(conversions)
     end
 
     it "is a wrong response" do
@@ -500,7 +503,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         500,
         "TestTreaty, version 1, response: Cast failed for attribute 'age' from 'string' to 'integer'. " \
         "ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause
+      ).without_cause.raised_in(conversions)
     end
   end
 

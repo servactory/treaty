@@ -36,7 +36,9 @@ module Treaty
           # fails. The value is not to blame then, and `message:` is not used, unless `transform:` made the value of
           # what the client sent. In a response any exception of the method raises {Exceptions::Execution}. In
           # a request `fail!` of Servactory raises {Exceptions::Failure}, an exception that has a status in Rails
-          # {Exceptions::Rejection} with that status, and any other {Exceptions::Execution}.
+          # {Exceptions::Rejection} with that status, and any other {Exceptions::Execution}. A string or a number of
+          # such a class is different: if its own method fails in a conversion, it counts as a value that cannot be
+          # converted.
           #
           # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
           # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast

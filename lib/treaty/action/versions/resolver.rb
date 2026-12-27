@@ -81,18 +81,22 @@ module Treaty
           !@specified_version.b.match?(/\S/)
         end
 
+        # Ruby takes `cause` from any `rescue` around the call of the contract, and `rescue_from` of the application
+        # would answer for that exception. The refusals here therefore have none.
         def raise_specified_version_not_found!
           raise Treaty::Exceptions::SpecifiedVersionNotFound,
-                I18n.t("treaty.versioning.resolver.specified_version_required")
+                I18n.t("treaty.versioning.resolver.specified_version_required"),
+                cause: nil
         end
 
-        # A header has no encoding, and an application could not render the text of the error with its bytes.
+        # An application could not render the text of the error with the bytes of a header.
         def raise_version_not_found!
           raise Treaty::Exceptions::VersionNotFound,
                 I18n.t(
                   "treaty.versioning.resolver.version_not_found",
-                  version: String.new(@specified_version, encoding: Encoding::UTF_8).scrub
-                )
+                  version: Treaty::Text.utf8(@specified_version)
+                ),
+                cause: nil
         end
 
         def raise_version_deprecated!(factory)
@@ -100,7 +104,8 @@ module Treaty
                 I18n.t(
                   "treaty.versioning.resolver.version_deprecated",
                   version: factory.version.to_s
-                )
+                ),
+                cause: nil
         end
       end
     end

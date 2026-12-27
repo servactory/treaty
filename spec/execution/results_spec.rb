@@ -75,7 +75,7 @@ RSpec.describe "The result of a service" do # rubocop:disable RSpec/DescribeClas
 
         expect { answer(report_class.new, kind) }.to raise_execution(
           "Service raised ActiveRecord::RecordNotFound (Couldn't find Report)"
-        ).without_cause
+        ).without_cause.raised_in(__FILE__)
       end
 
       it "is Execution if the object fails when it is asked about data" do

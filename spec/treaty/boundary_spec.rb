@@ -97,7 +97,10 @@ RSpec.describe Treaty::Boundary do
 
         it "is an Execution without a cause" do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised ApplicationService::Exceptions::Failure (Sold out)",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised ApplicationService::Exceptions::Failure (Sold out)",
+              ApplicationService::Base.instance_method(:fail!).source_location.first
+            ),
             cause: nil
           )
         end
@@ -124,7 +127,9 @@ RSpec.describe Treaty::Boundary do
 
         it "is an Execution without a cause" do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Failure (Sold out)",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Failure (Sold out)", __FILE__
+            ),
             cause: nil
           )
         end
@@ -136,7 +141,9 @@ RSpec.describe Treaty::Boundary do
 
           expect(outcome(refusal: false) { raise conflict })
             .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-              message: "Posts::ShowTreaty, version 2: Service raised Conflict (Already paid)",
+              message: be_message_with_place(
+                "Posts::ShowTreaty, version 2: Service raised Conflict (Already paid)", __FILE__
+              ),
               cause: nil
             )
         end
@@ -187,8 +194,11 @@ RSpec.describe Treaty::Boundary do
 
       it "is an Execution without a cause that keeps the backtrace", :aggregate_failures do
         expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-          message: "Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound " \
-                   "(Couldn't find Post with 'id'=7)",
+          message: be_message_with_place(
+            "Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound " \
+            "(Couldn't find Post with 'id'=7)",
+            __FILE__
+          ),
           cause: nil
         )
         expect(result.backtrace).to eq(missing.backtrace)
@@ -213,7 +223,35 @@ RSpec.describe Treaty::Boundary do
       end
 
       expect(log.string).to include(
-        "raised ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7), caused by RuntimeError (No connection), "
+        "raised ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7) <- RuntimeError (No connection), "
+      )
+    end
+
+    it "shows the same line at the end of the message of an Execution" do
+      missing.set_backtrace(["/gems/core.rb:1:in 'find'", "#{Rails.root}/app/services/show.rb:7:in 'call'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), app/services/show.rb:7:in 'call'")
+    end
+
+    it "shows the first line of all if none belongs to the application" do
+      missing.set_backtrace(["/gems/core.rb:1:in 'find'", "/gems/record.rb:2:in 'load'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), /gems/core.rb:1:in 'find'")
+    end
+
+    it "does not show a line of Ruby itself" do
+      missing.set_backtrace(["<internal:kernel>:309:in 'Integer'", "/gems/core.rb:1:in 'find'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), /gems/core.rb:1:in 'find'")
+    end
+
+    it "ends with the text of an exception that was never raised" do
+      expect { described_class.break!(missing, &message) }.to raise_error(
+        Treaty::Exceptions::Execution,
+        "Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
       )
     end
 
@@ -224,8 +262,9 @@ RSpec.describe Treaty::Boundary do
         e
       end
 
-      expect(result.message).to eq(
-        "Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
+      expect(result.message).to be_message_with_place(
+        "Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)",
+        __FILE__
       )
     end
 
@@ -253,7 +292,10 @@ RSpec.describe Treaty::Boundary do
 
         it "is an Execution without a cause" do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Validation (#{text})",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Validation (#{text})",
+              "lib/treaty/entity/attribute/validation/fault.rb"
+            ),
             cause: nil
           )
         end
@@ -298,8 +340,11 @@ RSpec.describe Treaty::Boundary do
           end
 
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret), " \
-                     "caused by ActiveRecord::RecordNotFound (No post)",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret) <- " \
+              "ActiveRecord::RecordNotFound (No post)",
+              __FILE__
+            ),
             cause: nil
           )
         end
@@ -316,8 +361,11 @@ RSpec.describe Treaty::Boundary do
           end
 
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret), " \
-                     "caused by RuntimeError (No connection), caused by ActiveRecord::RecordNotFound (No post)",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret) <- " \
+              "RuntimeError (No connection) <- ActiveRecord::RecordNotFound (No post)",
+              __FILE__
+            ),
             cause: nil
           )
         end

@@ -112,7 +112,8 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
         text = "Attribute 'title' is required but was not provided or is empty"
 
         expect { fail_with { nested.call } }
-          .to raise_execution("#{breakdown} Treaty::Exceptions::Validation (#{text})").without_cause
+          .to raise_execution("#{breakdown} Treaty::Exceptions::Validation (#{text})")
+          .without_cause.raised_in("lib/treaty/entity/attribute/validation/fault.rb")
       end
     end
   end
@@ -126,8 +127,21 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     end
 
     expect { call(service) }.to raise_execution(
-      "TestTreaty, version 1: Service raised SyncError (closed), caused by ActiveRecord::RecordNotFound (No calendar)"
-    ).without_cause
+      "TestTreaty, version 1: Service raised SyncError (closed) <- ActiveRecord::RecordNotFound (No calendar)"
+    ).without_cause.raised_in(__FILE__)
+  end
+
+  it "names the whole chain in a language that has no texts of Treaty" do
+    service = lambda do |**|
+      raise ActiveRecord::RecordNotFound, "No calendar"
+    rescue ActiveRecord::RecordNotFound
+      raise "closed"
+    end
+
+    expect { I18n.with_locale(:de) { call(service) } }.to raise_execution(
+      "Translation missing: de.treaty.execution.service_error. " \
+      "RuntimeError (closed) <- ActiveRecord::RecordNotFound (No calendar)"
+    ).without_cause.raised_in(__FILE__)
   end
 
   it "is Execution if the controller has no method for provide" do

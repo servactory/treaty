@@ -199,7 +199,7 @@ module Treaty
             return unless message
 
             # The text may become a part of another one, and I18n calls whatever responds to `call`.
-            message.to_s
+            Treaty::Text.utf8(message)
           rescue StandardError => e
             text = usual_text_for(scope, "treaty.attributes.options.message_evaluation_error", { error: e.message })
             Treaty::Boundary.report(text, e)
@@ -221,7 +221,7 @@ module Treaty
           end
 
           def text_of(detail)
-            detail.is_a?(Class) && detail <= Hash ? "Hash" : detail.to_s
+            detail.is_a?(Class) && detail <= Hash ? "Hash" : Treaty::Text.utf8(detail)
           end
         end
       end

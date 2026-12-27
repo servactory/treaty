@@ -12,8 +12,8 @@ module Treaty
   #
   # `rescue_from` and error trackers look through the whole chain of `cause`. An {Exceptions::Execution} therefore
   # has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or an exception with a status:
-  # a breakdown would be handled as a refusal. The message then names every exception of the chain with its text, and
-  # the backtrace is kept. {.break!} is the only place that knows this rule.
+  # a breakdown would be handled as a refusal. The message then names every exception of the chain with its text and
+  # ends with the place where the rescued one was raised, and the backtrace is kept. Only {.break!} knows this rule.
   #
   # Exceptions other than `StandardError` pass through.
   #
@@ -36,9 +36,10 @@ module Treaty
     class << self
       # Runs the block and returns its result.
       #
-      # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution}. `exception` is
-      #   the name of the class or, if there is no `cause`, the whole chain with its texts. `error` is the text of
-      #   the error. Called only if the block fails.
+      # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution} and of the line
+      #   in the log about a refusal. `exception` is the name of the class or, in the log and if there is no `cause`,
+      #   the whole chain with its texts. `error` is the text of the error as it is, in any encoding. Called only if
+      #   the block fails.
       # @param refusal [Boolean] `false` once the service has answered: the client cannot fix anything any more,
       #   so every rejection becomes {Exceptions::Execution}
       # @param refuse [Proc, nil] `->(error, status)` returns the text of {Exceptions::Validation} if the client has
@@ -61,13 +62,15 @@ module Treaty
       #
       # @param error [Exception, nil] the rescued exception, `nil` if Treaty itself has found the mistake
       # @param as [Class] {Exceptions::Execution} or {Exceptions::Definition}
-      # @yield returns the text. With an error it gets the same arguments as `message` of {.call}. If the text does not
-      #   show `exception` and there is no `cause`, the chain is added to its end.
+      # @yield returns the text. With an error it gets the same arguments as `message` of {.call}. If there is no
+      #   `cause`, the chain is added to a text that does not show `exception`, and the place comes last.
       # @return [void] never returns
       # @raise [Exceptions::Base] always
       def break!(error = nil, as: Exceptions::Execution, &message)
         raise as, yield, cause: nil if error.nil?
-        raise as, full_text_for(error, message), error.backtrace, cause: nil if refusal_in_chain?(error)
+        # Rails shows lines only from `backtrace_locations`, in the log and on the page of an error. They are empty
+        # if `raise` gets the backtrace as strings, and Ruby 3.3 takes nothing else. So the text names the place.
+        raise as, line_for(error, message), error.backtrace, cause: nil if refusal_in_chain?(error)
 
         raise as, yield(exception: error.class.to_s, error: error.message), cause: error
       end
@@ -156,10 +159,9 @@ module Treaty
       end
 
       def chain_of(error)
-        exception = "#{error.class} (#{error.message})"
-        return exception if error.cause.nil?
+        exception = "#{error.class} (#{Text.utf8(error.message)})"
 
-        I18n.t("treaty.execution.caused_by", exception:, cause: chain_of(error.cause))
+        error.cause.nil? ? exception : "#{exception} <- #{chain_of(error.cause)}"
       end
 
       def line_for(error, message)
@@ -167,10 +169,13 @@ module Treaty
       end
 
       # The first line of the application. If the cleaner knows none, as for code outside `app`, the first line of all.
+      # Lines of `<internal:kernel>`, which come first if `Integer` fails on Ruby 3.3 and 3.4, name no file.
       def place_of(error)
         backtrace = error.backtrace.to_a
+        line = Rails.backtrace_cleaner.clean(backtrace).first ||
+               backtrace.find { |place| !place.start_with?("<internal:") }
 
-        Rails.backtrace_cleaner.clean(backtrace).first || backtrace.first
+        Text.utf8(line) if line
       end
     end
   end

@@ -83,7 +83,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
 
     it "is a breakdown if `to_s` raises an exception with a status" do
       expect { respond_with { def to_s = raise(ActiveRecord::RecordNotFound, "No country") } }
-        .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause
+        .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
     end
 
     it "is a breakdown if `to_s` raises any other exception" do
@@ -98,7 +98,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
           def to_hash = { code: }
           def ==(_other) = raise(ActiveRecord::RecordNotFound, "No country")
         end
-      end.to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause
+      end.to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
     end
   end
 

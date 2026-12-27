@@ -146,7 +146,6 @@ en:
       method_not_found: "%{treaty}, version %{version}: Method '%{method}' not found in class '%{class_name}'"
       service_error: "%{treaty}, version %{version}: Service raised %{exception}"
       data_error: "%{treaty}, version %{version}: Checking the data raised %{exception}"
-      caused_by: "%{exception}, caused by %{cause}"
       request_rejected: "Request rejected: %{reason}"
 
     controller:

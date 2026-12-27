@@ -193,6 +193,7 @@ RSpec.describe "An answer when the application code fails" do
     "a request rejected by a nested contract" => {
       source: -> { build_contract(request: proc { string :title }, name: "NestedTreaty").call },
       raised: "Treaty::Exceptions::Validation (Attribute 'title' is required but was not provided or is empty)",
+      raised_in: "lib/treaty/entity/attribute/validation/fault.rb",
       cause: -> {}
     }
   }
@@ -210,11 +211,12 @@ RSpec.describe "An answer when the application code fails" do
 
     breakdowns.each do |title, expected|
       it "is 500 without the reason for #{title}", :aggregate_failures do
+        message = "#{place} raised #{expected[:raised]}"
+        message = be_message_with_place(message, expected[:raised_in]) if expected[:raised_in]
+
         fail_with(expected[:source])
 
-        expect_breakdown(
-          Treaty::Exceptions::Execution, "#{place} raised #{expected[:raised]}", cause: instance_exec(&expected[:cause])
-        )
+        expect_breakdown(Treaty::Exceptions::Execution, message, cause: instance_exec(&expected[:cause]))
       end
     end
 
@@ -261,8 +263,11 @@ RSpec.describe "An answer when the application code fails" do
 
     expect_breakdown(
       Treaty::Exceptions::Execution,
-      "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection), " \
-      "caused by ActiveRecord::RecordNotFound (Couldn't find Post)"
+      be_message_with_place(
+        "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection) <- " \
+        "ActiveRecord::RecordNotFound (Couldn't find Post)",
+        __FILE__
+      )
     )
   end
 
@@ -319,8 +324,11 @@ RSpec.describe "An answer when the application code fails" do
 
       expect_breakdown(
         Treaty::Exceptions::Execution,
-        "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
-        "(Attribute 'title' is required but was not provided or is empty)"
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
+          "(Attribute 'title' is required but was not provided or is empty)",
+          "lib/treaty/entity/attribute/validation/fault.rb"
+        )
       )
     end
   end
@@ -426,7 +434,10 @@ RSpec.describe "An answer when the application code fails" do
 
         expect_breakdown(
           Treaty::Exceptions::Execution,
-          "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::#{raised}"
+          be_message_with_place(
+            "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::#{raised}",
+            "lib/treaty/action/versions/resolver.rb"
+          )
         )
       end
     end
@@ -540,8 +551,11 @@ RSpec.describe "An answer when the application code fails" do
       error = error_of(->(**) { nested.call!(version: "1", params: {}) })
 
       expect(error).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-        message: "TestTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
-                 "(Attribute 'title' is required but was not provided or is empty)",
+        message: be_message_with_place(
+          "TestTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
+          "(Attribute 'title' is required but was not provided or is empty)",
+          "lib/treaty/entity/attribute/validation/fault.rb"
+        ),
         cause: nil
       )
       expect(error.backtrace.grep_v(%r{/lib/treaty/}).first).to start_with("#{__FILE__}:#{line}:")

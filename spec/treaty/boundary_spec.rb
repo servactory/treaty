@@ -130,6 +130,16 @@ RSpec.describe Treaty::Boundary do
         end
 
         it_behaves_like "a silent outcome"
+
+        it "is an Execution without a cause for a subclass that has no status" do
+          conflict = define_error("Conflict", Treaty::Exceptions::Failure).new("Already paid")
+
+          expect(outcome(refusal: false) { raise conflict })
+            .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+              message: "Posts::ShowTreaty, version 2: Service raised Conflict (Already paid)",
+              cause: nil
+            )
+        end
       end
 
       it "passes through as a subclass, even of an exception that a nested contract raises" do
@@ -279,6 +289,30 @@ RSpec.describe Treaty::Boundary do
             message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)",
             cause: nil
           )
+        end
+
+        it "has no cause if an exception with a status is deeper in the chain" do
+          result = outcome(refusal:) do
+            raise ActiveRecord::RecordNotFound
+          rescue ActiveRecord::RecordNotFound
+            begin
+              raise "No connection"
+            rescue RuntimeError
+              raise error
+            end
+          end
+
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil)
+        end
+
+        it "keeps the error in cause if it was caused by a breakdown of a nested contract" do
+          result = outcome(refusal:) do
+            raise Treaty::Exceptions::Execution, "Broken"
+          rescue Treaty::Exceptions::Execution
+            raise error
+          end
+
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: error)
         end
 
         it "passes an Execution and a Definition through", :aggregate_failures do

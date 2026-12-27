@@ -102,6 +102,16 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  it "does not let an object of a service decide whether it is in the list" do
+    country = Class.new do
+      def code = "se"
+      def ==(_other) = true
+    end.new
+    contract = build_contract(response: proc { object(:country, in: [{ code: "no" }]) { string :code } })
+
+    expect(contract).to reject_response({ country: }).naming(:country)
+  end
+
   %i[computed default].each do |option|
     describe "for an object from #{option} whose method fails in a request" do
       def request_with(option, error)

@@ -209,7 +209,7 @@ If that exception has a `cause`, the message names the whole chain, the last one
 Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised SyncError (closed) <- ActiveRecord::RecordNotFound (No calendar), app/services/sync.rb:7:in 'Sync.call'):
 ```
 
-If no line of your application was running, the place is in another gem, and if only Treaty and Ruby itself were running, as for `"ten"` with `cast: :integer`, there is none.
+`Rails.backtrace_cleaner` decides which lines are yours. By default they are those in `app`, `config`, `lib` and `test`; to add others, such as `packs`, replace its silencer. If it keeps no line, the place is the first line outside of Treaty, often one of a gem. If only Treaty and Ruby itself were running, as for `"ten"` with `cast: :integer`, there is none.
 
 The original exception is also in the `cause` of the `Definition` or the `Execution`, with its whole stack. These two have no `cause` if the chain holds a refusal, `fail!` of Servactory or an exception with a status, such as `ActiveRecord::RecordNotFound` here: `rescue_from` looks at `cause` as well and would take the failure for a refusal. Rails then writes no lines of the stack to the log. They are in the `backtrace` of the exception that `Rails.error` gets.
 
@@ -226,7 +226,7 @@ The text of the original exception gets to the log as it is, and `config.filter_
 A `cast:` that rejects what the client sent writes no line, so the value stays out of the log if `Rejection` has a handler. Without one Rails 7.2 and later write the `cause`, which quotes the value. In a response and for the result of `computed:` the message itself shows the value:
 
 ```text
-Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1, response: Cast failed for attribute 'a' from 'string' to 'integer'. ArgumentError (invalid value for Integer(): "ten"))
+Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1, response: Cast failed for attribute 'page' from 'string' to 'integer'. ArgumentError (invalid value for Integer(): "ten"))
 ```
 
 ## What a message means

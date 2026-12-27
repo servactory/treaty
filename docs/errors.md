@@ -58,6 +58,8 @@ Rack before 3.1 calls this status `Unprocessable Entity`, here and in `Request r
 
 Other clients get `public/422.html`, or an empty body if there is no such file. The answers to `Definition` and `Execution` look the same way, with the status 500. In development Rails shows its page with the error.
 
+For an exception such as `ActiveRecord::RecordNotFound` the client gets 404, but the log says `Completed 422`: Rails takes the status for this line from the class `Rejection` and not from its `cause`. For all other refusals the log and the answer have the same status.
+
 ### List the versions in the answer 404
 
 A handler for one subclass goes below the one for `Rejection`:

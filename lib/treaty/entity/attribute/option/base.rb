@@ -29,7 +29,8 @@ module Treaty
         # names: `%{format_name}`. There `%{attribute}` is the whole path, such as `post.tags[1]`.
         #
         # What the client sent is rejected with {Exceptions::Validation}. For what the service returned the same text
-        # is raised as {Exceptions::Execution}, together with the class and the version of the contract.
+        # is raised as {Exceptions::Execution}, together with the class and the version of the contract and, if an
+        # exception has led to the error, with that exception.
         #
         # The order in which options are written does not matter. First `if:` and `unless:` decide whether the attribute
         # takes part. Then the value is checked by its type, `required:`, `in:` and `format:`, and only after that it

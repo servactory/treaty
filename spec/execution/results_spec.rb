@@ -82,7 +82,8 @@ RSpec.describe "The result of a service" do # rubocop:disable RSpec/DescribeClas
         report_class = Class.new { def respond_to_missing?(*) = raise("No connection") }
 
         expect { answer(report_class.new, kind) }
-          .to raise_execution("Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+          .to raise_execution("Service raised RuntimeError (No connection)")
+          .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
       end
 
       it "is not read if the response has no attributes" do

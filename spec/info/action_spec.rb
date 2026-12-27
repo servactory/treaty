@@ -171,8 +171,8 @@ RSpec.describe "Information about a contract" do # rubocop:disable RSpec/Describ
 
         [-> { treaty.info }, -> { treaty.call!(version: nil, params: {}) }].each do |call|
           expect(&call).to raise_with_status(
-            Treaty::Exceptions::Execution, 500, "Option '#{option}' of version 1.0 raised RuntimeError"
-          ).caused_by(RuntimeError, "No connection")
+            Treaty::Exceptions::Execution, 500, "Option '#{option}' of version 1.0 raised RuntimeError (No connection)"
+          ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
         end
       end
     end

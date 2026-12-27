@@ -26,11 +26,14 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
       type: [:object, { is: Hash }, 1, { value: 1, expected_type: :object, actual_type: Integer }],
       in: [:string, { in: %w[draft] }, "archived", { value: "archived", allowed_values: %w[draft] }],
       format: [:string, { is: :email }, "ann", { value: "ann", format_name: :email }],
-      cast: [:string, { to: :integer }, "ten", { value: "ten", from: :string, to: :integer, error: String }]
+      cast: [
+        :string, { to: :integer }, "ten", { value: "ten", from: :string, to: :integer, error: String },
+        'ArgumentError (invalid value for Integer(): "ten")'
+      ]
     }
     modifiers = {
-      transform: [:string, { is: failing }, "Hello", { error: "Out of stock" }],
-      computed: [:string, { is: failing }, "Hello", { error: "Out of stock" }]
+      transform: [:string, { is: failing }, "Hello", { error: "Out of stock" }, "RuntimeError (Out of stock)"],
+      computed: [:string, { is: failing }, "Hello", { error: "Out of stock" }, "RuntimeError (Out of stock)"]
     }
 
     checks.merge(modifiers).each do |option, (type, definition, value, details)|
@@ -60,13 +63,14 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
       end
     end
 
-    checks.merge(modifiers).each do |option, (type, definition, value, _details)|
+    checks.merge(modifiers).each do |option, (type, definition, value, _details, error)|
       it "of #{option} gives the text without taking any arguments", :aggregate_failures do
         declaration = proc { attribute(:field, type, option => { **definition, message: -> { "Own text" } }) }
+        text = ["TestTreaty, version 1, response: Own text", error].compact.join(". ")
+        text = be_message_with_place(text, __FILE__) if definition[:is].is_a?(Proc)
 
         expect(build_contract(request: declaration)).to reject_request({ field: value }).with_message("Own text")
-        expect(build_contract(response: declaration)).to reject_response({ field: value })
-          .with_message("TestTreaty, version 1, response: Own text")
+        expect(build_contract(response: declaration)).to reject_response({ field: value }).with_message(text)
       end
     end
 
@@ -190,8 +194,11 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
         contract = build_contract(request: proc { string :age, transform: ->(**) { age }, cast: :integer })
 
         expect { contract.request({ age: "30" }) }.to raise_with_status(
-          Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Daten nicht lesbar: RuntimeError"
-        ).caused_by(RuntimeError, "No age")
+          Treaty::Exceptions::Execution,
+          500,
+          "TestTreaty, version 1: Daten nicht lesbar: RuntimeError (No age) <- " \
+          "ArgumentError (Translation missing: de.treaty.attributes.modifiers.cast.invalid_value)"
+        ).caused_by(RuntimeError, "No age").raised_in(__FILE__)
       end
 
       {
@@ -212,17 +219,17 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
         end
       end
 
-      it "is a breakdown with the error of I18n in cause if it uses a name that the text does not have" do
+      it "is a breakdown with the error of I18n in cause if it uses a name that the text does not have",
+         :aggregate_failures do
         contract = build_contract(request: proc { integer :age })
 
-        expect { contract.request({ age: "30" }) }.to raise_error(
-          an_instance_of(Treaty::Exceptions::Execution).and(
-            having_attributes(
-              message: "TestTreaty, version 1: Daten nicht lesbar: I18n::MissingInterpolationArgument",
-              cause: an_instance_of(I18n::MissingInterpolationArgument)
-            )
+        expect { contract.request({ age: "30" }) }.to raise_error(Treaty::Exceptions::Execution) { |error|
+          expect(error.cause).to be_an_instance_of(I18n::MissingInterpolationArgument)
+          expect(error.message).to be_message_with_place(
+            "TestTreaty, version 1: Daten nicht lesbar: I18n::MissingInterpolationArgument (#{error.cause.message})",
+            %r{/lib/i18n/}
           )
-        )
+        }
       end
     end
   end

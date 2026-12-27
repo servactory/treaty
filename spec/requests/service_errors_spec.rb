@@ -147,27 +147,28 @@ RSpec.describe "An answer when the application code fails" do
   breakdowns = {
     "NoMethodError" => {
       source: -> { nil.title },
-      raised: "NoMethodError",
+      raised: "NoMethodError (undefined method 'title' for nil)",
       cause: -> { an_instance_of(NoMethodError) }
     },
     "RuntimeError" => {
       source: -> { raise "No connection" },
-      raised: "RuntimeError",
+      raised: "RuntimeError (No connection)",
       cause: -> { an_instance_of(RuntimeError) & have_attributes(message: "No connection") }
     },
     "NameError" => {
       source: -> { MissingNote },
-      raised: "NameError",
+      raised: "NameError (uninitialized constant MissingNote)",
       cause: -> { an_instance_of(NameError) & have_attributes(name: :MissingNote) }
     },
     "ArgumentError" => {
       source: -> { Integer("ten") },
-      raised: "ArgumentError",
+      raised: "ArgumentError (invalid value for Integer(): \"ten\")",
       cause: -> { an_instance_of(ArgumentError) }
     },
     "Input of Servactory" => {
       source: -> { servactory_service(Servactory::Base) { input :limit, type: Integer }.call! },
-      raised: "Servactory::Exceptions::Input",
+      raised: "Servactory::Exceptions::Input ([] Required input `limit` is missing)",
+      raised_in: %r{/lib/servactory/},
       cause: -> { an_instance_of(Servactory::Exceptions::Input) }
     },
     "Internal of Servactory" => {
@@ -177,7 +178,9 @@ RSpec.describe "An answer when the application code fails" do
           define_method(:call) { internals.limit = "ten" }
         end.call!
       end,
-      raised: "Servactory::Exceptions::Internal",
+      raised: "Servactory::Exceptions::Internal " \
+              "([] Wrong type of internal attribute `limit`, expected `Integer`, got `String`)",
+      raised_in: %r{/lib/servactory/},
       cause: -> { an_instance_of(Servactory::Exceptions::Internal) }
     },
     "Output of Servactory" => {
@@ -187,13 +190,15 @@ RSpec.describe "An answer when the application code fails" do
           define_method(:call) { outputs.limit = "ten" }
         end.call!
       end,
-      raised: "Servactory::Exceptions::Output",
+      raised: "Servactory::Exceptions::Output " \
+              "([] Wrong type of output attribute `limit`, expected `Integer`, got `String`)",
+      raised_in: %r{/lib/servactory/},
       cause: -> { an_instance_of(Servactory::Exceptions::Output) }
     },
     "a request rejected by a nested contract" => {
       source: -> { build_contract(request: proc { string :title }, name: "NestedTreaty").call },
       raised: "Treaty::Exceptions::Validation (Attribute 'title' is required but was not provided or is empty)",
-      raised_in: "lib/treaty/entity/attribute/validation/fault.rb",
+      raised_in: "spec/support/contract_helper.rb",
       cause: -> {}
     }
   }
@@ -211,8 +216,7 @@ RSpec.describe "An answer when the application code fails" do
 
     breakdowns.each do |title, expected|
       it "is 500 without the reason for #{title}", :aggregate_failures do
-        message = "#{place} raised #{expected[:raised]}"
-        message = be_message_with_place(message, expected[:raised_in]) if expected[:raised_in]
+        message = be_message_with_place("#{place} raised #{expected[:raised]}", expected[:raised_in] || __FILE__)
 
         fail_with(expected[:source])
 
@@ -271,6 +275,50 @@ RSpec.describe "An answer when the application code fails" do
     )
   end
 
+  describe "inside an around_action of the application, from code that is not in app" do
+    def request_note_inside_action(service)
+      define_treaty_with_executor(service, name: "Notes::CreateTreaty")
+      define_controller("NotesController") do
+        # The backtrace has to show a line of the application.
+        class_eval(<<~RUBY, Rails.root.join("app/controllers/notes_controller.rb").to_s, 1) # rubocop:disable Style/EvalWithLocation
+          around_action :switch_locale
+          treaty :create
+
+          def switch_locale(&) = I18n.with_locale(:en, &)
+        RUBY
+      end
+
+      post "/notes", params: {}, as: :json, headers: version_header("1")
+    end
+
+    it "is 500 that names the line that failed and keeps the error in cause", :aggregate_failures do
+      request_note_inside_action(->(**) { {}.fetch(:id) })
+
+      expect_breakdown(
+        Treaty::Exceptions::Execution,
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised KeyError (key not found: :id)", __FILE__
+        ),
+        cause: an_instance_of(KeyError)
+      )
+    end
+
+    it "is 500 that names the line that failed without a cause", :aggregate_failures do
+      nested = build_contract(request: proc { string :title }, name: "NestedTreaty")
+
+      request_note_inside_action(->(**) { nested.call })
+
+      expect_breakdown(
+        Treaty::Exceptions::Execution,
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
+          "(Attribute 'title' is required but was not provided or is empty)",
+          "spec/support/contract_helper.rb"
+        )
+      )
+    end
+  end
+
   describe "in a Servactory service that calls fail! itself" do
     it "is 422 with its text if there is no type", :aggregate_failures do
       request_note(servactory_service { define_method(:call) { fail!(message: "Sold out") } })
@@ -287,7 +335,10 @@ RSpec.describe "An answer when the application code fails" do
       request_note(wrapped_service { nil.title })
 
       expect_breakdown(
-        Treaty::Exceptions::Execution, "Notes::CreateTreaty, version 1: Service raised NoMethodError",
+        Treaty::Exceptions::Execution,
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised NoMethodError (undefined method 'title' for nil)", __FILE__
+        ),
         cause: an_instance_of(NoMethodError)
       )
     end
@@ -313,7 +364,9 @@ RSpec.describe "An answer when the application code fails" do
       request_note(wrapped_service { inputs.inventory.posts }, source: -> { raise "No connection" })
 
       expect_breakdown(
-        Treaty::Exceptions::Execution, "Inventory item 'posts' raised RuntimeError", cause: an_instance_of(RuntimeError)
+        Treaty::Exceptions::Execution,
+        be_message_with_place("Inventory item 'posts' raised RuntimeError (No connection)", __FILE__),
+        cause: an_instance_of(RuntimeError)
       )
     end
 
@@ -327,7 +380,7 @@ RSpec.describe "An answer when the application code fails" do
         be_message_with_place(
           "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
           "(Attribute 'title' is required but was not provided or is empty)",
-          "lib/treaty/entity/attribute/validation/fault.rb"
+          "spec/support/contract_helper.rb"
         )
       )
     end
@@ -357,7 +410,11 @@ RSpec.describe "An answer when the application code fails" do
       request_note(service_with_fail_on(error, RuntimeError))
 
       expect_breakdown(
-        Treaty::Exceptions::Execution, "Notes::CreateTreaty, version 1: Service raised RuntimeError", cause: error
+        Treaty::Exceptions::Execution,
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection)", __FILE__
+        ),
+        cause: error
       )
     end
 
@@ -367,7 +424,11 @@ RSpec.describe "An answer when the application code fails" do
       request_note(service_with_fail_on(error, NoMethodError) { |**| "No such note" })
 
       expect_breakdown(
-        Treaty::Exceptions::Execution, "Notes::CreateTreaty, version 1: Service raised NoMethodError", cause: error
+        Treaty::Exceptions::Execution,
+        be_message_with_place(
+          "Notes::CreateTreaty, version 1: Service raised NoMethodError (undefined method 'title' for nil)", __FILE__
+        ),
+        cause: error
       )
     end
   end
@@ -381,7 +442,12 @@ RSpec.describe "An answer when the application code fails" do
     request_note(->(**) { { unused: report.call!.titel } })
 
     expect_breakdown(
-      Treaty::Exceptions::Execution, "Notes::CreateTreaty, version 1: Service raised NoMethodError",
+      Treaty::Exceptions::Execution,
+      be_message_with_place(
+        "Notes::CreateTreaty, version 1: Service raised " \
+        "NoMethodError (undefined method 'titel' for an instance of ApplicationService::Result)",
+        %r{/lib/servactory/result\.rb\z}
+      ),
       cause: an_instance_of(NoMethodError)
     )
   end
@@ -436,7 +502,7 @@ RSpec.describe "An answer when the application code fails" do
           Treaty::Exceptions::Execution,
           be_message_with_place(
             "Notes::CreateTreaty, version 1: Service raised Treaty::Exceptions::#{raised}",
-            "lib/treaty/action/versions/resolver.rb"
+            __FILE__
           )
         )
       end
@@ -535,10 +601,12 @@ RSpec.describe "An answer when the application code fails" do
       ],
       "a breakdown" => [
         ->(**) { raise "No connection" }, Treaty::Exceptions::Execution,
-        "TestTreaty, version 1: Service raised RuntimeError"
+        "TestTreaty, version 1: Service raised RuntimeError (No connection)", __FILE__
       ]
-    }.each do |title, (service, exception, message)|
+    }.each do |title, (service, exception, text, file)|
       it "leaves nothing in the log and in Rails.error for #{title}", :aggregate_failures do
+        message = file ? be_message_with_place(text, file) : text
+
         expect(error_of(service)).to be_an_instance_of(exception) & have_attributes(message:)
         expect(log.string).to eq("")
         expect(reports).to be_empty
@@ -554,7 +622,7 @@ RSpec.describe "An answer when the application code fails" do
         message: be_message_with_place(
           "TestTreaty, version 1: Service raised Treaty::Exceptions::Validation " \
           "(Attribute 'title' is required but was not provided or is empty)",
-          "lib/treaty/entity/attribute/validation/fault.rb"
+          __FILE__
         ),
         cause: nil
       )

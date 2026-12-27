@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Treaty
-  # Finds the line of the application that called the gem, so that an error can name the place of a declaration.
+  # Tells the lines of the gem from the lines of the application, so that an error can name a place where the author
+  # of the application can change something.
   #
   # @api private
   module Location
@@ -15,8 +16,14 @@ module Treaty
         # Code from `eval` and from `ruby -e` has no absolute path.
         path = location.absolute_path || location.path
 
-        return "#{path}:#{location.lineno}" unless path.start_with?(*SKIPPED)
+        return "#{path}:#{location.lineno}" if outside?(path)
       end
+    end
+
+    # @param line [String] a path or a line of a backtrace, which starts with one
+    # @return [Boolean] whether it belongs neither to the gem nor to Ruby itself
+    def self.outside?(line)
+      !line.start_with?(*SKIPPED)
     end
   end
 end

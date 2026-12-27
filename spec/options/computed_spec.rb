@@ -236,7 +236,8 @@ RSpec.describe "The computed option" do # rubocop:disable RSpec/DescribeClass
       ],
       "cast" => [
         proc { string :number, :optional, computed: ->(**) { "abc" }, cast: :integer },
-        "Cast failed for attribute 'number' from 'string' to 'integer'"
+        "Cast failed for attribute 'number' from 'string' to 'integer'. " \
+        'ArgumentError (invalid value for Integer(): "abc")'
       ]
     }.each do |title, (declaration, text)|
       it "raises Execution in a request, because the client did not send it: #{title}" do

@@ -9,6 +9,16 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     raise_with_status(Treaty::Exceptions::Execution, 500, message)
   end
 
+  def raise_service_error(error, message = a_kind_of(String), raised_in:)
+    raise_error(Treaty::Exceptions::Execution) do |execution|
+      cause = execution.cause
+
+      expect(cause).to be_an_instance_of(error) & have_attributes(message:)
+      expect(execution.message)
+        .to be_message_with_place("TestTreaty, version 1: Service raised #{error} (#{cause.message})", raised_in)
+    end
+  end
+
   def call(*executor, **)
     define_treaty_with_executor(*executor).call!(version: "1", params: {}, **)
   end
@@ -35,13 +45,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
             class_eval(&body)
           end
 
-          expect { call(service) }.to raise_error(
-            an_instance_of(Treaty::Exceptions::Execution).and(
-              having_attributes(
-                message: "TestTreaty, version 1: Service raised #{error_class}", cause: an_instance_of(error_class)
-              )
-            )
-          )
+          expect { call(service) }.to raise_service_error(error_class, raised_in: %r{/lib/servactory/})
         end
       end
     end
@@ -85,13 +89,19 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
 
       it "is Execution with the original error in cause" do
         expect { fail_with { raise "No connection" } }
-          .to raise_execution("#{breakdown} RuntimeError").caused_by(RuntimeError, "No connection")
+          .to raise_execution("#{breakdown} RuntimeError (No connection)")
+          .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
       end
 
       it "is Execution if a method does not exist" do
+        text = "undefined local variable or method 'load_posts' for an instance of Object"
+
         expect { fail_with { Object.new.instance_eval { load_posts } } }.to raise_error(
           an_instance_of(Treaty::Exceptions::Execution).and(
-            having_attributes(message: "#{breakdown} NameError", cause: an_instance_of(NameError))
+            having_attributes(
+              message: be_message_with_place("#{breakdown} NameError (#{text})", __FILE__),
+              cause: an_instance_of(NameError)
+            )
           )
         )
       end
@@ -113,7 +123,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
 
         expect { fail_with { nested.call } }
           .to raise_execution("#{breakdown} Treaty::Exceptions::Validation (#{text})")
-          .without_cause.raised_in("lib/treaty/entity/attribute/validation/fault.rb")
+          .without_cause.raised_in("spec/support/contract_helper.rb")
       end
     end
   end
@@ -149,7 +159,11 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
 
     expect { call(service, context: Object.new, inventory: build_inventory { provide :posts }) }.to raise_error(
       an_instance_of(Treaty::Exceptions::Execution).and(
-        having_attributes(message: "Inventory item 'posts' raised NoMethodError", cause: an_instance_of(NoMethodError))
+        having_attributes(
+          message: /\AInventory\ item\ 'posts'\ raised\ NoMethodError
+                    \ \(undefined\ method\ [`']posts'\ for\ an\ instance\ of\ Object\)\z/x,
+          cause: an_instance_of(NoMethodError)
+        )
       )
     )
   end
@@ -224,6 +238,8 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "inside of its file" do
+    let(:file) { %r{/reports/v1/create_service\.rb\z} }
+
     # There is no file for `Reports`, `Reports::V1` and `Reports::V2`, as in most applications.
     def with_service(code, &)
       with_autoloaded(
@@ -232,17 +248,6 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
           "reports/v2/index_service.rb" => "class Reports::V2::IndexService\nend\n"
         },
         &
-      )
-    end
-
-    def raise_service_error(error, message = a_kind_of(String))
-      raise_error(
-        an_instance_of(Treaty::Exceptions::Execution).and(
-          having_attributes(
-            message: "TestTreaty, version 1: Service raised #{error}",
-            cause: an_instance_of(error).and(having_attributes(message:))
-          )
-        )
       )
     end
 
@@ -259,7 +264,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
       }.each do |title, (body, error)|
         it "is Execution if #{title} in #{name} is misspelled, on every request", :aggregate_failures do
           with_service("class Reports::V1::CreateService\n  #{body}\nend\n") do
-            2.times { expect { call(name) }.to raise_service_error(error) }
+            2.times { expect { call(name) }.to raise_service_error(error, raised_in: file) }
           end
         end
       end
@@ -268,7 +273,8 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
         with_service("class Reports::V1::CreateServise\nend\n") do
           expect { call(name) }.to raise_service_error(
             Zeitwerk::NameError,
-            %r{\Aexpected file .+/create_service\.rb to define constant Reports::V1::CreateService, but didn't\z}
+            %r{\Aexpected file .+/create_service\.rb to define constant Reports::V1::CreateService, but didn't\z},
+            raised_in: %r{/lib/zeitwerk/}
           )
         end
       end
@@ -276,13 +282,13 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
       it "is Execution if the parent of #{name} does not exist and has the same last name" do
         with_service("class Reports::V1::CreateService < Reports::V2::CreateService\nend\n") do
           expect { call(name) }
-            .to raise_service_error(NameError, "uninitialized constant Reports::V2::CreateService")
+            .to raise_service_error(NameError, "uninitialized constant Reports::V2::CreateService", raised_in: file)
         end
       end
 
       it "is Execution if the file of #{name} raises NameError itself" do
         with_service('raise NameError, "No adapter"') do
-          expect { call(name) }.to raise_service_error(NameError, "No adapter")
+          expect { call(name) }.to raise_service_error(NameError, "No adapter", raised_in: file)
         end
       end
     end

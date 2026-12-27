@@ -11,7 +11,9 @@ RSpec.describe Treaty::Text do
     "UTF-16" => ["Ошибка".encode(Encoding::UTF_16LE), "Ошибка"],
     "an encoding that Ruby cannot convert" => ["text".dup.force_encoding(Encoding::UTF_7), "text"],
     "nil" => [nil, ""],
-    "an object" => [:title, "title"]
+    "an object" => [:title, "title"],
+    "an object whose to_s returns nil" => [Class.new { def to_s = nil }.new, ""],
+    "an object whose to_s returns a number" => [Class.new { def to_s = 7 }.new, "7"]
   }.each do |title, (value, text)|
     it "makes a text in UTF-8 of #{title}", :aggregate_failures do
       result = described_class.utf8(value)

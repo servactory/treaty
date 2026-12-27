@@ -100,6 +100,6 @@ RSpec.describe "A contract called inside a rescue of the application" do # ruboc
     expect { after_failure { contract.respond({ age: "ten" }) } }.to raise_execution(
       "TestTreaty, version 1, response: Cast failed for attribute 'age' from 'string' to 'integer'. " \
       "ArgumentError (invalid value for Integer(): \"ten\") <- ActiveRecord::RecordNotFound (No draft)"
-    ).without_cause.raised_in("lib/treaty/entity/attribute/option/modifiers/cast_modifier.rb")
+    ).without_cause
   end
 end

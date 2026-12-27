@@ -40,7 +40,7 @@ RSpec.describe "A value whose own method fails" do # rubocop:disable RSpec/Descr
 
       it "is a breakdown if the exception has no status" do
         expect { contract.respond({ field: build_value(parent, method, RuntimeError.new("No country")) }) }
-          .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No country")
+          .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
       end
     end
   end
@@ -68,7 +68,7 @@ RSpec.describe "A value whose own method fails" do # rubocop:disable RSpec/Descr
         value = build_value(parent, method, RuntimeError.new("No country"))
 
         expect { request_with(option, value, block) }
-          .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No country")
+          .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
       end
     end
   end

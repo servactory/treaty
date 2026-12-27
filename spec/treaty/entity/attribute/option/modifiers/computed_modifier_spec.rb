@@ -106,7 +106,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::ComputedModifier do
       it "raises Treaty::Exceptions::Execution and keeps the error as the cause", :aggregate_failures do
         expect { modifier.transform_value(nil, build_scope) }.to(
           raise_error(Treaty::Exceptions::Execution) do |exception|
-            expect(exception.message).to eq("Computed failed for attribute 'test_attribute'")
+            expect(exception.message).to be_message_with_place(
+              "Computed failed for attribute 'test_attribute'. KeyError (key not found: :missing_key)", __FILE__
+            )
             expect(exception.cause).to be_a(KeyError)
           end
         )

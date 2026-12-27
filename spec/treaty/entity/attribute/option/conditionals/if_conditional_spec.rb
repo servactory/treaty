@@ -362,10 +362,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(post:) { post.non_existent_method } }
         let(:data) { { post: {} } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "NoMethodError (undefined method 'non_existent_method' for an instance of Hash)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(NoMethodError)
             end
           )
@@ -376,10 +380,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(post:) { post.fetch(:missing_key) } }
         let(:data) { { post: {} } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "KeyError (key not found: :missing_key)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(KeyError)
             end
           )
@@ -390,10 +398,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(post:, _user:) { post[:id] } }
         let(:data) { { post: { id: 1 } } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "ArgumentError (missing keyword: :_user)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(ArgumentError)
             end
           )
@@ -404,10 +416,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(**_attrs) { raise StandardError, "Custom error" } }
         let(:data) { { post: {} } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "StandardError (Custom error)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(StandardError)
             end
           )
@@ -418,10 +434,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(**_attrs) { raise "Something went wrong" } }
         let(:data) { { post: {} } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "RuntimeError (Something went wrong)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(RuntimeError)
             end
           )
@@ -432,10 +452,14 @@ RSpec.describe Treaty::Entity::Attribute::Option::Conditionals::IfConditional do
         let(:option_schema) { ->(**_attrs) { 1 / 0 } }
         let(:data) { { post: {} } }
 
-        it "raises Execution without the text of the error and keeps it as the cause", :aggregate_failures do
+        it "raises Execution that names the error and keeps it as the cause", :aggregate_failures do
           expect { conditional.met?(build_scope(data)) }.to(
             raise_error(Treaty::Exceptions::Execution) do |exception|
-              expect(exception.message).to eq("Conditional evaluation failed for attribute 'test_attribute'")
+              expect(exception.message).to be_message_with_place(
+                "Conditional evaluation failed for attribute 'test_attribute'. " \
+                "ZeroDivisionError (divided by 0)",
+                __FILE__
+              )
               expect(exception.cause).to be_an_instance_of(ZeroDivisionError)
             end
           )

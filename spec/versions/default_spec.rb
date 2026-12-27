@@ -123,8 +123,8 @@ RSpec.describe "The default version" do # rubocop:disable RSpec/DescribeClass
       treaty = define_treaty_with_defaults({ 1 => false, 2 => -> { raise "No connection" } })
 
       expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-        Treaty::Exceptions::Execution, 500, "Option 'default' of version 2 raised RuntimeError"
-      ).caused_by(RuntimeError, "No connection")
+        Treaty::Exceptions::Execution, 500, "Option 'default' of version 2 raised RuntimeError (No connection)"
+      ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
 
     it "rejects the request if the exception has a status in Rails" do

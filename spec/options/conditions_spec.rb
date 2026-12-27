@@ -48,7 +48,9 @@ RSpec.describe "The if and unless options" do # rubocop:disable RSpec/DescribeCl
         expect { contract.request({ post: { title: "Hello" } }) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Execution).and(
             having_attributes(
-              message: "Conditional evaluation failed for attribute 'post.title'",
+              message: be_message_with_place(
+                "Conditional evaluation failed for attribute 'post.title'. KeyError (key not found: :kind)", __FILE__
+              ),
               cause: an_instance_of(KeyError)
             )
           )

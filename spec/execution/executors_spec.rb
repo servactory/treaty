@@ -124,10 +124,12 @@ RSpec.describe "The service of a contract" do # rubocop:disable RSpec/DescribeCl
     end
 
     it "is called, and its error is Execution" do
-      expect(run_ruby(script).lines(chomp: true)).to eq(
+      place = /, -e:\d+:in [^\n]+/
+
+      expect(run_ruby(script).lines(chomp: true)).to match(
         [
-          "Hello", "ReportTreaty, version 1: Service raised RuntimeError", "No title",
-          "Hello", "ReportTreaty, version 2: Service raised RuntimeError", "No title",
+          "Hello", /\AReportTreaty, version 1: Service raised RuntimeError \(No title\)#{place}\z/, "No title",
+          "Hello", /\AReportTreaty, version 2: Service raised RuntimeError \(No title\)#{place}\z/, "No title",
           "nil"
         ]
       )

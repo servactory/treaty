@@ -451,23 +451,28 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       account = build_account { def title = raise("No connection") }
 
       expect { contract.respond({ post: account }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, Account#title raised RuntimeError")
-        .caused_by(RuntimeError, "No connection")
+        .to raise_execution(
+          ": Attribute 'post.title' cannot be read, Account#title raised RuntimeError (No connection)"
+        ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
 
     it "is Execution with NoMethodError, not a field that is missing" do
       account = build_account { def title = nil.upcase }
 
       expect { contract.respond({ post: account }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, Account#title raised NoMethodError")
+        .to raise_execution(
+          ": Attribute 'post.title' cannot be read, " \
+          "Account#title raised NoMethodError (undefined method 'upcase' for nil)"
+        ).raised_in(__FILE__)
     end
 
     it "is Execution if respond_to_missing? fails" do
       account = build_account { def respond_to_missing?(name, _all) = name == :title ? raise("No connection") : super }
 
       expect { contract.respond({ post: account }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, Account#title raised RuntimeError")
-        .caused_by(RuntimeError, "No connection")
+        .to raise_execution(
+          ": Attribute 'post.title' cannot be read, Account#title raised RuntimeError (No connection)"
+        ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
 
     {
@@ -480,8 +485,9 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
         end
 
         expect { build_contract(response:).respond({ post: account }) }
-          .to raise_execution(": Attribute 'post.title' cannot be read, Account#title raised NoMethodError")
-          .caused_by(NoMethodError, "No connection")
+          .to raise_execution(
+            ": Attribute 'post.title' cannot be read, Account#title raised NoMethodError (No connection)"
+          ).caused_by(NoMethodError, "No connection").raised_in(__FILE__)
       end
     end
 
@@ -510,7 +516,8 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
     }.each do |title, (response, wrap)|
       it "is Execution with the original error in cause, #{title}" do
         expect { build_contract(response:).respond(wrap.call(account)) }
-          .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+          .to raise_execution(": Service raised RuntimeError (No connection)")
+          .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
       end
     end
 
@@ -519,14 +526,16 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       service = ExecutorCatalog.build(:class) { result }
 
       expect { define_treaty_with_executor(service, response: proc { string :title }).call!(version: "1", params: {}) }
-        .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+        .to raise_execution(": Service raised RuntimeError (No connection)")
+        .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
 
     it "is Execution if it fails only when it is asked whether it is a collection" do
       account = build_account { def respond_to_missing?(name, _all) = name == :to_ary ? raise("No connection") : super }
 
       expect { build_contract(response: proc { string :title }).respond(account) }
-        .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+        .to raise_execution(": Service raised RuntimeError (No connection)")
+        .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
   end
 
@@ -680,8 +689,9 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       contract = build_contract(response: proc { string :title, if: ->(admin:) { admin } })
 
       expect { contract.respond(account) }
-        .to raise_execution(", response: Conditional evaluation failed for attribute 'title'")
-        .caused_by(ArgumentError, "missing keyword: :admin")
+        .to raise_execution(
+          ", response: Conditional evaluation failed for attribute 'title'. ArgumentError (missing keyword: :admin)"
+        ).caused_by(ArgumentError, "missing keyword: :admin").raised_in(__FILE__)
     end
 
     it "get nil for a declared field that the object does not have, and no key among all fields" do
@@ -801,7 +811,8 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
       failing = build_account { def to_ary = raise("No connection") }
 
       expect { optional.respond({ posts: failing }) }
-        .to raise_execution(": Service raised RuntimeError").caused_by(RuntimeError, "No connection")
+        .to raise_execution(": Service raised RuntimeError (No connection)")
+        .caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
 
     it "is not an object whose to_ary returns nil" do

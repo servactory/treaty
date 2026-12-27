@@ -212,22 +212,25 @@ RSpec.describe "Arguments of a service" do # rubocop:disable RSpec/DescribeClass
 
   describe "that requires inventory while the controller provides nothing" do
     {
-      "a class" => [-> { Class.new { def self.call(params:, inventory:) = { params => inventory } } }, ArgumentError],
-      "a lambda" => [-> { ->(inventory:, **) { { posts: inventory } } }, ArgumentError],
+      "a class" => [-> { Class.new { def self.call(params:, inventory:) = { params => inventory } } },
+                    "ArgumentError (missing keyword: :inventory)", __FILE__],
+      "a lambda" => [-> { ->(inventory:, **) { { posts: inventory } } },
+                     "ArgumentError (missing keyword: :inventory)", __FILE__],
       "a Servactory service" => [
         lambda do
           Class.new(ApplicationService::Base) { input :inventory, type: Treaty::Action::Executor::Inventory }
         end,
-        ApplicationService::Exceptions::Input
+        "ApplicationService::Exceptions::Input ([] Required input `inventory` is missing)",
+        %r{/lib/servactory/}
       ]
-    }.each do |title, (build, error)|
+    }.each do |title, (build, error, file)|
       it "are an error of #{title}" do
         treaty = define_treaty_with_executor(build.call)
 
         [nil, build_inventory { nil }].each do |inventory|
           expect { treaty.call!(version: "1", params: {}, inventory:) }.to raise_with_status(
             Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised #{error}"
-          )
+          ).raised_in(file)
         end
       end
     end

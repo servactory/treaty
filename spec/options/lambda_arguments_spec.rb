@@ -292,8 +292,8 @@ RSpec.describe "The lambda of an option" do # rubocop:disable RSpec/DescribeClas
         contract = build_contract(request: proc { string :title, :optional, option => ->(flag:) { flag } })
 
         expect { contract.request({ title: "Hello" }) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
-          .caused_by(ArgumentError, "missing keyword: :flag")
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, "#{text}. ArgumentError (missing keyword: :flag)")
+          .caused_by(ArgumentError, "missing keyword: :flag").raised_in(__FILE__)
       end
     end
   end

@@ -74,8 +74,10 @@ RSpec.describe "Configuration of an application" do
       it "raises Execution with the original error in cause" do
         expect { send_note_with(->(_controller) { raise "No connection" }) }
           .to raise_with_status(
-            Treaty::Exceptions::Execution, 500, "Option 'version' of Treaty configuration raised RuntimeError"
-          ).caused_by(RuntimeError, "No connection")
+            Treaty::Exceptions::Execution,
+            500,
+            "Option 'version' of Treaty configuration raised RuntimeError (No connection)"
+          ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
       end
 
       it "answers with the status of the error in Rails and explains it in one line of the log", :aggregate_failures do

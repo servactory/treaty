@@ -10,10 +10,13 @@ module Treaty
   # - {Exceptions::Execution} for any other `StandardError` and for a request rejected by a nested contract:
   #   what the client sent to the outer contract was correct
   #
+  # The message of an {Exceptions::Execution} names the rescued exception and everything in its chain of `cause`, each
+  # with its text, and ends with the place where the application failed. Rails 7.1 writes no `cause` to the log.
+  #
   # `rescue_from` and error trackers look through the whole chain of `cause`. An {Exceptions::Execution} therefore
   # has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or an exception with a status:
-  # a breakdown would be handled as a refusal. The message then names every exception of the chain with its text and
-  # ends with the place where the rescued one was raised, and the backtrace is kept. Only {.break!} knows this rule.
+  # a breakdown would be handled as a refusal. It keeps the backtrace of the rescued exception instead. Only {.break!}
+  # knows this rule.
   #
   # Exceptions other than `StandardError` pass through.
   #
@@ -37,9 +40,9 @@ module Treaty
       # Runs the block and returns its result.
       #
       # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution} and of the line
-      #   in the log about a refusal. `exception` is the name of the class or, in the log and if there is no `cause`,
-      #   the whole chain with its texts. `error` is the text of the error as it is, in any encoding. Called only if
-      #   the block fails.
+      #   in the log about a refusal. `exception` is the whole chain with its texts: `KeyError (key not found: :id)`.
+      #   A text that does not show it gets it at the end. `error` is the text of the error as it is, in any encoding.
+      #   Called only if the block fails.
       # @param refusal [Boolean] `false` once the service has answered: the client cannot fix anything any more,
       #   so every rejection becomes {Exceptions::Execution}
       # @param refuse [Proc, nil] `->(error, status)` returns the text of {Exceptions::Validation} if the client has
@@ -62,17 +65,18 @@ module Treaty
       #
       # @param error [Exception, nil] the rescued exception, `nil` if Treaty itself has found the mistake
       # @param as [Class] {Exceptions::Execution} or {Exceptions::Definition}
-      # @yield returns the text. With an error it gets the same arguments as `message` of {.call}. If there is no
-      #   `cause`, the chain is added to a text that does not show `exception`, and the place comes last.
+      # @yield returns the text. With an error it is the same as `message` of {.call}, and the place comes last.
       # @return [void] never returns
       # @raise [Exceptions::Base] always
       def break!(error = nil, as: Exceptions::Execution, &message)
         raise as, yield, cause: nil if error.nil?
-        # Rails shows lines only from `backtrace_locations`, in the log and on the page of an error. They are empty
-        # if `raise` gets the backtrace as strings, and Ruby 3.3 takes nothing else. So the text names the place.
-        raise as, line_for(error, message), error.backtrace, cause: nil if refusal_in_chain?(error)
 
-        raise as, yield(exception: error.class.to_s, error: error.message), cause: error
+        # The log of Rails has no other place for an error without a `cause`: it shows lines only from
+        # `backtrace_locations`, which are empty if `raise` gets the backtrace as strings. Ruby 3.3 takes nothing else.
+        text = line_for(error, message)
+        raise as, text, error.backtrace, cause: nil if refusal_in_chain?(error)
+
+        raise as, text, cause: error
       end
 
       # Records an error that does not change the answer, such as a failed `message:`.
@@ -120,7 +124,8 @@ module Treaty
       end
 
       def reject!(error, message, refuse)
-        raise Exceptions::Failure, error.message, cause: error if servactory_failure?(error)
+        # An application could not render the text as JSON with broken bytes.
+        raise Exceptions::Failure, Text.utf8(error.message), cause: error if servactory_failure?(error)
 
         rejection = rejection_for(error, refuse)
         return if rejection.nil?
@@ -159,7 +164,7 @@ module Treaty
       end
 
       def chain_of(error)
-        exception = "#{error.class} (#{Text.utf8(error.message)})"
+        exception = "#{Text.utf8(error.class)} (#{Text.utf8(error.message)})"
 
         error.cause.nil? ? exception : "#{exception} <- #{chain_of(error.cause)}"
       end
@@ -168,14 +173,24 @@ module Treaty
         [full_text_for(error, message), place_of(error)].compact.join(", ")
       end
 
-      # The first line of the application. If the cleaner knows none, as for code outside `app`, the first line of all.
-      # Lines of `<internal:kernel>`, which come first if `Integer` fails on Ruby 3.3 and 3.4, name no file.
+      # The first line of the application. If the cleaner knows none, as for code outside `app`, the first line outside
+      # of Treaty. There is none if Treaty itself has failed on a value, as `Integer("ten")` of `cast:` does.
       def place_of(error)
-        backtrace = error.backtrace.to_a
-        line = Rails.backtrace_cleaner.clean(backtrace).first ||
-               backtrace.find { |place| !place.start_with?("<internal:") }
+        # The cleaner fails on a path with broken bytes or in another encoding.
+        lines = lines_inside_call(error).map { |line| Text.utf8(line) }
+        lines.select! { |line| Location.outside?(line) }
 
-        Text.utf8(line) if line
+        Rails.backtrace_cleaner.clean(lines).first || lines.first
+      end
+
+      # The lines that the backtrace shares with the current stack led to the contract, not to the failure. One of them
+      # can belong to the application: an `around_action` of the controller. Nothing is shared if the exception comes
+      # from another thread or its backtrace is set by hand.
+      def lines_inside_call(error)
+        backtrace = error.backtrace.to_a
+        shared = backtrace.reverse.zip(caller.reverse).take_while { |line, current| line == current }
+
+        backtrace.first(backtrace.size - shared.size)
       end
     end
   end

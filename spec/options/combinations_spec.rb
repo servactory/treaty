@@ -193,7 +193,10 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
-    { integer: [1, "abc"], date: [Date.new(2025, 1, 15), "junk"] }.each do |type, (sent, returned)|
+    {
+      integer: [1, "abc", 'ArgumentError (invalid value for Integer(): "abc")'],
+      date: [Date.new(2025, 1, 15), "junk", "ArgumentError (Cannot convert 'junk' to date)"]
+    }.each do |type, (sent, returned, error)|
       describe "with #{returned.inspect} in place of #{type}" do
         let(:lambda_of_contract) { ->(**) { returned } }
         let(:text) { "Cast failed for attribute 'field' from '#{type}' to '#{type}'" }
@@ -213,7 +216,7 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
           expect { contract.request({}) }.to raise_with_status(
             Treaty::Exceptions::Execution,
             500,
-            "TestTreaty, version 1: Option 'computed' returned a wrong value. #{text}"
+            "TestTreaty, version 1: Option 'computed' returned a wrong value. #{text}. #{error}"
           )
         end
       end
@@ -246,7 +249,8 @@ RSpec.describe "Options together" do # rubocop:disable RSpec/DescribeClass
         expect { contract.respond({ field: Date.new(2025, 1, 15) }) }.to raise_with_status(
           Treaty::Exceptions::Execution,
           500,
-          "TestTreaty, version 1, response: Cast failed for attribute 'field' from 'date' to 'string'"
+          "TestTreaty, version 1, response: Cast failed for attribute 'field' from 'date' to 'string'. " \
+          "ArgumentError (Cannot convert 'Account' to string)"
         ).caused_by(ArgumentError, "Cannot convert 'Account' to string")
       end
 

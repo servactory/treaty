@@ -245,8 +245,10 @@ RSpec.describe "Records of ActiveRecord in a response" do # rubocop:disable RSpe
       Account.create!(title: "Hello")
 
       expect { contract.respond({ post: Account.select(:id).first }) }.to raise_execution(
-        ": Attribute 'post.title' cannot be read, Account#title raised ActiveModel::MissingAttributeError"
+        ": Attribute 'post.title' cannot be read, " \
+        "Account#title raised ActiveModel::MissingAttributeError (missing attribute 'title' for Account)"
       ).caused_by(ActiveModel::MissingAttributeError, "missing attribute 'title' for Account")
+        .raised_in(%r{/lib/active_model/attribute\.rb\z})
     end
 
     it "is read if the query calls the column by the name of the attribute" do
@@ -308,11 +310,19 @@ RSpec.describe "Records of ActiveRecord in a response" do # rubocop:disable RSpe
       expect(RecordCatalog.queries { required.respond({ posts: }) }.size).to eq(1)
     end
 
-    it "is Execution if the query fails" do
+    it "is Execution if the query fails", :aggregate_failures do
       posts = RecordCatalog::Post.where("nope = 1")
 
-      expect { optional.respond({ posts: }) }
-        .to raise_execution(": Service raised ActiveRecord::StatementInvalid")
+      expect { optional.respond({ posts: }) }.to raise_error(Treaty::Exceptions::Execution) { |error|
+        invalid = error.cause
+
+        expect(invalid).to be_an_instance_of(ActiveRecord::StatementInvalid)
+        expect(error.message).to be_message_with_place(
+          "TestTreaty, version 1: Service raised ActiveRecord::StatementInvalid (#{invalid.message}) <- " \
+          "SQLite3::SQLException (#{invalid.cause.message})",
+          %r{/lib/sqlite3/[^/]+\.rb\z}
+        )
+      }
     end
   end
 

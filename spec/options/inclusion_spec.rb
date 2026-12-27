@@ -88,7 +88,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
 
     it "is a breakdown if `to_s` raises any other exception" do
       expect { respond_with { def to_s = raise("No country") } }
-        .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No country")
+        .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
     end
 
     it "is a breakdown if `==` raises an exception with a status" do
@@ -100,6 +100,18 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
         end
       end.to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
     end
+  end
+
+  it "names the allowed objects even if the one of a service has no name" do
+    country = stub_const("Country", Struct.new(:code, :name) { def to_s = name })
+    allowed = country.new("no", "Norway")
+    contract = build_contract(response: proc { object(:country, type: Country, in: [allowed]) { string :code } })
+
+    expect { contract.respond({ country: country.new("se", nil) }) }.to raise_with_status(
+      Treaty::Exceptions::Execution,
+      500,
+      "TestTreaty, version 1, response: Attribute 'country' must be one of: Norway. Got: ''"
+    ).without_cause
   end
 
   it "does not let an object of a service decide whether it is in the list" do
@@ -136,11 +148,11 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
       end
 
       it "is a breakdown if the exception has no status" do
-        text = "TestTreaty, version 1: Checking the data raised RuntimeError"
+        text = "TestTreaty, version 1: Checking the data raised RuntimeError (No country)"
 
         expect { request_with(option, RuntimeError.new("No country")) }
           .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
-          .caused_by(RuntimeError, "No country")
+          .caused_by(RuntimeError, "No country").raised_in(__FILE__)
       end
     end
   end

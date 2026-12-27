@@ -6,23 +6,25 @@ module Treaty
     # a source of `provide`, a lambda of the contract, `config.version`. The client has sent a correct request and
     # cannot fix it.
     #
-    # The message names the place, and the reason is one of these:
+    # The message names the place in the contract, and the reason is one of these:
     #
-    # - the code failed: `Service raised KeyError`, `Inventory item 'posts' raised KeyError`. The original exception
-    #   with its text is in `cause`
+    # - the code failed: `Service raised KeyError (key not found: :id)`, `Inventory item 'posts' raised KeyError (...)`
     # - a method of an object that the service or a lambda returned failed while Treaty was checking it, such as `==`
-    #   or `to_s`: `Checking the data raised KeyError`. That exception is in `cause` too
+    #   or `to_s`: `Checking the data raised KeyError (...)`
     # - the service returned what the `response` block does not accept
     # - `computed:` in a request returned a value that the block, `transform:` or `cast:` of its attribute does not
     #   accept
     # - the service read a name from `inventory` that the controller does not provide
     #
-    # `rescue_from` looks through the chain of `cause` as well. If the chain holds a {Rejection}, `fail!` of Servactory
-    # or an exception with a status in Rails, such as `ActiveRecord::RecordNotFound` raised while the response is being
-    # read, there is no `cause`. The message then names every exception of the chain with its text, from the last
-    # one raised to the first, and ends with the place where the last one was raised: `Service raised SyncError (closed)
-    # <- ActiveRecord::RecordNotFound (No calendar), app/services/sync.rb:7:in 'Sync.call'`. The backtrace is the
-    # original one.
+    # If an exception has led to the error, the message names it with its text and then everything in its chain of
+    # `cause`, from the last one raised to the first. After them stands the line where the last one was raised, a line
+    # of the application if there is one: `Service raised SyncError (closed) <- ActiveRecord::RecordNotFound
+    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. There is no line if no code of the application was
+    # running, as for a value that `cast:` cannot read.
+    #
+    # The exception itself is in `cause`. `rescue_from` looks through the chain of `cause` as well, so there is no
+    # `cause` if the chain holds a {Rejection}, `fail!` of Servactory or an exception with a status in Rails, such as
+    # `ActiveRecord::RecordNotFound` raised while the response is being read. The backtrace is then the original one.
     # If no exception has led to the error, there is no `cause` either, even when the contract is called inside
     # a `rescue` or the service reads a missing name from `inventory` inside its own.
     #
@@ -37,7 +39,8 @@ module Treaty
     #       delegate_to ->(params:) { params.fetch(:id) }
     #     end
     #   end
-    #   # raises Execution: Posts::CreateTreaty, version 2: Service raised KeyError
+    #   # raises Execution: Posts::CreateTreaty, version 2: Service raised KeyError (key not found: :id),
+    #   #   app/treaties/posts/create_treaty.rb:4:in 'Hash#fetch'
     #
     #   delegate_to ->(**) { "1" }
     #   # raises Execution: Posts::CreateTreaty, version 2: Service must return a Hash or an object with fields,

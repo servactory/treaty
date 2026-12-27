@@ -109,7 +109,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         expect { modifier.transform_value(nil, build_scope) }.to raise_error(
           an_instance_of(Treaty::Exceptions::Execution).and(
             having_attributes(
-              message: "Default failed for attribute 'limit'",
+              message: be_message_with_place(
+                "Default failed for attribute 'limit'. RuntimeError (No settings)", __FILE__
+              ),
               cause: having_attributes(message: "No settings")
             )
           )

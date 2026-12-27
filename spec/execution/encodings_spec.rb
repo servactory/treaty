@@ -78,6 +78,19 @@ RSpec.describe "Texts of exceptions in different encodings" do # rubocop:disable
     ).without_cause.raised_in(__FILE__)
   end
 
+  it "can stand next to a class whose name is in another encoding", :aggregate_failures do
+    broken = Class.new(StandardError) { def self.to_s = "Сбой".encode(Encoding::Windows_1251) }
+    service = ->(**) { raise broken, "Заказ не найден" }
+
+    expect { define_treaty_with_executor(service).call!(version: "1", params: {}) }.to raise_error(
+      Treaty::Exceptions::Execution
+    ) { |error|
+      expect(error.cause).to be_an_instance_of(broken)
+      expect(error.message)
+        .to be_message_with_place("TestTreaty, version 1: Service raised Сбой (Заказ не найден)", __FILE__)
+    }
+  end
+
   it "are all in Execution of a response whose date fails" do
     example = self
     day = Class.new(Date) do

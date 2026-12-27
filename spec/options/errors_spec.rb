@@ -3,6 +3,7 @@
 RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
   failing = ->(**) { raise "No connection" }
   own_message = { message: "Own text" }
+  not_integer = 'ArgumentError (invalid value for Integer(): "ten")'
   failing_message = { message: failing }
 
   let(:no_connection) { ->(**) { raise "No connection" } }
@@ -12,7 +13,7 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
     build_contract(side => proc { array(:posts) { attribute(:field, type, **options) } })
   end
 
-  def in_response(text) = "TestTreaty, version 1, response: #{text}"
+  def in_response(*texts) = "TestTreaty, version 1, response: #{texts.compact.join('. ')}"
 
   describe "with a definition whose class has a call method" do
     before { stub_const("Slug", Class.new { def self.call(*) = raise("Called") }) }
@@ -59,11 +60,12 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
       ],
       "format" => [:string, { format: :email }, "ann", "Attribute 'posts[0].field' has invalid email format"],
       "cast" => [
-        :string, { cast: :integer }, "ten", "Cast failed for attribute 'posts[0].field' from 'string' to 'integer'"
+        :string, { cast: :integer }, "ten", "Cast failed for attribute 'posts[0].field' from 'string' to 'integer'",
+        not_integer
       ]
     }
 
-    checks.each do |option, (type, options, value, text)|
+    checks.each do |option, (type, options, value, text, error)|
       it "is Validation in a request for #{option}" do
         contract = build_side(:request, type, options)
 
@@ -75,7 +77,7 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
         contract = build_side(:response, type, options)
 
         expect { contract.respond({ posts: [{ field: value }] }) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text))
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text, error))
       end
     end
 
@@ -99,8 +101,8 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
       "type" => [:object, { type: { is: Hash, **own_message } }, "Hello"],
       "in" => [:string, { in: { in: %w[draft], **own_message } }, "archived"],
       "format" => [:string, { format: { is: :email, **own_message } }, "ann"],
-      "cast" => [:string, { cast: { to: :integer, **own_message } }, "ten"]
-    }.each do |option, (type, options, value)|
+      "cast" => [:string, { cast: { to: :integer, **own_message } }, "ten", not_integer]
+    }.each do |option, (type, options, value, error)|
       it "has the own text of #{option} on both sides, after the array in which it is", :aggregate_failures do
         text = "Error in array 'posts' at index 0: Own text"
         data = { posts: [{ field: value }] }
@@ -108,7 +110,7 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
         expect { build_side(:request, type, options).request(data) }
           .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
         expect { build_side(:response, type, options).respond(data) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text))
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text, error))
       end
     end
 
@@ -138,16 +140,16 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
       ],
       "cast" => [
         :string, { cast: { to: :integer, **failing_message } }, "ten",
-        "Cast failed for attribute 'posts[0].field' from 'string' to 'integer'"
+        "Cast failed for attribute 'posts[0].field' from 'string' to 'integer'", not_integer
       ]
-    }.each do |option, (type, options, value, text)|
+    }.each do |option, (type, options, value, text, error)|
       it "has the usual text on both sides if the message of #{option} fails", :aggregate_failures do
         data = { posts: [{ field: value }] }
 
         expect { build_side(:request, type, options).request(data) }
           .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
         expect { build_side(:response, type, options).respond(data) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text))
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text, error))
       end
     end
   end
@@ -167,17 +169,20 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
 
         it "is #{exception.name.demodulize} in a request" do
           contract = build_side(:request, :string, { required: false, option => no_connection })
+          breakdown = be_message_with_place("#{text}. RuntimeError (No connection)", __FILE__)
+          message = exception == Treaty::Exceptions::Execution ? breakdown : text
 
           expect { contract.request(data) }
-            .to raise_with_status(exception, status, text).caused_by(RuntimeError, "No connection")
+            .to raise_with_status(exception, status, message).caused_by(RuntimeError, "No connection")
         end
 
         it "is Execution in a response" do
           contract = build_side(:response, :string, { option => no_connection })
 
           expect { contract.respond(data) }
-            .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text))
-            .caused_by(RuntimeError, "No connection")
+            .to raise_with_status(
+              Treaty::Exceptions::Execution, 500, in_response(text, "RuntimeError (No connection)")
+            ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
         end
 
         it "is Rejection in a request if the exception has a status in Rails" do
@@ -210,8 +215,8 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
           expect { contract.respond(data) }.to raise_with_status(
             Treaty::Exceptions::Execution,
             500,
-            in_response("Error in array 'posts' at index 0: Own text")
-          ).caused_by(RuntimeError, "No connection")
+            in_response("Error in array 'posts' at index 0: Own text", "RuntimeError (No connection)")
+          ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
         end
 
         it "is Validation with the usual text in a request if the message fails too" do
@@ -228,8 +233,9 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
           contract = build_side(:response, :string, { option => { is: no_connection, message: } })
 
           expect { contract.respond(data) }
-            .to raise_with_status(Treaty::Exceptions::Execution, 500, in_response(text))
-            .caused_by(RuntimeError, "No connection")
+            .to raise_with_status(
+              Treaty::Exceptions::Execution, 500, in_response(text, "RuntimeError (No connection)")
+            ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
         end
       end
     end
@@ -256,8 +262,9 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
           )
 
           expect { contract.request({ title: "Hello", extra: "abc" }) }
-            .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
-            .caused_by(ArgumentError, 'invalid value for Integer(): "abc"')
+            .to raise_with_status(
+              Treaty::Exceptions::Execution, 500, "#{text}. ArgumentError (invalid value for Integer(): \"abc\")"
+            ).caused_by(ArgumentError, 'invalid value for Integer(): "abc"').raised_in(__FILE__)
         end
       end
     end
@@ -271,7 +278,8 @@ RSpec.describe "An error of an option" do # rubocop:disable RSpec/DescribeClass
       ],
       "cast" => [
         proc { string :number, :optional, computed: ->(**) { "abc" }, cast: :integer },
-        "Cast failed for attribute 'posts[0].number' from 'string' to 'integer'"
+        "Cast failed for attribute 'posts[0].number' from 'string' to 'integer'. " \
+        'ArgumentError (invalid value for Integer(): "abc")'
       ]
     }.each do |title, (field, text)|
       it "is Execution about computed in a request: #{title}" do

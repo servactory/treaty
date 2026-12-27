@@ -318,7 +318,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
     it "is a breakdown if the exception has no status" do
       expect { respond_with(RuntimeError.new("No age")) }
-        .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No age")
+        .to raise_breakdown("RuntimeError (No age)").caused_by(RuntimeError, "No age").raised_in(__FILE__)
     end
   end
 
@@ -370,7 +370,8 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
       it "is a breakdown with a cause for any other exception" do
         expect { respond_with(build_date("any other exception")) }
-          .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "Calendar is closed")
+          .to raise_breakdown("RuntimeError (Calendar is closed)")
+          .caused_by(RuntimeError, "Calendar is closed").raised_in(__FILE__)
       end
 
       it "is a breakdown without a cause that names the whole chain if only the cause has a status" do
@@ -416,7 +417,8 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
         it "is a breakdown with a cause for any other exception" do
           expect { request_date("any other exception") }
-            .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "Calendar is closed")
+            .to raise_breakdown("RuntimeError (Calendar is closed)")
+            .caused_by(RuntimeError, "Calendar is closed").raised_in(__FILE__)
         end
       end
     end
@@ -434,8 +436,6 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "if the application gives a status to what an unreadable value raises" do
-    let(:conversions) { "lib/treaty/entity/attribute/option/modifiers/cast_modifier.rb" }
-
     before do
       allow(ActionDispatch::ExceptionWrapper).to receive(:rescue_responses).and_return(
         ActionDispatch::ExceptionWrapper.rescue_responses.merge("ArgumentError" => 400, "Date::Error" => 400)
@@ -452,10 +452,10 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
     [
       ["ten", :integer, 'ArgumentError (invalid value for Integer(): "ten")'],
-      ["2025-02-30", :date, "Date::Error (invalid date)", "lib/treaty/entity/attribute/tools/iso8601.rb"],
+      ["2025-02-30", :date, "Date::Error (invalid date)"],
       [["ten"], :integer, "ArgumentError (Cannot convert 'Array' to integer)"],
       [Date.new(2025, 1, 15), :boolean, "ArgumentError (Cannot convert 'Date' to boolean)"]
-    ].each do |value, to, error, file|
+    ].each do |value, to, error|
       it "is a wrong value of `computed:` for #{value.inspect} to #{to}" do
         contract = build_contract(request: proc { string :age, computed: -> { value }, cast: to })
 
@@ -464,7 +464,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
           500,
           "TestTreaty, version 1: Option 'computed' returned a wrong value. " \
           "Cast failed for attribute 'age' from 'string' to '#{to}'. #{error}"
-        ).without_cause.raised_in(file || conversions)
+        ).without_cause
       end
     end
 
@@ -478,7 +478,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         500,
         "TestTreaty, version 1: Option 'computed' returned a wrong value. " \
         "Enter a number. ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause.raised_in(conversions)
+      ).without_cause
     end
 
     it "is a default that does not match its block" do
@@ -492,7 +492,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         "TestTreaty, version 1: Option 'default' does not match its block. " \
         "Cast failed for attribute 'post.age' from 'string' to 'integer'. " \
         "ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause.raised_in(conversions)
+      ).without_cause
     end
 
     it "is a wrong response" do
@@ -503,7 +503,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         500,
         "TestTreaty, version 1, response: Cast failed for attribute 'age' from 'string' to 'integer'. " \
         "ArgumentError (invalid value for Integer(): \"ten\")"
-      ).without_cause.raised_in(conversions)
+      ).without_cause
     end
   end
 

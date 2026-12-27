@@ -77,8 +77,8 @@ RSpec.describe "A deprecated version" do # rubocop:disable RSpec/DescribeClass
     treaty = define_treaty_with(2) { deprecated { raise "No connection" } }
 
     expect { treaty.call!(version: "2", params: {}) }.to raise_with_status(
-      Treaty::Exceptions::Execution, 500, "Option 'deprecated' of version 2 raised RuntimeError"
-    ).caused_by(RuntimeError, "No connection")
+      Treaty::Exceptions::Execution, 500, "Option 'deprecated' of version 2 raised RuntimeError (No connection)"
+    ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
   end
 
   it "rejects the request if the exception of the lambda has a status in Rails" do

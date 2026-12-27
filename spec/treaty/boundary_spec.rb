@@ -90,6 +90,16 @@ RSpec.describe Treaty::Boundary do
         end
 
         it_behaves_like "a silent outcome"
+
+        { "bytes of UTF-8" => ["Продано".b, "Продано"], "a broken byte" => ["Sold\xFF", "Sold\uFFFD"] }
+          .each do |title, (sent, text)|
+          it "has a text that JSON can carry if the service sent #{title}", :aggregate_failures do
+            message = outcome { fail_service { fail!(message: sent) }.call! }.message
+
+            expect(message).to eq(text)
+            expect(message.to_json).to eq(text.to_json)
+          end
+        end
       end
 
       context "when the service has already answered" do
@@ -248,6 +258,66 @@ RSpec.describe Treaty::Boundary do
         .to end_with("(Couldn't find Post with 'id'=7), /gems/core.rb:1:in 'find'")
     end
 
+    it "does not show a line of Ruby itself if the cleaner keeps every line, as with BACKTRACE=1" do
+      allow(Rails).to receive(:backtrace_cleaner).and_return(ActiveSupport::BacktraceCleaner.new.tap(&:remove_silencers!))
+      missing.set_backtrace(["<internal:kernel>:309:in 'Integer'", "/gems/core.rb:1:in 'find'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), /gems/core.rb:1:in 'find'")
+    end
+
+    it "shows a line with broken bytes" do
+      missing.set_backtrace(["/gems/\xFF.rb:1:in 'find'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), /gems/\uFFFD.rb:1:in 'find'")
+    end
+
+    it "does not show a line of Treaty" do
+      treaty = File.expand_path("lib/treaty", Treaty::Engine.root)
+      missing.set_backtrace(["#{treaty}/text.rb:1:in 'utf8'", "/gems/core.rb:1:in 'find'"])
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), /gems/core.rb:1:in 'find'")
+    end
+
+    describe "called by code of the application" do
+      let(:text) { "Posts::ShowTreaty, version 2: Service raised RuntimeError (No connection)" }
+      let(:around) do
+        # The backtrace has to show a line of the application.
+        eval("->(&action) { action.call }", binding, Rails.root.join("app/around.rb").to_s, 5) # rubocop:disable Style/EvalWithLocation
+      end
+
+      it "shows the line that failed, not the one that led to the contract" do
+        expect(around.call { outcome { raise "No connection" } }.message).to be_message_with_place(text, __FILE__)
+      end
+
+      it "shows the line that failed in the log about a refusal too" do
+        around.call { outcome { raise missing } }
+
+        expect(log.string.chomp).to be_message_with_place(
+          "INFO Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound (#{missing.message})",
+          __FILE__
+        )
+      end
+
+      it "shows a line of the application between the contract and the code that failed" do
+        around = self.around
+
+        expect(outcome { around.call { raise "No connection" } }.message)
+          .to match(%r{\A#{Regexp.escape(text)}, app/around\.rb:5:in [^\n]+\z})
+      end
+    end
+
+    it "shows the line of an exception from another thread" do
+      thread = Thread.new { raise missing }
+      thread.report_on_exception = false
+
+      expect(outcome(refusal: false) { thread.value }.message).to be_message_with_place(
+        "Posts::ShowTreaty, version 2: Service raised ActiveRecord::RecordNotFound (#{missing.message})", __FILE__
+      )
+    end
+
     it "ends with the text of an exception that was never raised" do
       expect { described_class.break!(missing, &message) }.to raise_error(
         Treaty::Exceptions::Execution,
@@ -294,7 +364,7 @@ RSpec.describe Treaty::Boundary do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
             message: be_message_with_place(
               "Posts::ShowTreaty, version 2: Service raised Treaty::Exceptions::Validation (#{text})",
-              "lib/treaty/entity/attribute/validation/fault.rb"
+              "spec/support/contract_helper.rb"
             ),
             cause: nil
           )
@@ -323,11 +393,15 @@ RSpec.describe Treaty::Boundary do
       context "with refusal: #{refusal}" do
         subject(:result) { outcome(refusal:) { raise error } }
 
-        it "is an Execution that shows only the class and keeps the error in cause" do
+        it "is an Execution that names the error and keeps it in cause", :aggregate_failures do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised KeyError",
+            message: be_message_with_place(
+              "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)", __FILE__
+            ),
             cause: error
           )
+          expect(result.backtrace.first).to include("/lib/treaty/boundary.rb:")
+          expect(result.backtrace_locations).not_to be_empty
         end
 
         it_behaves_like "a silent outcome"
@@ -390,11 +464,14 @@ RSpec.describe Treaty::Boundary do
       end
     end
 
-    it "gives the text of the error to the message" do
+    it "gives the text of the error to the message", :aggregate_failures do
       message = ->(exception:, error:) { "#{exception} | #{error}" }
 
       expect { described_class.call(message) { raise error } }
-        .to raise_error(Treaty::Exceptions::Execution, "KeyError | key not found: :secret")
+        .to raise_error(Treaty::Exceptions::Execution) { |execution|
+          expect(execution.message)
+            .to be_message_with_place("KeyError (key not found: :secret) | key not found: :secret", __FILE__)
+        }
     end
   end
 
@@ -418,7 +495,9 @@ RSpec.describe Treaty::Boundary do
       missing = wrap_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
 
       expect(outcome { broken.call! }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-        message: "Posts::ShowTreaty, version 2: Service raised KeyError",
+        message: be_message_with_place(
+          "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)", __FILE__
+        ),
         cause: a_kind_of(KeyError)
       )
       expect(outcome { missing.call! }).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(
@@ -468,7 +547,11 @@ RSpec.describe Treaty::Boundary do
       end
 
       expect(outcome { service.call!.psot }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-        message: "Posts::ShowTreaty, version 2: Service raised NoMethodError",
+        message: be_message_with_place(
+          "Posts::ShowTreaty, version 2: Service raised " \
+          "NoMethodError (undefined method 'psot' for an instance of ApplicationService::Result)",
+          %r{/lib/servactory/result\.rb\z}
+        ),
         cause: a_kind_of(NoMethodError)
       )
     end

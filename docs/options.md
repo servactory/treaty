@@ -277,7 +277,7 @@ end
 
 - For `nil` the lambda is not called, so a value that must be there is a matter of `required:`
 - The lambda runs before `cast:`, so it gets the value in the type that was sent
-- The text of the exception goes [to the log](./errors.md#find-the-cause) with every refusal, so do not put the value in it
+- The text of the exception goes [to the log](./errors.md#values-in-the-log) with every refusal, so do not put the value in it
 
 A check that needs a database or several attributes belongs in the service, which can [refuse](./errors.md#refuse-from-your-own-code) as well.
 
@@ -350,7 +350,7 @@ The client does not have to send the attribute, and it does not need `:optional`
 
 The result may be of any type. It goes through the block, `transform:` and `cast:` of the attribute, if there are any. If the lambda returns `nil`, `default:` is used.
 
-A [failure](#if-a-lambda-fails) is a 500, since the client did not send this value and cannot correct it: `Computed failed for attribute 'total'`. So is a result that the block, `transform:` or `cast:` does not accept. If it is the data of the client that breaks the lambda, give the option a message, and in a request the answer is 422 with it:
+A [failure](#if-a-lambda-fails) is a 500, since the client did not send this value and cannot correct it. The log says `Computed failed for attribute 'total'` and names the exception. A result that the block, `transform:` or `cast:` does not accept is a 500 too. If it is the data of the client that breaks the lambda, give the option a message, and in a request the answer is 422 with it:
 
 ```ruby
 request do
@@ -472,7 +472,7 @@ end
 # { "post": { "status": "published" } } => 422: Attribute 'post.published_at' is required but was not provided or is empty
 ```
 
-The optional `status` may be missing, hence `&.`. A lambda that [fails](#if-a-lambda-fails) is a 500: `Conditional evaluation failed for attribute 'post.published_at'`.
+The optional `status` may be missing, hence `&.`. A lambda that [fails](#if-a-lambda-fails) is a 500. The log says `Conditional evaluation failed for attribute 'post.published_at'` and names the exception.
 
 In a response:
 

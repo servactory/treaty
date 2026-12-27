@@ -451,7 +451,7 @@ The block runs on every request, so a mistake in it shows on the first one, as a
 - a name is not a symbol
 - the source is `nil`: write `-> {}` if you need it
 
-A misspelled key, such as `form:`, raises `ArgumentError`. If the service asks for a name that is not provided, the answer is 500, and the log lists the names there are. If a source fails, the answer is the same as when the service fails, but the log names the source: `Inventory item 'posts' raised KeyError`.
+A misspelled key, such as `form:`, raises `ArgumentError`. If the service asks for a name that is not provided, the answer is 500, and the log lists the names there are. If a source fails, the answer is the same as when the service fails, but the message in the log begins with the source: `Inventory item 'posts' raised KeyError`.
 
 ## Calling a contract yourself
 

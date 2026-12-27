@@ -42,7 +42,7 @@ With `SpecifiedVersionNotFound` the client has to name a version, with `VersionN
 
 Treaty stops at the first mistake, so the message names one attribute even if several are wrong.
 
-**Do not rescue `Definition` and `Execution`.** The client cannot fix them, and their messages are written for you. Rails answers with 500 without the message, writes the exception to the log and reports it to `Rails.error`. An exception that `rescue_from` has handled is not reported.
+**Do not rescue `Definition` and `Execution`.** The client cannot fix them, and their messages are written for you: they can hold the text of the original exception and the path of a file, so do not show them to the client. Rails answers with 500 without the message, writes the exception to the log and reports it to `Rails.error`. An exception that `rescue_from` has handled is not reported.
 
 If you have a handler for `StandardError`, put it above the one for `Rejection`: Rails takes the last one that matches. A handler for `ActiveRecord::RecordNotFound` is not called for an error from a service once there is one for `Rejection`: Rails looks for a handler of the exception itself first, and then of its `cause`.
 
@@ -190,37 +190,44 @@ An exception that has a status keeps it in `request`, unless the option has a `m
 
 | What has happened | In the log | In `Rails.error` |
 |---|---|---|
-| `Definition`, `Execution` | Rails writes the exception and its `cause`, if there is one | Yes |
+| `Definition`, `Execution` | Rails writes the exception | Yes |
 | `Rejection` from an exception of your code, a failed `transform:` or `computed:` with a `message:` | One line of the level `info` with the class, the text and the place | No |
 | Any other refusal: wrong data, a version, `Failure` | Treaty writes nothing | No |
 | `message:` fails | One line of the level `error` | Yes, with `handled: true` |
 
 The rows about refusals assume a handler for `Rejection`. Without one Rails writes every refusal to the log like any other exception, and where code reloading is on, as in development, it reports the refusal to `Rails.error` too.
 
-Usually the original exception is in `cause`:
+If an exception has led to a `Definition` or an `Execution`, the message names it with its text and with the place in your code where it was raised:
 
 ```text
-Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised KeyError)
-Caused by: KeyError (key not found: :id)
+Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised KeyError (key not found: :id), app/services/posts/show_service.rb:4:in 'Hash#fetch')
 ```
 
-Rails 7.2 writes `Causes:` in place of `Caused by`. Rails 7.1 does not write the `cause`: there take it from the exception that `Rails.error` gets.
-
-An `Execution` has no `cause` if a refusal, `fail!` of Servactory or an exception with a status has led to it, as in a lambda of `response` or in a service that rescues such an exception and raises its own. `rescue_from` looks at `cause` as well and would take the failure for a refusal. The message then names every exception with its text, the last one raised first, and ends with the place in your code where that one comes from:
+If that exception has a `cause`, the message names the whole chain, the last one raised first. `<-` means "caused by", and the place is where the exception named first was raised:
 
 ```text
 Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised SyncError (closed) <- ActiveRecord::RecordNotFound (No calendar), app/services/sync.rb:7:in 'Sync.call'):
 ```
 
-`<-` means "caused by", here and in the lines that Treaty itself writes to the log. Rails writes no lines of the stack under such a message. The whole stack is in the `backtrace` of the exception that `Rails.error` gets.
+If no line of your application was running, the place is in another gem. There is none if Treaty itself could not read a value, as with `cast:`.
 
-The line of the level `info` explains what the client does not see:
+The original exception is also in the `cause` of the `Definition` or the `Execution`, with its whole stack. These two have no `cause` if the chain holds a refusal, `fail!` of Servactory or an exception with a status, such as `ActiveRecord::RecordNotFound` here: `rescue_from` looks at `cause` as well and would take the failure for a refusal. Rails then writes no lines of the stack to the log. They are in the `backtrace` of the exception that `Rails.error` gets.
+
+The line of the level `info` is built like these messages. It explains what the client does not see:
 
 ```text
 Posts::ShowTreaty, version 1: Service raised ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7), app/services/posts/show_service.rb:4:in 'Posts::ShowService.call'
 ```
 
-It holds the text of the original exception. In a `transform:`, `Integer(value)` and `JSON.parse(value)` quote the value in this text, and `config.filter_parameters` does not hide it there. For a value that must not get into the log use `cast:`, for which this line is not written, or raise an exception with a text of your own. `cast:` hides the value only if `Rejection` has a handler: without one Rails writes the `cause`, which quotes the value too.
+### Values in the log
+
+The text of the original exception gets to the log as it is, and `config.filter_parameters` does not hide a value in it. In a `transform:`, `Integer(value)` and `JSON.parse(value)` quote the value. If it must not get into the log, raise an exception with a text of your own. Inside a `rescue` add `cause: nil`, as the line names the whole chain: `raise ArgumentError, "not a number", cause: nil`.
+
+A `cast:` that rejects what the client sent writes no line, so the value stays out of the log if `Rejection` has a handler. Without one Rails 7.2 and later write the `cause`, which quotes the value. In a response and for the result of `computed:` the message itself shows the value:
+
+```text
+Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1, response: Cast failed for attribute 'a' from 'string' to 'integer'. ArgumentError (invalid value for Integer(): "ten"))
+```
 
 ## What a message means
 
@@ -241,13 +248,13 @@ The second group is in the log, and the client gets 500:
 
 | Message | Cause | What to do |
 |---|---|---|
-| `Posts::ShowTreaty, version 1: Service raised KeyError` | The service has failed | See `Caused by` below this line |
+| `Posts::ShowTreaty, version 1: Service raised KeyError (key not found: :id), app/services/posts/show_service.rb:4:in 'Hash#fetch'` | The service has failed | Correct the line that the message names |
 | `Posts::ShowTreaty, version 1, response: Attribute 'id' must be a String, got Integer` | The service returns another type than `response` declares | Declare `integer :id`, or `integer :id, cast: :string` for a string |
 | `Posts::IndexTreaty, version 1: Service must return a Hash or an object with fields, got Array` | The service returns a list without a name | Return `{ posts: posts }` and declare `array :posts` |
 | ``Posts::ShowTreaty, version 1: Executor `POSTS` must be a Proc, Class or Module, got: Hash`` | The string in `delegate_to` is the name of a constant that is not a service | Correct the name |
 | `Inventory item 'user' not found. Available items: current_user` | The service asks for a name that the controller does not provide | Add `provide :user`, or correct the name in the service |
-| `Posts::ShowTreaty, version 1: Checking the data raised NoMethodError` | A method of an object that the service or a lambda returned has failed. Treaty calls some itself, such as `==` and `to_s` | Find the method by `Caused by` or, if there is no such line, by the place at the end of the message, and correct it. For example, `==` has to accept an object of any class: `other.is_a?(Money) && cents == other.cents` |
-| `Conditional evaluation failed for attribute 'published_at'` with `NoMethodError` in `Caused by` | The lambda calls a method of an optional attribute that was not sent | Use `&.` in the lambda: `status&.downcase` |
+| `Posts::ShowTreaty, version 1: Checking the data raised NoMethodError (undefined method 'cents' for an instance of Post), app/models/money.rb:7:in 'Money#=='` | A method of an object that the service or a lambda returned has failed. Treaty calls some itself, such as `==` and `to_s` | Correct the method at the end of the message. For example, `==` has to accept an object of any class: `other.is_a?(Money) && cents == other.cents` |
+| `Conditional evaluation failed for attribute 'published_at'. NoMethodError (undefined method 'downcase' for nil), app/treaties/posts/create_treaty.rb:5:in 'block (3 levels) in <class:CreateTreaty>'` | The lambda calls a method of an optional attribute that was not sent | Use `&.` in the lambda: `status&.downcase` |
 | `Translation missing: de.treaty.…` | There is no text in this language | See [Translate the messages](#translate-the-messages) |
 
 ## Translate the messages
@@ -271,7 +278,7 @@ The same way you change an English text: define its key under `en:`.
 
 The text about a value that an option has rejected can also use the arguments of this option from the [table](./options.md#your-own-messages), such as `%{value}` or `%{format_name}`. `%{attribute}` is the whole path here. With `%{value}` the client sees what was sent.
 
-Any other name in `%{…}` is an error, and the client gets 500 instead of the text. For a text about an attribute the message is `Posts::CreateTreaty, version 1: Checking the data raised I18n::MissingInterpolationArgument`. For a name that I18n keeps for itself, such as `%{format}` in place of `%{format_name}`, the class is `I18n::ReservedInterpolationKey`. `Caused by` shows the name and the text.
+Any other name in `%{…}` is an error, and the client gets 500 instead of the text. For a text about an attribute the message begins with `Posts::CreateTreaty, version 1: Checking the data raised I18n::MissingInterpolationArgument (missing interpolation argument :name in "%{name} is missing"`. For a name that I18n keeps for itself, such as `%{format}` in place of `%{format_name}`, it is `I18n::ReservedInterpolationKey (reserved key :format used in "%{format} is missing")`.
 
 Treaty has only English texts. If a key has no translation, the message is `Translation missing: de.treaty.…`, also in the errors for you. An application without English has to translate the whole file. If English is among its languages, it can take the place of what is missing:
 

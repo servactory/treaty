@@ -132,11 +132,14 @@ module Treaty
           # The fields of the root as lambdas see them. Only the root gets symbols for keys, nested values stay as they
           # came: `symbolize_keys` of `HashWithIndifferentAccess` would turn them into plain hashes.
           #
+          # A string with broken bytes, which JSON of a client can have as a key, is left out: there is no such symbol.
+          #
           # @param fields [Hash]
           # @return [Hash, #key?, #fetch, #to_h]
           def visible(fields)
             strings, others = fields.partition { |name, _value| name.is_a?(String) }
 
+            strings.select! { |name, _value| name.valid_encoding? }
             strings.to_h { |name, value| [name.to_sym, value] }.merge(others.to_h)
           end
 

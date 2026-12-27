@@ -29,4 +29,31 @@ RSpec.describe "Undeclared fields" do # rubocop:disable RSpec/DescribeClass
       expect(contract.respond({ title: "Hello", password: "secret" })).to eq(title: "Hello")
     end
   end
+
+  # JSON of a client can have such a key: Rails checks the bytes of values only.
+  describe "with broken bytes in the name" do
+    %i[request response].each do |side|
+      {
+        computed: ->(**fields) { fields.keys.inspect },
+        if: ->(**fields) { fields.keys == [:title] },
+        unless: ->(**fields) { fields.keys != [:title] },
+        transform: ->(value:) { value.upcase },
+        default: -> { "Bye" }
+      }.each do |option, callable|
+        it "change nothing for #{option} in a #{side}" do
+          contract = build_contract(side => proc { string :title, option => callable })
+          sent = { "title" => "Hello" }
+
+          expect(contract.through(side, { "\xFF" => 1, **sent })).to eq(contract.through(side, sent))
+        end
+      end
+    end
+
+    it "change nothing for a lambda of message" do
+      message = -> { "Enter a title" }
+      contract = build_contract(request: proc { string :title, required: { is: true, message: } })
+
+      expect(contract).to reject_request({ "\xFF" => 1, "title" => "" }).with_message("Enter a title")
+    end
+  end
 end

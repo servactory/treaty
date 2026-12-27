@@ -55,7 +55,7 @@ module Treaty
         error = origin_of(e)
         raise error if passes?(error, refusal)
 
-        reject!(error, message, refuse) if refusal
+        reject_if_refusal!(error, message, refuse) if refusal
         break!(error, &message)
       end
 
@@ -122,7 +122,7 @@ module Treaty
         NESTED_REJECTIONS.include?(error.class)
       end
 
-      def reject!(error, message, refuse)
+      def reject_if_refusal!(error, message, refuse)
         # An application could not render the text as JSON with broken bytes.
         raise Exceptions::Failure, Text.utf8(error.message), cause: error if servactory_failure?(error)
 

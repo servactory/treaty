@@ -94,6 +94,11 @@ RSpec.describe "Declaration of default" do # rubocop:disable RSpec/DescribeClass
         .to be_wrong("Option 'default' for attribute 'author.email' has invalid email format. Got: 'nobody'")
     end
 
+    it "shows bytes of another format next to a name that is not ASCII" do
+      expect { build_contract(request: proc { string :"адрес почты", format: :email, default: "\xFF\xFE".b }) }
+        .to be_wrong("Option 'default' for attribute 'адрес почты' has invalid email format. Got: '\uFFFD\uFFFD'")
+    end
+
     it "names the type before the list and the list before the format", :aggregate_failures do
       options = { in: %w[ann@example.com], format: :email }
 

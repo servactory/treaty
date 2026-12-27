@@ -28,6 +28,12 @@ module Treaty
           #
           # @abstract
           class Base < Treaty::Entity::Attribute::Option::Base
+            # @!method met?(scope)
+            #   @abstract
+            #   @param scope [Validation::Scope] the place where the attribute stands
+            #   @return [Boolean] whether the attribute takes part
+            #   @raise [Exceptions::Base] if the lambda fails
+
             protected
 
             # @param scope [Validation::Scope] the place where the attribute stands

@@ -28,10 +28,9 @@ module Treaty
             def validate_schema!
               value = option_value
 
-              case value
-              when true, false then return
-              when Hash then reject_declaration!("treaty.attributes.validators.required.value_missing")
-              end
+              return if [true, false].include?(value)
+
+              reject_declaration!("treaty.attributes.validators.required.value_missing") if value.is_a?(Hash)
 
               reject_declaration!("treaty.attributes.validators.required.invalid_type", type: value.class.to_s)
             end

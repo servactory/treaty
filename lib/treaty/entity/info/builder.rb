@@ -24,19 +24,29 @@ module Treaty
         # @param collection_of_attributes [Attribute::Collection]
         # @return [self]
         def build(collection_of_attributes:)
-          @attributes = describe(collection_of_attributes.to_a)
+          build_all(
+            attributes: collection_of_attributes
+          )
 
           self
         end
 
         private
 
-        def describe(attributes)
-          attributes.group_by(&:name).transform_values do |namesakes|
+        def build_all(attributes:)
+          @attributes = build_attributes_with(
+            collection: attributes.to_a
+          )
+        end
+
+        def build_attributes_with(collection:)
+          collection.group_by(&:name).transform_values do |namesakes|
             {
               type: namesakes.first.type,
               options: common_options_of(namesakes),
-              attributes: describe(namesakes.flat_map { |attribute| attribute.collection_of_attributes.to_a })
+              attributes: build_attributes_with(
+                collection: namesakes.flat_map { |attribute| attribute.collection_of_attributes.to_a }
+              )
             }
           end
         end

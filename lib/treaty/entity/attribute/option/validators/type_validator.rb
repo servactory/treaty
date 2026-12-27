@@ -140,12 +140,22 @@ module Treaty
               return validate_object!(value, scope) if @attribute_type == :object
               return if self.class.match?(@attribute_type, value)
 
-              mismatch!(value, scope)
+              reject_mismatch!(value, scope)
             end
 
             # @return [Module, nil] the class or the module that `type:` names, `nil` if it names none
             def object_class
               option_value if option_value.is_a?(Module)
+            end
+
+            protected
+
+            # In a text any hash is a `Hash`, but the class from `type:` is named exactly: its subclass is expected.
+            #
+            # @param details [Hash{Symbol => Object}]
+            # @return [Hash{Symbol => Proc}]
+            def texts_of(details)
+              { **super, expected_type: ->(*) { expected_type.to_s } }
             end
 
             private
@@ -164,7 +174,7 @@ module Treaty
             def validate_object!(value, scope)
               expected = object_class
               return if scope.object?(value) && (expected.nil? || value.is_a?(expected))
-              return mismatch!(value, scope) if expected_type == :object
+              return reject_mismatch!(value, scope) if expected_type == :object
 
               reject!(
                 scope,
@@ -175,7 +185,7 @@ module Treaty
               )
             end
 
-            def mismatch!(value, scope)
+            def reject_mismatch!(value, scope)
               reject!(
                 scope,
                 "treaty.attributes.validators.type.mismatch.#{@attribute_type}",
@@ -187,11 +197,6 @@ module Treaty
 
             def expected_type
               object_class.nil? || object_class == Hash ? @attribute_type : object_class
-            end
-
-            # In a text any hash is a `Hash`, but the class from `type:` is named exactly: its subclass is expected.
-            def texts_of(details)
-              { **super, expected_type: ->(*) { expected_type.to_s } }
             end
           end
         end

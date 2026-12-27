@@ -34,23 +34,23 @@ module Treaty
 
         def declare(attribute)
           super
-          reject_object_classes!([attribute])
+          validate_object_classes!([attribute])
         end
 
         # An entity may name a class for its response, so attributes of all levels are looked through. An attribute of
         # an entity does not know where the entity is used, that is why the path is put together here.
-        def reject_object_classes!(attributes, path = nil)
+        def validate_object_classes!(attributes, path = nil)
           attributes.each do |attribute|
             place = attribute.name == :_self ? path : [path, attribute.name].compact.join(".")
-            reject_object_class!(attribute.option_orchestrator.type.object_class, place)
+            validate_object_class!(attribute.option_orchestrator.type.object_class, place)
 
-            reject_object_classes!(attribute.collection_of_attributes, attribute.array? ? "#{place}[]" : place)
+            validate_object_classes!(attribute.collection_of_attributes, attribute.array? ? "#{place}[]" : place)
           end
         end
 
         # Classes related to `Hash` are fine: `Enumerable` accepts any hash, `ActiveSupport::HashWithIndifferentAccess`
         # those that come from a controller.
-        def reject_object_class!(object_class, attribute)
+        def validate_object_class!(object_class, attribute)
           return if object_class.nil? || (object_class <=> Hash)
 
           raise Treaty::Exceptions::Definition,

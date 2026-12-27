@@ -175,6 +175,23 @@ module Treaty
             ) { Treaty::Arguments.call(option_value, known) }
           end
 
+          # Prepares the details of an error for the usual text. A subclass redefines it to show a detail its own way.
+          #
+          # I18n calls a lambda only if the text shows its name. So `to_s` of a rejected value does not run, and
+          # cannot fail, unless a text or a translation contains `%{value}`.
+          #
+          # @param details [Hash{Symbol => Object}] see {#reject!}
+          # @return [Hash{Symbol => Proc}] lambdas that return the texts, under the same names
+          def texts_of(details)
+            details.transform_values { |detail| ->(*) { text_of(detail) } }
+          end
+
+          # @param detail [Object]
+          # @return [String] the text of the value in UTF-8, `Hash` for the class of any hash
+          def text_of(detail)
+            detail.is_a?(Class) && detail <= Hash ? "Hash" : Treaty::Text.utf8(detail)
+          end
+
           private
 
           # The log gets this text too. If the client is refused, it is the usual one: it names the attribute.
@@ -213,16 +230,6 @@ module Treaty
               attribute: scope.path_to(@attribute_name),
               **texts_of(details)
             )
-          end
-
-          # I18n calls a lambda only if the text shows its name. So `to_s` of a rejected value does not run, and
-          # cannot fail, unless a text or a translation contains `%{value}`.
-          def texts_of(details)
-            details.transform_values { |detail| ->(*) { text_of(detail) } }
-          end
-
-          def text_of(detail)
-            detail.is_a?(Class) && detail <= Hash ? "Hash" : Treaty::Text.utf8(detail)
           end
         end
       end

@@ -202,14 +202,14 @@ module Treaty
             private
 
             def validate_conversion!(from, to)
-              require_castable!(from, "treaty.attributes.modifiers.cast.source_not_supported", source_type: from)
-              require_castable!(to, "treaty.attributes.modifiers.cast.target_not_supported", target_type: to)
+              validate_castable!(from, "treaty.attributes.modifiers.cast.source_not_supported", source_type: from)
+              validate_castable!(to, "treaty.attributes.modifiers.cast.target_not_supported", target_type: to)
               return if conversion_supported?(from, to)
 
               reject_declaration!("treaty.attributes.modifiers.cast.conversion_not_supported", from:, to:)
             end
 
-            def require_castable!(type, key, **details)
+            def validate_castable!(type, key, **details)
               return if ALLOWED_CAST_TYPES.include?(type)
 
               reject_declaration!(key, **details, allowed: ALLOWED_CAST_TYPES.join(", "))

@@ -113,7 +113,7 @@ module Treaty
               reject_declaration!(
                 "treaty.attributes.modifiers.default.format_mismatch",
                 format_name: option_value,
-                value: value.to_s
+                value: text_of(value)
               )
             end
 

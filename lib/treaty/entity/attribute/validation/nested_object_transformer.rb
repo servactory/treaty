@@ -23,7 +23,7 @@ module Treaty
           # @return [Hash] `result`
           # @raise [Exceptions::Base]
           def transform(scope, result = {})
-            @namesakes.each { |fields| reject_conflict!(fields, scope) }
+            @namesakes.each { |fields| validate_namesakes!(fields, scope) }
             @transformers.each { |transformer| transformer.transform(scope, result) }
 
             result
@@ -31,7 +31,7 @@ module Treaty
 
           private
 
-          def reject_conflict!(fields, scope)
+          def validate_namesakes!(fields, scope)
             other, attribute = included_of(fields, scope)
             return if attribute.nil?
 

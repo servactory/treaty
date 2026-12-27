@@ -75,11 +75,15 @@ module Treaty
               reject!(scope, "treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
             end
 
-            private
+            protected
 
+            # @param details [Hash{Symbol => Object}]
+            # @return [Hash{Symbol => Proc}]
             def texts_of(details)
               { **super, allowed_values: ->(*) { list_of_allowed } }
             end
+
+            private
 
             # An array in the list is one of the values and keeps its brackets.
             def list_of_allowed

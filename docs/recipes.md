@@ -201,7 +201,7 @@ end
 #
 # No email => 422: Attribute 'post.author.email' is required but was not provided or is empty
 # "tags": ["ruby", 5] => 422: Attribute 'post.tags[1]' must be a String, got Integer
-# No tags => 201, "tags": []
+# No tags => 201: "tags": []
 ```
 
 The service returns the record, and Treaty reads the declared attributes from it. `computed:` turns the records of tags into names.

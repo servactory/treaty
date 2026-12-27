@@ -65,10 +65,10 @@ Treaty::Engine.configure do |config|
   config.version = ->(controller) { controller.request.headers["X-Api-Version"] }
 end
 
-# X-Api-Version: 1 => { "post": { "title": "Hello", "author_name": "Ann" } }
-# X-Api-Version: 2 => { "post": { "title": "Hello", "author": { "name": "Ann" } } }
+# X-Api-Version: 1 => 200: { "post": { "title": "Hello", "author_name": "Ann" } }
+# X-Api-Version: 2 => 200: { "post": { "title": "Hello", "author": { "name": "Ann" } } }
 # X-Api-Version: 3 => 404: Version 3 not found in treaty definition
-# No header => { "post": { "title": "Hello", "author_name": "Ann" } }
+# No header => 200: { "post": { "title": "Hello", "author_name": "Ann" } }
 ```
 
 The version can be anywhere in the request:
@@ -115,8 +115,8 @@ class Tags::IndexTreaty < ApplicationTreaty
   end
 end
 
-# X-Api-Version: 1 => { "tags": [{ "name": "ruby" }] }
-# X-Api-Version: 2 => { "tags": [{ "name": "ruby" }] }
+# X-Api-Version: 1 => 200: { "tags": [{ "name": "ruby" }] }
+# X-Api-Version: 2 => 200: { "tags": [{ "name": "ruby" }] }
 ```
 
 ## The Default Version
@@ -261,7 +261,7 @@ end
 | A value that its clients do not send | [`default:`](./options.md#default) |
 | Another shape, such as `author_name` | [`computed:`](./options.md#computed) |
 
-If the versions do different things, see [One service for two versions](./recipes.md#one-service-for-two-versions).
+If the versions do different things, see [One Service for Two Versions](./recipes.md#one-service-for-two-versions).
 
 ## Replacing a Version
 
@@ -301,6 +301,7 @@ end
 ## See Also
 
 - [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Attributes](./attributes.md) - Types, nested data and entities
 - [Options](./options.md) - Checks and transformations of values
 - [Errors](./errors.md) - Exceptions, statuses and translations
 - [Recipes](./recipes.md) - Complete solutions for common tasks

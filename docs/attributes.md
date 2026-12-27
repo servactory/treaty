@@ -433,6 +433,7 @@ A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
 
 - [Contracts](./contracts.md) - Requests, responses, services and controllers
 - [Options](./options.md) - Checks and transformations of values
+- [Versioning](./versioning.md) - Choosing, adding and removing versions
 - [Errors](./errors.md) - Exceptions, statuses and translations
 - [Recipes](./recipes.md) - Complete solutions for common tasks
 

@@ -16,16 +16,15 @@ module Treaty
     #   accept
     # - the service read a name from `inventory` that the controller does not provide
     #
-    # If an exception has led to the error, the message names it with its text and then everything in its chain of
-    # `cause`, from the last one raised to the first. After them stands the line where the last one was raised, a line
-    # of the application if there is one: `Service raised SyncError (closed) <- ActiveRecord::RecordNotFound
-    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. There is no line if only Treaty and Ruby itself were
-    # running, as for `"ten"` with `cast: :integer`. What the text of an exception already shows is not repeated: the
-    # text of an {Execution} of a nested contract names its own chain.
+    # If an exception has led to the error, the message names it with its text, then everything in its chain of `cause`,
+    # and ends with the place where it was raised: `Service raised SyncError (closed) <- ActiveRecord::RecordNotFound
+    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. The place is the first line that `Rails.backtrace_cleaner`
+    # takes for the application, or else the first one outside of Treaty. There is none if only Treaty and Ruby itself
+    # were running, as for `"ten"` with `cast: :integer`.
     #
-    # The exception itself is in `cause`. `rescue_from` looks through the chain of `cause` as well, so there is no
-    # `cause` if the chain holds a {Rejection}, `fail!` of Servactory or an exception with a status in Rails, such as
-    # `ActiveRecord::RecordNotFound` raised while the response is being read. The backtrace is then the original one.
+    # The exception itself is in `cause`, unless the chain holds a {Rejection}, `fail!` of Servactory or an exception
+    # with a status in Rails, such as `ActiveRecord::RecordNotFound` raised while the response is being read:
+    # `rescue_from` looks through the chain as well. The backtrace is then the original one.
     # If no exception has led to the error, there is no `cause` either, even when the contract is called inside
     # a `rescue` or the service reads a missing name from `inventory` inside its own.
     #

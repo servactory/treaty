@@ -10,14 +10,12 @@ module Treaty
   # - {Exceptions::Execution} for any other `StandardError` and for a request rejected by a nested contract:
   #   what the client sent to the outer contract was correct
   #
-  # The message of an {Exceptions::Execution} names the rescued exception and everything in its chain of `cause`, each
-  # with its text, and ends with the place where the application failed. Rails 7.1 writes no `cause` to the log.
-  # What the text of an exception already shows, as that of a nested {Exceptions::Execution} does, is not repeated.
+  # The message of an {Exceptions::Execution} names the whole chain of `cause` and the line that failed, because
+  # Rails 7.1 writes no `cause` to the log.
   #
-  # `rescue_from` and error trackers look through the whole chain of `cause`. An {Exceptions::Execution} therefore
-  # has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or an exception with a status:
-  # a breakdown would be handled as a refusal. It keeps the backtrace of the rescued exception instead. Only {.break!}
-  # knows this rule.
+  # `rescue_from` and error trackers look through the whole chain of `cause` and would take a breakdown for a refusal.
+  # An {Exceptions::Execution} therefore has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or
+  # an exception with a status. It keeps the backtrace of the rescued exception instead.
   #
   # Exceptions other than `StandardError` pass through.
   #
@@ -72,8 +70,8 @@ module Treaty
       def break!(error = nil, as: Exceptions::Execution, &message)
         raise as, yield, cause: nil if error.nil?
 
-        # The log of Rails has no other place for an error without a `cause`: it shows lines only from
-        # `backtrace_locations`, which are empty if `raise` gets the backtrace as strings. Ruby 3.3 takes nothing else.
+        # Without the `cause` the log of Rails shows no line of the stack: it reads `backtrace_locations`, which is
+        # `nil` if `raise` gets the backtrace as strings, and Ruby 3.3 takes nothing else. So the text names the line.
         text = line_for(error, message)
         raise as, text, error.backtrace, cause: nil if refusal_in_chain?(error)
 
@@ -172,7 +170,8 @@ module Treaty
         return exception if error.cause.nil?
 
         rest = chain_of(error.cause)
-        # The class is left out of the comparison: `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
+        # The text of a nested {Exceptions::Execution} already names its own chain. The class is left out of
+        # the comparison: `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
         text.include?(rest) ? exception : "#{exception} <- #{rest}"
       end
 
@@ -180,8 +179,8 @@ module Treaty
         [full_text_for(error, message), place_of(error)].compact.join(", ")
       end
 
-      # The first line of the application. If the cleaner knows none, as for code outside `app`, the first line outside
-      # of Treaty. There is none if only Treaty and Ruby itself were running, as for `"ten"` with `cast: :integer`.
+      # By default the cleaner of Rails knows only `app`, `config`, `lib` and `test`. For code elsewhere, such as
+      # `packs`, the first line outside of Treaty is taken, which can be a line of a gem.
       def place_of(error)
         # The cleaner fails on a path with broken bytes or in another encoding.
         lines = lines_inside_call(error).map { |line| Text.utf8(line) }
@@ -191,8 +190,7 @@ module Treaty
       end
 
       # The lines that the backtrace shares with the current stack led to the contract, not to the failure. One of them
-      # can belong to the application: an `around_action` of the controller. Nothing is shared if the exception comes
-      # from another thread or its backtrace is set by hand.
+      # can belong to the application: an `around_action` of the controller.
       def lines_inside_call(error)
         backtrace = error.backtrace.to_a
         shared = backtrace.reverse.zip(caller.reverse).take_while { |line, current| line == current }

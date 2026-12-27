@@ -24,7 +24,8 @@ module Treaty
           #
           # The text of an exception that rejects a request goes to the log with the level `info`. Some methods quote
           # the value in it, `Integer(value)` for one, and `config.filter_parameters` does not hide it there. For
-          # a secret value raise an exception with a text of your own.
+          # a secret value raise an exception with a text of your own, inside a `rescue` with `cause: nil`: the line
+          # names the whole chain.
           #
           # @example
           #   string :title, transform: ->(value:) { value.strip }

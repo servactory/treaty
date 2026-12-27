@@ -70,6 +70,16 @@ RSpec.describe "The result of a service" do # rubocop:disable RSpec/DescribeClas
           .to raise_execution("Service must return a Hash or an object with fields, got String")
       end
 
+      it "names the type of data even if the class itself can be called" do
+        list_class = Class.new(Array) do
+          def self.call(*) = raise("Not expected")
+          def self.to_s = "PostList"
+        end
+
+        expect { answer(Struct.new(:data).new(list_class.new), kind) }
+          .to raise_execution("Service must return a Hash or an object with fields, got PostList")
+      end
+
       it "is Execution without a cause if data fails with an exception that has a status" do
         report_class = Class.new { def data = raise(ActiveRecord::RecordNotFound, "Couldn't find Report") }
 

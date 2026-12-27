@@ -106,6 +106,16 @@ RSpec.describe "Texts of exceptions in different encodings" do # rubocop:disable
     ).without_cause.raised_in(__FILE__)
   end
 
+  it "do not hide a wrong value of a response, which stands next to the allowed ones" do
+    contract = build_contract(response: proc { string :state, in: %w[открыт закрыт] })
+
+    expect { contract.respond({ state: "Ошибка".b }) }.to raise_with_status(
+      Treaty::Exceptions::Execution,
+      500,
+      "TestTreaty, version 1, response: Attribute 'state' must be one of: открыт, закрыт. Got: 'Ошибка'"
+    )
+  end
+
   it "come to a lambda of `message:` as they are, and it can return them", :aggregate_failures do
     errors = []
     message = ->(error:) { error.tap { errors << error } }

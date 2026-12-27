@@ -60,6 +60,12 @@ RSpec.describe Treaty::Boundary do
     stub_const(name, Class.new(parent))
   end
 
+  def fail_after(text)
+    yield
+  rescue StandardError
+    raise text
+  end
+
   it "returns what the block returns" do
     expect(run { { id: "1" } }).to eq(id: "1")
   end
@@ -237,6 +243,19 @@ RSpec.describe Treaty::Boundary do
       )
     end
 
+    it "shows the line that failed if several lines belong to the application" do
+      missing.set_backtrace(
+        [
+          "/gems/core.rb:1:in 'find'",
+          "#{Rails.root}/app/models/post.rb:3:in 'load'",
+          "#{Rails.root}/app/services/show.rb:7:in 'call'"
+        ]
+      )
+
+      expect(outcome(refusal: false) { raise missing }.message)
+        .to end_with("(Couldn't find Post with 'id'=7), app/models/post.rb:3:in 'load'")
+    end
+
     it "shows the same line at the end of the message of an Execution" do
       missing.set_backtrace(["/gems/core.rb:1:in 'find'", "#{Rails.root}/app/services/show.rb:7:in 'call'"])
 
@@ -307,6 +326,17 @@ RSpec.describe Treaty::Boundary do
         expect(outcome { around.call { raise "No connection" } }.message)
           .to match(%r{\A#{Regexp.escape(text)}, app/around\.rb:5:in [^\n]+\z})
       end
+
+      it "shows a line of the application from a stack that differs from the current one only at its start" do
+        result = around.call do
+          outcome(refusal: false) do
+            missing.set_backtrace(["/gems/core.rb:1:in 'find'", *caller(0)[0...-1], "/gems/thread.rb:1:in 'start'"])
+            raise missing
+          end
+        end
+
+        expect(result.message).to match(%r{\(Couldn't find Post with 'id'=7\), app/around\.rb:5:in [^\n]+\z})
+      end
     end
 
     it "shows the line of an exception from another thread" do
@@ -335,6 +365,14 @@ RSpec.describe Treaty::Boundary do
       expect(result.message).to be_message_with_place(
         "Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)",
         __FILE__
+      )
+    end
+
+    it "adds the exception to a text that names only its class" do
+      expect { described_class.break!(missing) { "Nobody expected ActiveRecord::RecordNotFound" } }.to raise_error(
+        Treaty::Exceptions::Execution,
+        "Nobody expected ActiveRecord::RecordNotFound. " \
+        "ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
       )
     end
 
@@ -478,6 +516,28 @@ RSpec.describe Treaty::Boundary do
       end
     end
 
+    {
+      "an exception with a status" => -> { raise ActiveRecord::RecordNotFound, "No post" },
+      "fail! of Servactory" => -> { fail_service { fail!(message: "Sold out") }.call! },
+      "a Failure whose class has no status" =>
+        -> { raise define_error("Conflict", Treaty::Exceptions::Failure), "Already paid" }
+    }.each do |title, refuse|
+      it "has no cause if #{title} is at the end of a long chain" do
+        result = outcome(refusal: false) do
+          fail_after("No price") { fail_after("No rate") { fail_after("No connection") { instance_exec(&refuse) } } }
+        end
+
+        expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil)
+      end
+    end
+
+    it "becomes a Definition with the error in cause if the declaration is wrong" do
+      expect { described_class.break!(error, as: Treaty::Exceptions::Definition) { "Wrong default" } }.to raise_error(
+        an_instance_of(Treaty::Exceptions::Definition) &
+          having_attributes(message: "Wrong default. KeyError (key not found: :secret)", cause: error)
+      )
+    end
+
     it "names both errors if one was raised from another with the same class and text" do
       result = outcome do
         raise "No connection"
@@ -539,6 +599,12 @@ RSpec.describe Treaty::Boundary do
 
       expect([outcome { service.call! }, outcome { by_hand.call! }])
         .to all(be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(message: "Sold out"))
+    end
+
+    it "keeps in cause the fail! that the service called, not the one around it" do
+      service = wrap_service { fail!(:conflict, message: "Sold out", meta: { id: 1 }) }
+
+      expect(outcome { service.call! }.cause).to have_attributes(type: :conflict, meta: { id: 1 })
     end
 
     it "is an Execution for a nested contract inside wrap_in" do

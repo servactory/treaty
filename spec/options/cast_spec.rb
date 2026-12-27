@@ -48,6 +48,7 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
       "2025-01-15T19:30:00+09:00" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00Z" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00 UTC" => Time.utc(2025, 1, 15, 10, 30),
+      "2025-01-15t10:30:00z" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 13:30:00 +0300" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 13:30:00.25 +0300" => Time.utc(2025, 1, 15, 10, 30, 0.25),
       "2025-01-15 07:30:00 -0300" => Time.utc(2025, 1, 15, 10, 30),
@@ -209,7 +210,8 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
 
   wrong_offsets = [
     "2025-01-15 10:30:00  +0300", "2025-01-15 10:30:00 +03 00", "2025-01-15 10:30:00 +0300 ", "2025-01-15 +0300",
-    "2025-01-15 10:30:00 0300", "2025-01-15 10:30:00 Z"
+    "2025-01-15 10:30:00 0300", "2025-01-15 10:30:00 Z", "2025-01-15 10:30:00\t+0300", "2025-01-15 10:30:00UTC",
+    "2025-01-15 10:30:00 UTC+0300"
   ]
 
   {
@@ -370,6 +372,31 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "of an object that `transform:` returned and whose `is_a?` fails" do
+    it "is a breakdown" do
+      value = Class.new { def is_a?(_class) = raise("No class") }.new
+      contract = build_contract(response: proc { string :age, transform: ->(**) { value }, cast: :integer })
+
+      expect { contract.respond({ age: "7" }) }
+        .to raise_with_status(
+          Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Checking the data raised RuntimeError (No class)"
+        ).caused_by(RuntimeError, "No class").raised_in(__FILE__)
+    end
+  end
+
+  describe "of a number that is not an integer and cannot become one" do
+    it "is a wrong response" do
+      contract = build_contract(response: proc { string :age, transform: ->(**) { Float::NAN }, cast: :integer })
+
+      expect { contract.respond({ age: "7" }) }.to raise_with_status(
+        Treaty::Exceptions::Execution,
+        500,
+        "TestTreaty, version 1, response: Cast failed for attribute 'age' from 'string' to 'integer'. " \
+        "FloatDomainError (NaN)"
+      ).caused_by(FloatDomainError, "NaN")
+    end
+  end
+
   describe "of a date whose own method fails" do
     failures = ["an exception that has a status", "fail! of Servactory", "any other exception"]
 
@@ -420,6 +447,17 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         expect { respond_with(build_date("any other exception")) }
           .to raise_breakdown("RuntimeError (Calendar is closed)")
           .caused_by(RuntimeError, "Calendar is closed").raised_in(__FILE__)
+      end
+
+      { time: Time, datetime: DateTime }.each do |type, parent|
+        it "is a breakdown for a #{type} too" do
+          moment = Class.new(parent) { def iso8601 = raise("Calendar is closed") }.new(2025, 1, 15)
+          contract = build_contract(response: proc { attribute(:starts_at, type, cast: :string) })
+
+          expect { contract.respond({ starts_at: moment }) }
+            .to raise_breakdown("RuntimeError (Calendar is closed)")
+            .caused_by(RuntimeError, "Calendar is closed").raised_in(__FILE__)
+        end
       end
 
       it "is a breakdown without a cause that names the whole chain if only the cause has a status" do
@@ -567,6 +605,15 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
       expect { contract.request({ field: "monday" }) }.to raise_with_status(
         Treaty::Exceptions::Validation, 422, "Check the date. Cannot convert 'monday' to date"
       )
+    end
+
+    ["2025-01-15 10:30:00 +3", "2025-01-15 10:30:00 + 0300", "2025-01-15 10:30:00 UTC+0300"].each do |sent|
+      it "gives the lambda a text about the whole string, not only about the offset of #{sent.inspect}" do
+        contract = build_contract(request: proc { string :field, cast: { to: :time, message: ->(error:) { error } } })
+
+        expect { contract.request({ field: sent }) }
+          .to raise_with_status(Treaty::Exceptions::Validation, 422, "Cannot convert '#{sent}' to time")
+      end
     end
   end
 end

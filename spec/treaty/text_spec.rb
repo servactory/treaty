@@ -8,8 +8,14 @@ RSpec.describe Treaty::Text do
     "bytes that are not a text" => ["a\xFFb".b, "a\uFFFDb"],
     "bytes in US-ASCII" => ["Ошибка".dup.force_encoding(Encoding::US_ASCII), "Ошибка"],
     "Windows-1251" => ["Ошибка".encode(Encoding::Windows_1251), "Ошибка"],
+    "Windows-1251 with a byte that it does not define" =>
+      ["a\x98b".dup.force_encoding(Encoding::Windows_1251), "a\uFFFDb"],
+    "ISO-8859-1" => ["é".encode(Encoding::ISO_8859_1), "é"],
     "UTF-16" => ["Ошибка".encode(Encoding::UTF_16LE), "Ошибка"],
+    "UTF-16 with half of a character" => ["\x00\xD8a\x00".dup.force_encoding(Encoding::UTF_16LE), "\uFFFDa"],
     "an encoding that Ruby cannot convert" => ["text".dup.force_encoding(Encoding::UTF_7), "text"],
+    "an encoding that Ruby cannot convert, with a broken byte" =>
+      ["a\xFFb".dup.force_encoding(Encoding::UTF_7), "a\uFFFDb"],
     "nil" => [nil, ""],
     "an object" => [:title, "title"],
     "an object whose to_s returns nil" => [Class.new { def to_s = nil }.new, ""],

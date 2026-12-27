@@ -25,6 +25,7 @@ module Treaty
     # @return [Integer] 5 initially
     attr_accessor :attribute_nesting_level
 
+    # Starts with the defaults. Treaty reads only the object that {Engine} creates, a new one changes nothing.
     def initialize
       @version = nil
       @attribute_nesting_level = 5

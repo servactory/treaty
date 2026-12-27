@@ -23,6 +23,7 @@ module Treaty
         #   @return [Boolean]
         def_delegators :@collection, :<<, :to_h, :find, :empty?
 
+        # Starts empty. For the service that is the same as no collection: it gets no `inventory:`.
         def initialize
           @collection = Set.new
         end

@@ -23,6 +23,7 @@ module Treaty
         #   @return [Set<Factory>]
         def_delegators :@collection, :<<, :map, :find, :select
 
+        # Starts empty for a subclass of a contract too: versions are not inherited.
         def initialize
           @collection = Set.new
         end

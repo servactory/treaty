@@ -13,6 +13,7 @@ module Treaty
         # @return [Treaty::Entity::Attribute::Collection]
         attr_reader :collection_of_attributes
 
+        # Starts without attributes. A version that declares none accepts any params, and its service gets `params: {}`.
         def initialize
           @collection_of_attributes = Treaty::Entity::Attribute::Collection.new
         end

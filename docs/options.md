@@ -170,7 +170,7 @@ A `string` must be written in one of these formats:
 | `:email` | An address that an HTML form accepts, `ann@localhost` too |
 | `:password` | 8 to 16 characters, among them a digit, a lowercase and an uppercase Latin letter |
 | `:date` | `2026-03-01`, a time after it is allowed |
-| `:datetime` | `2026-03-01T10:30:00Z`, `2026-03-01 10:30:00`, `2026-03-01` |
+| `:datetime` | `2026-03-01T10:30:00Z`, `2026-03-01 10:30:00`, `2026-03-01 10:30:00 +0300`, `2026-03-01` |
 | `:time` | `10:30`, `10:30:00`, `10:30 AM`, and everything that `:datetime` accepts |
 | `:duration` | `PT1H30M`, `P1D`, but not `1 hour` |
 | `:boolean` | `true`, `false`, `1`, `0`, in upper or lower case |
@@ -322,7 +322,7 @@ What a string may be:
 
 - For `boolean`: `true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in upper or lower case
 - For `integer`: a sign and digits. `"4.2"` and `"1_000"` are rejected
-- For `date` and `datetime`: ISO 8601, `2026-03-01` or `2026-03-01T10:30:00+03:00`. A space in place of `T` is allowed
+- For `date` and `datetime`: ISO 8601, `2026-03-01` or `2026-03-01T10:30:00+03:00`. A space in place of `T` and one before the offset are allowed, so the result of `Time#to_s` is accepted too: `2026-03-01 10:30:00 +0300`
 - For `time`: the same, and also `10:30` or `10:30 AM`, which is today
 
 Spaces around a number or a boolean are ignored, around a date they are an error. Dates in other forms, such as `01.03.2026` or `Mar 1, 2026`, are rejected, and so is a day that does not exist, `2026-02-30`. A time with an offset keeps it. A time without one, a date and a number are read in `Time.zone`.

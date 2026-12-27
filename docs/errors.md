@@ -209,7 +209,7 @@ If that exception has a `cause`, the message names the whole chain, the last one
 Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised SyncError (closed) <- ActiveRecord::RecordNotFound (No calendar), app/services/sync.rb:7:in 'Sync.call'):
 ```
 
-If no line of your application was running, the place is in another gem. There is none if Treaty itself could not read a value, as with `cast:`.
+If no line of your application was running, the place is in another gem, and if only Treaty and Ruby itself were running, as for `"ten"` with `cast: :integer`, there is none.
 
 The original exception is also in the `cause` of the `Definition` or the `Execution`, with its whole stack. These two have no `cause` if the chain holds a refusal, `fail!` of Servactory or an exception with a status, such as `ActiveRecord::RecordNotFound` here: `rescue_from` looks at `cause` as well and would take the failure for a refusal. Rails then writes no lines of the stack to the log. They are in the `backtrace` of the exception that `Rails.error` gets.
 
@@ -238,7 +238,7 @@ Mistakes that are found when a contract is loaded are described in [Mistakes in 
 | `Attribute 'page' must be an Integer, got String` | `?page=2` arrives as a string, like everything in the route and in the query | Declare `string :page, cast: :integer` |
 | `Attribute 'post' is required but was not provided or is empty`, although the client sends it | The request has no `Content-Type: application/json`, so Rails has not read the body as JSON | Send the header |
 | `Attribute 'status' must be one of: draft, published. Got: ''` | A form sends an empty field: `?status=` | Add `""` to the list, as in the [recipe](./recipes.md#a-list-with-pages-filters-and-sorting), or do not send the field |
-| `Cast failed for attribute 'starts_at' from 'string' to 'datetime'` | The date is not in ISO 8601. In `2025-01-15 10:30:00 +0300` the space before the offset is wrong | Send `2025-01-15T10:30:00+03:00` |
+| `Cast failed for attribute 'starts_at' from 'string' to 'datetime'` | The date is in a form that [`cast:`](./options.md#cast) does not read, such as `01.03.2026`. Or it is in the query, `?starts_at=2025-01-15T10:30:00+03:00`, where `+` means a space, so the offset arrives without its sign | Send `2025-01-15T10:30:00+03:00`, and in the query write `%2B` in place of `+` |
 | `Specified version is required for validation` | The client names no version, or `config.version` does not find it | Mark a version with `default: true`, or check `config.version` |
 | `Version v2 not found in treaty definition` | `config.version` returns the number with a letter | Remove the letter: `controller.request.headers["X-Api-Version"].to_s.delete_prefix("v")` |
 | `Version 2 not found in treaty definition`, although the API has it | This contract has only version 1 | [Declare both versions](./versioning.md#an-action-that-has-not-changed) |

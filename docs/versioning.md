@@ -76,6 +76,7 @@ The lambda gets the controller, so the version can be anywhere in the request:
 | The client sends | `config.version` |
 |---|---|
 | `X-Api-Version: 2` | `->(controller) { controller.request.headers["X-Api-Version"] }` |
+| `X-Api-Version: v2` | `->(controller) { controller.request.headers["X-Api-Version"].to_s.delete_prefix("v") }` |
 | `GET /posts/1?version=2` | `->(controller) { controller.params[:version] }` |
 | `GET /v2/posts/1`, with the route in `scope "v:version"` | `->(controller) { controller.params[:version] }` |
 | `Accept: application/json; version=2` | `->(controller) { controller.request.headers["Accept"].to_s[/version=([\d.]+)/, 1] }` |
@@ -105,7 +106,7 @@ end
 
 Versions are compared as numbers and not as text, so `2`, `2.0` and `2.0.0` are one version. A contract cannot have it twice: `Version 2.0 is already declared as 2 at <file>:<line>`.
 
-A request gets exactly the version it names. If the contract has only 1 and 2, then `2.0.1`, `3` and `v2` are all answered with 404. Remove a letter from the number in `config.version`.
+A request gets exactly the version it names. If the contract has only 1 and 2, then `2.0.1`, `3` and `v2` are all answered with 404. If clients send a letter with the number, remove it in `config.version`, as in the [table above](#where-the-version-comes-from).
 
 ### An action that has not changed
 
@@ -286,7 +287,7 @@ API posts#show version=1 client=Example/3.1
 API posts#show version=default client=Example/2.0
 ```
 
-Look for both: `default` is version 1 as well. If your clients sign in, the number of the account says more than `User-Agent`.
+Look for both: `default` is version 1 as well. If your clients sign in, the number of the account says more than `User-Agent`. If your application collects metrics, count requests by `version` here in place of the line in the log.
 
 ### 4. Make version 2 the default one
 

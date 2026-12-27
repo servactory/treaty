@@ -1,6 +1,6 @@
 # Attributes
 
-An attribute is one named value of a request, a response or an entity. It has a type, and [options](./options.md) check the value or change it. This page describes the types, what is required, nested data, entities and what a service may return in place of a hash.
+An attribute is one named value of a request, a response or an [entity](#entities). It has a type, and [options](./options.md) check the value or change it. This page describes the types, what is required, nested data, entities and what a service may return in place of a hash.
 
 A contract with attributes on both sides:
 
@@ -118,6 +118,33 @@ end
 # { product: { price: BigDecimal("9.99") } } => { "product": { "price": "9.99" } }
 ```
 
+### Files
+
+There is no type for an uploaded file. `string :file` and `object :file, type: Hash` reject it with 422. Leave the file out of the contract, and let the controller hand it to the service with [`provide`](./contracts.md#provide):
+
+```ruby
+# app/controllers/photos_controller.rb
+class PhotosController < ApplicationController
+  treaty :create do
+    provide :file, from: -> { params[:file] }
+  end
+end
+```
+
+```ruby
+# app/services/photos/create_service.rb
+class Photos::CreateService
+  def self.call(inventory:)
+    file = inventory.file
+    raise Treaty::Exceptions::Failure, "Choose a file" unless file.is_a?(ActionDispatch::Http::UploadedFile)
+
+    { name: file.original_filename, size: file.size }
+  end
+end
+```
+
+The contract does not check this file, so the service has to: whether it was sent, its size and its type. A [`Failure`](./errors.md#refuse-from-your-own-code) is a 422 with your text. The other fields of the form are declared in `request` as usual.
+
 ## Required and optional
 
 | Where the attribute is declared | Without `:required` and `:optional` it is |
@@ -176,7 +203,7 @@ An attribute with [`default:`](./options.md#default) or [`computed:`](./options.
 
 ### A list that can be empty
 
-An empty array does not fill a required attribute. In an entity attributes are required, so declare a list that can be empty as `:optional`:
+An empty array does not fill a required attribute. In an [entity](#entities) attributes are required, so declare a list that can be empty as `:optional`. `ApplicationEntity` is the [base class](./contracts.md#files-and-class-names) of your entities:
 
 ```ruby
 # app/entities/posts/show/response_entity.rb
@@ -307,6 +334,8 @@ end
 ```
 
 A block has either `:_self` or named attributes, not both. An array of arrays is an `array :_self` in the block.
+
+If the whole body of a request is an array, such as `[1, 2]`, Rails puts it into `params` under the name `_json`. Declare it as `array :_json`, and [`as:`](./options.md#as) gives it a better name for the service.
 
 For a list of any hashes use `type: Hash` here as well:
 

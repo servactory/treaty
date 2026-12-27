@@ -56,13 +56,14 @@ class Posts::IndexService
     posts = posts.where(status: params[:status]) if params[:status].present?
     posts = posts.where(created_at: params[:since]..) if params[:since]
 
-    page = params[:page].clamp(1, 1_000)
     limit = params[:limit]
     total = posts.count
+    total_pages = total.fdiv(limit).ceil
+    page = params[:page].clamp(1, [total_pages, 1].max)
 
     {
       posts: posts.order(params[:sort] => params[:direction], id: params[:direction]).limit(limit).offset((page - 1) * limit),
-      meta: { page: page, limit: limit, total: total, total_pages: total.fdiv(limit).ceil }
+      meta: { page: page, limit: limit, total: total, total_pages: total_pages }
     }
   end
 end
@@ -89,15 +90,17 @@ end
 | Request | Answer |
 |---|---|
 | `GET /posts` | The first page, the last posts first |
-| `GET /posts?status=&since=&page=&limit=` | The same: a form sends empty fields, and they mean "no filter" |
+| `GET /posts?status=&since=&page=&limit=` | The same: a form sends empty fields, and these four may be empty |
+| `GET /posts?sort=` | 422: `Attribute 'sort' is required but was not provided or is empty` |
 | `GET /posts?status=archived` | 422: `status must be draft or published` |
 | `GET /posts?sort=password` | 422: `Attribute 'sort' must be one of: created_at, title. Got: 'password'` |
 | `GET /posts?limit=100` | 422: `Attribute 'limit' must be one of: 12, 24, 48. Got: '100'` |
 | `GET /posts?page=two` | 422: `Cast failed for attribute 'page' from 'string' to 'integer'` |
 
 - `status` has no `cast:`, so an empty string stays as it is. It is in the list of `in:` to be accepted, and the message is there because the usual one would show the empty string among the values
+- `sort` and `direction` may be left out, but not sent empty. In a form give them a list where one of the values is always selected
 - The names in `sort` go to `order` as they are. The list of `in:` makes sure that no other column gets there
-- `clamp` keeps the number of the page away from zero, negative and huge values
+- `clamp` keeps the number of the page between the first and the last one: `?page=0` gives the first page, `?page=99` the last. `page` in `meta` says which one the client got
 - The second key in `order` gives posts with the same title a fixed order, so none of them appears on two pages
 - For filters in one object, `GET /posts?filter[status]=draft`, declare `object :filter, default: {}` with `status` and `since` inside. With `default: {}` the service can read `params[:filter][:status]` even if there are no filters
 

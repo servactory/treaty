@@ -100,7 +100,7 @@ class Posts::CreateService
 end
 ```
 
-It can return a model too: `{ post: Post.create!(params[:post]) }`. Treaty reads the declared attributes from the record, and a numeric `id` is declared as `integer :id`.
+It can return a model too: `{ post: Post.create!(params[:post]) }`. Treaty reads the declared attributes from the record, so the record must have all of them: without a column `summary` the answer is 500, not `null`. A numeric `id` is declared as `integer :id`.
 
 ### Connect the controller
 
@@ -165,7 +165,7 @@ Without `title` the service is not called, and the client gets 422:
 }
 ```
 
-All requests go to `version 1` because it is the default one. To let clients choose, [tell Treaty where to read the version](./docs/versioning.md).
+All requests go to `version 1` because it is the default one. To let clients choose, [tell Treaty where to read the version](./docs/versioning.md#where-the-version-comes-from). This is the setting `version`. There is one more, `attribute_nesting_level`, the [limit of nesting](./docs/attributes.md#nesting). Both are optional and are set in an initializer.
 
 ## 🤝 Contributing
 

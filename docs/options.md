@@ -29,6 +29,7 @@ In the examples a comment under `request` shows what the client sends and what t
 | The same value in another form: without spaces, in lower case, parsed from JSON | `transform:` |
 | A value made of other attributes, or one that nobody sends | `computed:` |
 | A value for those who sent none | `default:` |
+| A check that no option has: a length, a range, a format of your own | `transform:`, see [A check of your own](#a-check-of-your-own) |
 
 `cast:` knows the types and needs no code. `transform:` sees only its own value and is not called for `nil`. `computed:` sees all the data and always runs. An attribute can have one `transform:`, so several changes are written in one lambda:
 
@@ -51,7 +52,7 @@ The order in which you write the options does not matter. They are applied like 
 Three things follow from this:
 
 - The checks do not see what `transform:` and `cast:` do. `string :status, in: %w[draft], transform: ->(value:) { value.strip }` rejects `" draft "`
-- The lambdas run after the attributes without a condition have been checked, those of `if:` and `unless:` too. So what they read from a declared attribute has the right type
+- The lambdas run after the attributes without a condition have been checked, those of `if:` and `unless:` too. [What lambdas see](#what-lambdas-see) says which values a lambda can rely on
 - With `transform:` and `cast:` together, `cast:` gets what the lambda returned, and only then it is known whether it can be converted
 
 ```ruby
@@ -183,6 +184,8 @@ end
 # { "email": "ann" } => 422: Attribute 'email' has invalid email format
 ```
 
+For any other format write [a check of your own](#a-check-of-your-own): `format: /…/` is an error of the contract, `Unknown format`.
+
 The usual message does not say what the format is. For a password it is worth a message of your own:
 
 ```ruby
@@ -244,6 +247,39 @@ end
 ```
 
 If the lambda fails in a request, the value of the client does not suit it, and the answer is 422: `Transform failed for attribute 'settings'`. An exception with a status of its own [keeps it](#if-a-lambda-fails).
+
+### A check of your own
+
+No option checks a length, a range or a format of your own. Write such a check in `transform:` with a `message:`. The lambda returns the value if it is right and raises an exception if it is not:
+
+```ruby
+request do
+  string :title, transform: {
+    is: ->(value:) { value.length <= 10 ? value : raise(ArgumentError, "too long") },
+    message: "The title can have up to 10 characters"
+  }
+  string :code, :optional, transform: {
+    is: ->(value:) { value.match?(/\A[A-Z]{3}-\d{4}\z/) ? value : raise(ArgumentError, "wrong format") },
+    message: "Send the code as ABC-1234"
+  }
+  integer :age, :optional, transform: {
+    is: ->(value:) { value.between?(18, 100) ? value : raise(ArgumentError, "out of range") },
+    message: "The age must be from 18 to 100"
+  }
+end
+
+# { "title": "Hello", "code": "ABC-1234", "age": 30 } => { title: "Hello", code: "ABC-1234", age: 30 }
+# { "title": "Hello, world" } => 422: The title can have up to 10 characters
+# { "title": "Hello", "code": "abc" } => 422: Send the code as ABC-1234
+# { "title": "Hello", "age": 17 } => 422: The age must be from 18 to 100
+# { "title": "Hello", "age": null } => { title: "Hello", age: nil }
+```
+
+- For `nil` the lambda is not called, so a value that must be there is a matter of `required:`
+- The lambda runs before `cast:`, so it gets the value in the type that was sent
+- The text of the exception goes [to the log](./errors.md#find-the-cause) with every refusal, so do not put the value in it
+
+A check that needs a database or several attributes belongs in the service, which can [refuse](./errors.md#refuse-from-your-own-code) as well.
 
 ## `cast`
 
@@ -473,7 +509,11 @@ If several attributes share a condition, put them in a [group](./attributes.md#a
 
 A lambda names what it needs: `->(post:)`, `->(user:, post:)`, or `->(**attributes)` for everything there is.
 
-`computed:`, `if:` and `unless:` get the data as they came from the client or from the service, before `transform:`, `cast:` and `default:`. Undeclared attributes are among them, and nobody has checked those: declare an attribute if the lambda relies on its type.
+`computed:`, `if:` and `unless:` get the data as they came from the client or from the service, before `transform:`, `cast:` and `default:`. An attribute declared without `if:`, `unless:` and `computed:` has been checked by then: it has its declared type or is `nil`. The rest may be anything that was sent, and the lambda has to check it itself:
+
+- an attribute that is not declared
+- an attribute with `if:` or `unless:`, and everything inside an object or a group with them. If the condition is not met, nobody checks the value. A lambda of another `if:` or `unless:` may also run before the check
+- what was sent for an attribute with `computed:`, and everything inside it
 
 ```ruby
 request do
@@ -584,4 +624,4 @@ end
 
 If the lambda returns `nil` or fails, the usual text is used. In a response your message goes to the log, not to the client. `default`, `as`, `if` and `unless` do not use a message.
 
-To change a text everywhere or to translate it, use the locale files, see [Errors](./errors.md).
+To change a text everywhere or to translate it, use the locale files, see [Errors](./errors.md#translate-the-messages).

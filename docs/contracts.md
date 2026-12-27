@@ -26,6 +26,8 @@ class Posts::IndexTreaty < ApplicationTreaty
 end
 ```
 
+`in:` is one of the [options](./options.md) of an attribute, here the list of values that are accepted.
+
 Its service:
 
 ```ruby
@@ -39,6 +41,8 @@ class Posts::IndexService
   end
 end
 ```
+
+`inventory:` holds what the controller [provides](#provide). `posts` is a relation of `ActiveRecord`, and Treaty reads it as an array.
 
 The controller, where `current_user` is a method of your `ApplicationController`:
 
@@ -79,7 +83,7 @@ Only the name of a contract matters to Treaty: it is made of the name of the con
 
 A contract can have another name, see [`treaty` in a controller](#treaty-in-a-controller).
 
-You name services and entities yourself, and the contract refers to them. An [entity](./attributes.md) is a set of attributes that several contracts share.
+You name services and entities yourself, and the contract refers to them. An [entity](./attributes.md#entities) is a set of attributes that several contracts share.
 
 `ApplicationTreaty` and `ApplicationEntity` are the place for methods that all your contracts or entities need. A subclass of a contract does not inherit its versions, a subclass of an entity inherits its attributes.
 
@@ -91,16 +95,16 @@ Rails looks for new directories in `app/` only when it starts, so restart the se
 |---|---|---|
 | 1 | The action finds the contract | 500 |
 | 2 | Treaty reads the version from the request and chooses it in the contract | 400 if the request names none and there is no default one, 404 if there is no such version, 410 if it is deprecated |
-| 3 | `params` are checked against `request`. Declared attributes are converted, the rest are dropped | 422 |
+| 3 | `params` are checked against `request`. Declared attributes are converted, the rest are dropped | 422. If a lambda of the contract fails, it can also be 500 or the status Rails has for the exception, see [When a lambda fails](./errors.md#when-a-lambda-fails) |
 | 4 | The service is called once | 422 if it refuses, the status Rails has for the exception, such as 404 for `ActiveRecord::RecordNotFound`, otherwise 500 |
 | 5 | What the service returned is checked against `response`. Declared attributes are converted, the rest are dropped | 500 |
 | 6 | The controller renders the result as JSON with the status from `response` | |
 
-A failure ends the request, so the service never sees data that the contract has rejected. [Errors](./errors.md) describes the exceptions behind these statuses.
+A failure ends the request, so the service never sees data that the contract has rejected. [Errors](./errors.md#answer-the-client) describes the exceptions behind these statuses.
 
-The action is an ordinary one: `before_action` and `rescue_from` work as usual.
+The action is an ordinary one: `before_action` and `rescue_from` work as usual. A contract describes only the status and the body of the answer, so set a header or a cookie in `after_action`. It does not run if the request is refused or fails.
 
-Here is one request on its way through this contract:
+Here is one request on its way through this contract, where [`cast:`](./options.md#cast) turns a string into a date:
 
 ```ruby
 # app/treaties/events/create_treaty.rb
@@ -201,7 +205,7 @@ response 201, Posts::Create::ResponseEntity
 response 204
 ```
 
-These are three separate examples: a version has only one status. The statuses of errors are not declared here, they come from [exceptions](./errors.md).
+These are three separate examples: a version has only one status. The statuses of errors are not declared here, they come from [exceptions](./errors.md#answer-the-client).
 
 A version without `response` is an error: ``Response is not defined for version 1. Add `response 200 do ... end`, or `response 204` for an empty body``.
 
@@ -220,7 +224,7 @@ The answer is always an object, so a list needs a name: `array :posts`.
 | `delegate_to "posts/create_service"` | The same: a name with `/` is turned into the name of a class |
 | `delegate_to ->(params:) { … }` | The lambda |
 
-A service of [Servactory](https://github.com/servactory/servactory) is always called with `call!`. A module with the method works like a class.
+A service of [Servactory](#servactory) is always called with `call!`. A module with the method works like a class.
 
 A lambda is enough when the work fits in a line:
 
@@ -270,7 +274,7 @@ def self.call(params:) = new(params:).call
 
 ### Servactory
 
-A service of Servactory gets the arguments it has inputs for:
+[Servactory](https://github.com/servactory/servactory) is a separate gem for writing services, and Treaty works without it. A service of Servactory gets the arguments it has inputs for:
 
 ```ruby
 class Posts::SearchService < Servactory::Base
@@ -340,7 +344,7 @@ delegate_to -> { Report.first }
 # => { "title": "Sales", "data": { "total": 5 } }
 ```
 
-A model here is an object whose class has the method `attribute_names`, as with `ActiveRecord` and `ActiveModel::Attributes`.
+[`type: Hash`](./attributes.md#any-hash) lets any hash through. A model here is an object whose class has the method `attribute_names`, as with `ActiveRecord` and `ActiveModel::Attributes`.
 
 **Your own `Struct` or `Data` with a field `data` is a wrapper.** Only the contents of the field are read:
 
@@ -367,7 +371,7 @@ This concerns only the result itself. Inside of it, as in `{ snapshot: Snapshot.
 
 If the service returns `nil`, an array or a string, the answer is 500: `Service must return a Hash or an object with fields, got NilClass`.
 
-A hash without a declared key gives the client `null`, but an object without a declared field is an error, since the name is most likely misspelled. [Attributes](./attributes.md) describes how Treaty reads models and other objects.
+A hash without a declared key gives the client `null`, but an object without a declared field is an error, since the name is most likely misspelled. [Attributes](./attributes.md#models-and-other-objects) describes how Treaty reads models and other objects.
 
 ## `treaty` in a controller
 
@@ -476,7 +480,7 @@ result.version # => a Gem::Version, here equal to Gem::Version.new("1")
 
 `inspect` of a result includes the data, so a log with the result has everything the client gets.
 
-A rejected request and a failed service raise the same exceptions as in a controller, see [Errors](./errors.md).
+A rejected request and a failed service raise the same exceptions as in a controller, see [Errors](./errors.md#answer-the-client).
 
 The data for `inventory:` is built with the same `provide`:
 
@@ -490,7 +494,7 @@ Posts::IndexTreaty.call!(version: "1", params: {}, inventory: factory.collection
 [Recipes](./recipes.md) shows a complete test of such a contract.
 
 > [!NOTE]
-> A lambda in a contract gets nested hashes as you passed them. With `params: { "post" => { "title" => "Hello" } }` the lambda `->(post:) { post[:title] }` finds nothing, because the key is a string. In a controller `post[:title]` works: its `params` answer to both. Pass nested hashes with symbols for keys, or call `with_indifferent_access` on them.
+> A lambda in `computed:`, `if:` or `unless:` gets nested hashes as you passed them, see [What lambdas see](./options.md#what-lambdas-see). With `params: { "post" => { "title" => "Hello" } }` the lambda `->(post:) { post[:title] }` finds nothing, because the key is a string. In a controller `post[:title]` works: its `params` answer to both. Pass nested hashes with symbols for keys, or call `with_indifferent_access` on them.
 
 ## `info`
 

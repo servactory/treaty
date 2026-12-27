@@ -54,7 +54,9 @@ The status is the same, but the client does not learn the reason. In production 
 { "status": 422, "error": "Unprocessable Content" }
 ```
 
-Others get `public/422.html`, or an empty body if there is no such file. The answers to `Definition` and `Execution` look the same way, with the status 500. In development Rails shows its page with the error.
+Rack before 3.1 calls this status `Unprocessable Entity`, here and in `Request rejected: …`.
+
+Other clients get `public/422.html`, or an empty body if there is no such file. The answers to `Definition` and `Execution` look the same way, with the status 500. In development Rails shows its page with the error.
 
 ### List the versions in the answer 404
 
@@ -223,7 +225,7 @@ Mistakes that are found when a contract is loaded are described in [Mistakes in 
 | `Attribute 'status' must be one of: draft, published. Got: ''` | A form sends an empty field: `?status=` | Add `""` to the list, as in the [recipe](./recipes.md#a-list-with-pages-filters-and-sorting), or do not send the field |
 | `Cast failed for attribute 'starts_at' from 'string' to 'datetime'` | The date is not in ISO 8601. In `2025-01-15 10:30:00 +0300` the space before the offset is wrong | Send `2025-01-15T10:30:00+03:00` |
 | `Specified version is required for validation` | The client names no version, or `config.version` does not find it | Mark a version with `default: true`, or check `config.version` |
-| `Version v2 not found in treaty definition` | `config.version` returns the number with a letter | Return only the number: `[/\d+/]` |
+| `Version v2 not found in treaty definition` | `config.version` returns the number with a letter | Remove the letter: `controller.request.headers["X-Api-Version"].to_s.delete_prefix("v")` |
 | `Version 2 not found in treaty definition`, although the API has it | This contract has only version 1 | [Declare both versions](./versioning.md#an-action-that-has-not-changed) |
 | `Request rejected: Not Found` | An exception with a status in Rails | The line of the level `info` names it |
 
@@ -241,7 +243,7 @@ The second group is in the log, and the client gets 500:
 
 ## Translate the messages
 
-All texts, for clients and for developers, are in one file, [`config/locales/en.yml`](../config/locales/en.yml). They are taken in the language of `I18n.locale`. To translate a text, copy its key to a locale file of your application and keep the names in `%{…}`:
+All texts, for clients and for developers, are in one file, [`config/locales/en.yml`](../config/locales/en.yml). They are taken in the language of `I18n.locale`. To translate a text, copy its key to a locale file of your application and leave the names in `%{…}` as they are:
 
 ```yaml
 # config/locales/treaty.de.yml
@@ -257,6 +259,8 @@ de:
 ```
 
 The same way you change an English text: define its key under `en:`.
+
+The text about a value that an option has rejected can also use the arguments of this option from the [table](./options.md#your-own-messages), such as `%{value}` or `%{format_name}`. `%{attribute}` is the whole path here. With `%{value}` the client sees what was sent.
 
 Treaty has only English texts. If a key has no translation, the message is `Translation missing: de.treaty.…`, also in the errors for you. An application without English has to translate the whole file. If English is among its languages, it can take the place of what is missing:
 

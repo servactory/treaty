@@ -1,16 +1,12 @@
 # Recipes
 
-Complete solutions for common tasks: a contract, a service, a request and an answer. The recipes assume `ApplicationTreaty` and the handler of errors from the [Quick Start](../README.md#-quick-start), and `config.version` that reads the header `X-Api-Version`, as in [Versioning](./versioning.md#where-the-version-comes-from).
+[← Back to Documentation](./README.md)
 
-- [A list with pages, filters and sorting](#a-list-with-pages-filters-and-sorting)
-- [Create a record with nested data](#create-a-record-with-nested-data)
-- [One service for two versions](#one-service-for-two-versions)
-- [A service of Servactory with data from the controller](#a-service-of-servactory-with-data-from-the-controller)
-- [Test a contract that needs data from the controller](#test-a-contract-that-needs-data-from-the-controller)
+Complete solutions for common tasks. They use `ApplicationTreaty` and the handler of errors from the [Quick Start](../README.md#-quick-start), and read the version from the header [`X-Api-Version`](./versioning.md#where-the-version-comes-from).
 
-## A list with pages, filters and sorting
+## A List with Pages, Filters and Sorting
 
-`GET /posts` with everything in the query string. All values arrive there as strings, so the attributes are strings, and `cast:` converts them.
+Values in a query string are strings, so the attributes are strings too, and `cast:` converts them:
 
 ```ruby
 # app/treaties/posts/index_treaty.rb
@@ -74,39 +70,33 @@ end
 class PostsController < ApplicationController
   treaty :index
 end
+
+# 13 published posts, GET /posts?status=published&sort=title&direction=asc&page=2
+# => 200:
+# {
+#   "posts": [
+#     { "id": 13, "title": "Post 13", "status": "published", "created_at": "2026-01-15T10:30:00.000Z" }
+#   ],
+#   "meta": { "page": 2, "limit": 12, "total": 13, "total_pages": 2 }
+# }
+#
+# GET /posts?status=archived => 422: status must be draft or published
+# GET /posts?sort=password => 422: Attribute 'sort' must be one of: created_at, title. Got: 'password'
+# GET /posts?limit=100 => 422: Attribute 'limit' must be one of: 12, 24, 48. Got: '100'
+# GET /posts?page=two => 422: Cast failed for attribute 'page' from 'string' to 'integer'
 ```
 
-`GET /posts?status=published&sort=title&direction=asc&page=2`, when there are 13 published posts:
+- A form sends empty fields. `status`, `since`, `page` and `limit` can be empty, `sort` and `direction` cannot
+- `status` has no `cast:`, so an empty string stays as it is and has to be in the list of `in:`
+- `in:` protects `order`: no other column gets there
+- `clamp` turns `?page=0` into the first page and `?page=99` into the last one
+- The second key in `order` keeps posts with the same title in a fixed order, so none appears on two pages
 
-```json
-{
-  "posts": [
-    { "id": 13, "title": "Post 13", "status": "published", "created_at": "2026-01-15T10:30:00.000Z" }
-  ],
-  "meta": { "page": 2, "limit": 12, "total": 13, "total_pages": 2 }
-}
-```
+For filters in one object, `GET /posts?filter[status]=draft`, put `status` and `since` in `object :filter, default: {}`. Without filters the service then gets `filter: {}`.
 
-| Request | Answer |
-|---|---|
-| `GET /posts` | The first page, the last posts first |
-| `GET /posts?status=&since=&page=&limit=` | The same: a form sends empty fields, and these four may be empty |
-| `GET /posts?sort=` | 422: `Attribute 'sort' is required but was not provided or is empty` |
-| `GET /posts?status=archived` | 422: `status must be draft or published` |
-| `GET /posts?sort=password` | 422: `Attribute 'sort' must be one of: created_at, title. Got: 'password'` |
-| `GET /posts?limit=100` | 422: `Attribute 'limit' must be one of: 12, 24, 48. Got: '100'` |
-| `GET /posts?page=two` | 422: `Cast failed for attribute 'page' from 'string' to 'integer'` |
+## Create a Record with Nested Data
 
-- `status` has no `cast:`, so an empty string stays as it is. It is in the list of `in:` to be accepted, and the message is there because the usual one would show the empty string among the values
-- `sort` and `direction` may be left out, but not sent empty. In a form give them a list where one of the values is always selected
-- The names in `sort` go to `order` as they are. The list of `in:` makes sure that no other column gets there
-- `clamp` keeps the number of the page between the first and the last one: `?page=0` gives the first page, `?page=99` the last. `page` in `meta` says which one the client got
-- The second key in `order` gives posts with the same title a fixed order, so none of them appears on two pages
-- For filters in one object, `GET /posts?filter[status]=draft`, declare `object :filter, default: {}` with `status` and `since` inside. With `default: {}` the service can read `params[:filter][:status]` even if there are no filters
-
-## Create a record with nested data
-
-`POST /posts` with an author and tags. The author is found by the address or created, and tags are shared between posts.
+The author is found by email or created. Tags are shared between posts:
 
 ```ruby
 # app/treaties/posts/create_treaty.rb
@@ -173,8 +163,6 @@ class Posts::CreateService
 end
 ```
 
-The models:
-
 ```ruby
 # app/models/post.rb
 class Post < ApplicationRecord
@@ -188,52 +176,43 @@ end
 class PostsController < ApplicationController
   treaty :create
 end
+
+# POST /posts
+# {
+#   "post": {
+#     "title": "Hello",
+#     "content": "First post",
+#     "author": { "name": "Ann", "email": "Ann@example.com" },
+#     "tags": ["Ruby", "rails", "ruby "]
+#   }
+# }
+# => 201:
+# {
+#   "post": {
+#     "id": 1,
+#     "title": "Hello",
+#     "content": "First post",
+#     "status": "draft",
+#     "author": { "id": 1, "name": "Ann" },
+#     "tags": ["ruby", "rails"],
+#     "created_at": "2026-01-15T10:30:00.000Z"
+#   }
+# }
+#
+# No email => 422: Attribute 'post.author.email' is required but was not provided or is empty
+# "tags": ["ruby", 5] => 422: Attribute 'post.tags[1]' must be a String, got Integer
+# No tags => 201, "tags": []
 ```
 
-The client sends:
-
-```json
-{
-  "post": {
-    "title": "Hello",
-    "content": "First post",
-    "author": { "name": "Ann", "email": "Ann@example.com" },
-    "tags": ["Ruby", "rails", "ruby "]
-  }
-}
-```
-
-The answer has the status 201:
-
-```json
-{
-  "post": {
-    "id": 1,
-    "title": "Hello",
-    "content": "First post",
-    "status": "draft",
-    "author": { "id": 1, "name": "Ann" },
-    "tags": ["ruby", "rails"],
-    "created_at": "2026-01-15T10:30:00.000Z"
-  }
-}
-```
-
-| The client sends | Answer |
-|---|---|
-| `author` without `email` | 422: `Attribute 'post.author.email' is required but was not provided or is empty` |
-| `"tags": ["ruby", 5]` | 422: `Attribute 'post.tags[1]' must be a String, got Integer` |
-| No `tags` | 201 with `"tags": []` |
-
-The service returns the record itself, and Treaty reads the declared attributes from it. `tags` of a post are records too, and the client needs only their names, hence `computed:`.
+The service returns the record, and Treaty reads the declared attributes from it. `computed:` turns the records of tags into names.
 
 If several contracts accept an author, move its attributes to an [entity](./attributes.md#entities).
 
-## One service for two versions
+## One Service for Two Versions
 
-If two versions differ only in names or in the shape of the data, their options are enough, see [One service for both versions](./versioning.md#one-service-for-both-versions). If they do different things, a lambda in `delegate_to` tells the service which version it works for.
+If the versions differ only in names or in the shape of the data, [options](./versioning.md#one-service-for-both-versions) are enough. If they do different things, a lambda tells the service the version.
 
-Here an account of version 1 is active at once, and version 2 waits until the address is confirmed:
+Here a user of version 1 is active at once, and a user of version 2 has to confirm the email:
 
 ```ruby
 # app/treaties/users/create_treaty.rb
@@ -285,26 +264,19 @@ end
 class UsersController < ApplicationController
   treaty :create
 end
+
+# POST /users, { "name": "Ann", "email": "ann@example.com" }
+# X-Api-Version: 1 => 201: { "id": 1, "name": "Ann" }
+# X-Api-Version: 2 => 201: { "id": 2, "name": "Ann", "status": "unconfirmed" }
 ```
 
-Both clients send the same to `POST /users`:
+If the service needs data from the controller, write `->(params:, inventory:) { … }`.
 
-```json
-{ "name": "Ann", "email": "ann@example.com" }
-```
+If the versions have little in common, give each its own service, such as `Users::V1::CreateService`. You can then delete version 1 together with its service.
 
-| Header | Answer |
-|---|---|
-| `X-Api-Version: 1` | 201: `{ "id": 1, "name": "Ann" }` |
-| `X-Api-Version: 2` | 201: `{ "id": 2, "name": "Ann", "status": "unconfirmed" }` |
+## A Service of Servactory with Data from the Controller
 
-If the service needs data from the controller, the lambda takes them too: `->(params:, inventory:) { … }`.
-
-When the versions have little in common, give each a service of its own, such as `Posts::V1::CreateService` and `Posts::V2::CreateService`. Then version 1 is removed together with its service, and version 2 does not change.
-
-## A service of Servactory with data from the controller
-
-`POST /posts/:post_id/comments` for a signed-in user. The service gets the user from the controller and refuses if comments are closed.
+A signed-in user comments on a post. The service gets the user from the controller and refuses if comments are closed:
 
 ```ruby
 # app/treaties/comments/create_treaty.rb
@@ -366,7 +338,7 @@ class Comments::CreateService < Servactory::Base
 end
 ```
 
-In the controller `current_user` is a method of your `ApplicationController`:
+`current_user` is a method of your `ApplicationController`:
 
 ```ruby
 # app/controllers/comments_controller.rb
@@ -384,30 +356,19 @@ Rails.application.routes.draw do
     resources :comments, only: :create
   end
 end
+
+# POST /posts/1/comments, { "comment": { "text": "Thank you" } }
+# => 201: { "comment": { "id": 1, "text": "Thank you", "user": { "name": "Ann" } } }
+#
+# Comments are closed => 422: Comments are closed
+# No such post => 404: Request rejected: Not Found
 ```
 
-Ann sends to `POST /posts/1/comments`:
+If an action without `provide` uses the service too, add `required: false` to `input :inventory`. If all attributes of a request are optional, see [Servactory](./contracts.md#servactory).
 
-```json
-{ "comment": { "text": "Thank you" } }
-```
+## Test a Contract That Needs Data from the Controller
 
-The answer has the status 201:
-
-```json
-{ "comment": { "id": 1, "text": "Thank you", "user": { "name": "Ann" } } }
-```
-
-| Case | Answer |
-|---|---|
-| Comments of the post are closed | 422: `Comments are closed` |
-| There is no such post | 404: `Request rejected: Not Found` |
-
-If the service is also used by an action without `provide`, add `required: false` to `input :inventory`. [Servactory](./contracts.md#servactory) describes what to do with `params` that can be empty.
-
-## Test a contract that needs data from the controller
-
-A test calls the contract without a controller and gives it the data that `provide` would. This one is for the contract and the service from the previous recipe:
+The test builds the data that `provide` gives in the controller. It checks the contract and the service from the previous recipe:
 
 ```ruby
 # spec/treaties/comments/create_treaty_spec.rb
@@ -444,17 +405,15 @@ RSpec.describe Comments::CreateTreaty do
     expect { result }.to raise_error(Treaty::Exceptions::Failure, "Comments are closed")
   end
 end
+
+# 3 examples, 0 failures
 ```
 
-```text
-3 examples, 0 failures
-```
+Write the keys of nested hashes [as symbols](./contracts.md#calling-a-contract-yourself). `post_id` is a string, as it comes from the route.
 
-- `post_id` is a string here, as it comes from the route
-- The keys of nested hashes are symbols. [Calling a contract yourself](./contracts.md#calling-a-contract-yourself) says why this matters
-- The test does not run the block of `treaty` in the controller. A request spec checks that the controller provides the right data and that the client gets the right status
+This test does not run the controller. A request spec checks what it provides and which status the client gets.
 
-A request spec for the same action. `sign_in` stands for the way your application signs users in:
+Replace `sign_in` with the way your application signs users in:
 
 ```ruby
 # spec/requests/comments_spec.rb
@@ -471,3 +430,13 @@ RSpec.describe "Comments", type: :request do
   end
 end
 ```
+
+## See Also
+
+- [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Attributes](./attributes.md) - Types, nested data and entities
+- [Options](./options.md) - Checks and transformations of values
+- [Versioning](./versioning.md) - Choosing, adding and removing versions
+- [Errors](./errors.md) - Exceptions, statuses and translations
+
+[← Back to Documentation](./README.md)

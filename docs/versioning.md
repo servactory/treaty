@@ -1,8 +1,12 @@
 # Versioning
 
-A contract can have several versions side by side, each with its own request, response and service. Every request goes to one of them. This page describes how the version is chosen, which changes need a new one, and how to release a second version and remove the first.
+[← Back to Documentation](./README.md)
 
-A contract with two versions. The first one gives the name of the author as a string, the second one as an object:
+A contract can have several versions side by side. Each has its own request, response and service.
+
+## Two Versions of a Contract
+
+Version 1 returns the author as a string, version 2 as an object:
 
 ```ruby
 # app/treaties/posts/show_treaty.rb
@@ -42,8 +46,6 @@ class Posts::ShowTreaty < ApplicationTreaty
 end
 ```
 
-Both versions use one service:
-
 ```ruby
 # app/services/posts/show_service.rb
 class Posts::ShowService
@@ -53,25 +55,23 @@ class Posts::ShowService
 end
 ```
 
-## Where the version comes from
+## Where the Version Comes From
 
-Treaty does not look for a version in a request by itself. Until you say where it is, every request gets the default version. Say it in an initializer:
+Tell Treaty where to read the version. Without this setting every request gets the default one:
 
 ```ruby
 # config/initializers/treaty.rb
 Treaty::Engine.configure do |config|
   config.version = ->(controller) { controller.request.headers["X-Api-Version"] }
 end
+
+# X-Api-Version: 1 => { "post": { "title": "Hello", "author_name": "Ann" } }
+# X-Api-Version: 2 => { "post": { "title": "Hello", "author": { "name": "Ann" } } }
+# X-Api-Version: 3 => 404: Version 3 not found in treaty definition
+# No header => { "post": { "title": "Hello", "author_name": "Ann" } }
 ```
 
-| Request | Answer |
-|---|---|
-| `GET /posts/1` with `X-Api-Version: 1` | `{ "post": { "title": "Hello", "author_name": "Ann" } }` |
-| `GET /posts/1` with `X-Api-Version: 2` | `{ "post": { "title": "Hello", "author": { "name": "Ann" } } }` |
-| `GET /posts/1` | The same as for version 1, the default one |
-| `GET /posts/1` with `X-Api-Version: 3` | 404: `Version 3 not found in treaty definition` |
-
-The lambda gets the controller, so the version can be anywhere in the request:
+The version can be anywhere in the request:
 
 | The client sends | `config.version` |
 |---|---|
@@ -81,36 +81,23 @@ The lambda gets the controller, so the version can be anywhere in the request:
 | `GET /v2/posts/1`, with the route in `scope "v:version"` | `->(controller) { controller.params[:version] }` |
 | `Accept: application/json; version=2` | `->(controller) { controller.request.headers["Accept"].to_s[/version=([\d.]+)/, 1] }` |
 
-Any object with the method `call` will do in place of a lambda. If it returns `nil` or a blank string, the request gets the default version.
+`nil` and a blank string mean the default version. A controller with a rule of its own defines a private method `treaty_version`.
 
-A controller that needs a rule of its own overrides `treaty_version`:
+## Version Numbers
 
-```ruby
-# app/controllers/internal/posts_controller.rb
-class Internal::PostsController < ApplicationController
-  treaty :show, Posts::ShowTreaty
-
-  private
-
-  def treaty_version = "2"
-end
-```
-
-## Numbers
+A version is a number, a string or an array:
 
 | In the contract | Version |
 |---|---|
 | `version 1` | 1 |
-| `version "1.10"` | 1.10. Write a number with a dot as a string: Ruby reads `version 1.10` as 1.1 |
-| `version "2.0.0.rc1"`, `version [2, 0, 0, :rc1]` | A version that comes before 2 |
+| `version "1.10"` | 1.10. Without quotes Ruby reads it as 1.1 |
+| `version "2.0.0.rc1"` or `version [2, 0, 0, :rc1]` | A version that comes before 2 |
 
-Versions are compared as numbers and not as text, so `2`, `2.0` and `2.0.0` are one version. A contract cannot have it twice: `Version 2.0 is already declared as 2 at <file>:<line>`.
+Versions are compared as numbers: `2`, `2.0` and `2.0.0` are one version. There is no nearest match: if a contract has versions 1 and 2, a request for `2.0.1` gets 404.
 
-A request gets exactly the version it names. If the contract has only 1 and 2, then `2.0.1`, `3` and `v2` are all answered with 404. If clients send a letter with the number, remove it in `config.version`, as in the [table above](#where-the-version-comes-from).
+### An Action That Has Not Changed
 
-### An action that has not changed
-
-A version belongs to one contract, not to the whole API. A client that sends `X-Api-Version: 2` with every request gets 404 from a contract that has only version 1. Either clients name the version for each action, or every contract has all versions. Versions that do not differ are declared together:
+A version belongs to one contract, not to the whole API. A client that sends 2 gets 404 from a contract that has only version 1, so declare both:
 
 ```ruby
 # app/treaties/tags/index_treaty.rb
@@ -127,15 +114,16 @@ class Tags::IndexTreaty < ApplicationTreaty
     end
   end
 end
+
+# X-Api-Version: 1 => { "tags": [{ "name": "ruby" }] }
+# X-Api-Version: 2 => { "tags": [{ "name": "ruby" }] }
 ```
 
-## The default version
+## The Default Version
 
-`default: true` marks the version for requests that name none. There can be one, and two are an error when the contract is loaded: `Posts::ShowTreaty: Versions 1 and 2 are both the default. Only one version can be the default`. If there is none, a request without a version is answered with 400: `Specified version is required for validation`.
+`default: true` marks the version for requests that name none. If no version has it, such a request gets 400.
 
-When you move `default: true` to another version, all clients that name none get the other contract at once.
-
-`default:` can also be a lambda, for example to move the default version on a certain day:
+A lambda is called on every such request. Here the default version changes on a certain day:
 
 ```ruby
 version 1, default: -> { Date.current < Date.new(2027, 3, 1) } do
@@ -147,51 +135,72 @@ version 2, default: -> { Date.current >= Date.new(2027, 3, 1) } do
   response 204
   delegate_to -> {}
 end
-```
 
-The lambdas run on every request that names no version, and each has to return `true` or `false`. If two versions are the default at the same moment, the answer is 500, and the log has the message above.
+# No header, 2027-02-28 => version 1
+# No header, 2027-03-01 => version 2
+```
 
 ## `deprecated`
 
-`deprecated` switches a version off. It is not a warning: from this moment every request to the version is answered with 410 and `Version 1 is deprecated and cannot be used`, and the service is not called. Do not add it while clients still use the version.
+`deprecated` is not a warning: it switches the version off. Every request to it gets 410, and the service is not called.
 
-| In the block of a version | When it is computed |
+| In the block of a version | The version is off |
 |---|---|
-| `deprecated true` | The version is off |
-| `deprecated Date.current >= Date.new(2027, 3, 1)` | Once, when the contract is loaded. If the application started in February, the version works until the next restart |
-| `deprecated { Date.current >= Date.new(2027, 3, 1) }` | On every request to this version |
+| `deprecated true` | Always |
+| `deprecated ENV["V1_OFF"] == "true"` | If it is `true` when the contract is loaded |
+| `deprecated { Date.current >= Date.new(2027, 3, 1) }` | If it is `true` at the time of the request |
 
-A value has to be `true` or `false`: `deprecated ENV["V1_OFF"]` is an error, write `deprecated ENV["V1_OFF"] == "true"`. A block may return anything, and `nil` and `false` mean that the version works.
+From a certain day:
 
-A version does not change after it is loaded, so a block cannot keep a value in a variable of its own: `deprecated { @off ||= … }` raises `FrozenError`, and the answer is 500.
+```ruby
+version 1 do
+  deprecated { Date.current >= Date.new(2027, 3, 1) }
+  response 204
+  delegate_to -> {}
+end
 
-A version with both `default: true` and `deprecated true` is not loaded. If the default version is switched off by a block, clients that name no version get 410 too.
+# 2027-02-28 => 204
+# 2027-03-01 => 410: Version 1 is deprecated and cannot be used
+```
 
-## Which changes break clients
+From a certain release of your application. Compare the numbers with `Gem::Version`, because as strings `"3.10.0"` comes before `"3.9.0"`:
 
-A change that breaks clients needs a new version. Any other one is made in the version that is already there.
+```ruby
+version 1 do
+  deprecated { Gem::Version.new(ENV.fetch("RELEASE_VERSION", "0")) >= Gem::Version.new("3.10.0") }
+  response 204
+  delegate_to -> {}
+end
+
+# RELEASE_VERSION=3.9.0 => 204
+# RELEASE_VERSION=3.10.0 => 410: Version 1 is deprecated and cannot be used
+```
+
+## Which Changes Break Clients
+
+A change that breaks clients needs a new version. Make any other change in the version you have.
 
 | Change in `request` | Breaks clients |
 |---|---|
-| An optional attribute is added, or a required one with `default:` | No |
-| A required attribute is added, or an optional one becomes required | Yes |
-| A required attribute becomes optional | No |
-| An attribute is renamed or gets another type | Yes |
-| An attribute is removed | Yes, and silently: the request is accepted, and what the client sends is dropped |
-| `in:` gets another value | No |
-| `in:` loses a value, or `format:` is added | Yes |
-| `default:` gets another value | Yes, for those who rely on it |
+| Add an optional attribute, or a required one with `default:` | No |
+| Make a required attribute optional | No |
+| Add a value to `in:` | No |
+| Add a required attribute, or make an optional one required | Yes |
+| Rename an attribute or change its type | Yes |
+| Remove an attribute | Yes, without an error: its value is dropped |
+| Remove a value from `in:`, or add `format:` | Yes |
+| Change the value of `default:` | Yes, if they rely on it |
 
 | Change in `response` | Breaks clients |
 |---|---|
-| An attribute is added | No, if clients ignore names they do not know |
-| An attribute is removed, renamed, moved into an object or gets another type | Yes |
-| An attribute that was always filled can be `null` | Yes |
-| The status is another one | Yes |
+| Add an attribute | No, if they ignore unknown names |
+| Remove, rename or move an attribute, or change its type | Yes |
+| Return `null` where there was always a value | Yes |
+| Change the status | Yes |
 
-## One service for both versions
+## One Service for Both Versions
 
-A service can work with the names and the shape of the last version, and the options of the first version translate for it. Here version 2 has renamed `body` to `content` and added the required `category`:
+Write the service for the last version, and let the options of version 1 translate. Here version 2 renames `body` to `content` and adds a required `category`:
 
 ```ruby
 # app/treaties/posts/create_treaty.rb
@@ -236,36 +245,38 @@ class Posts::CreateService
     Post.create!(params)
   end
 end
+
+# Version 1
+# { "title": "Hello", "body": "Text" } => { title: "Hello", content: "Text", category: "general" }
+# The client gets { "id": 1, "body": "Text" }
+#
+# Version 2
+# { "title": "Hello", "content": "Text", "category": "ruby" } => { title: "Hello", content: "Text", category: "ruby" }
+# The client gets { "id": 2, "content": "Text", "category": "ruby" }
 ```
 
-| Version | The client sends | The service receives | The client gets |
-|---|---|---|---|
-| 1 | `{ "title": "Hello", "body": "Text" }` | `{ title: "Hello", content: "Text", category: "general" }` | `{ "id": 2, "body": "Text" }` |
-| 2 | `{ "title": "Hello", "content": "Text", "category": "ruby" }` | `{ title: "Hello", content: "Text", category: "ruby" }` | `{ "id": 3, "content": "Text", "category": "ruby" }` |
-
-| Difference between the versions | Option in version 1 |
+| Difference | Option in version 1 |
 |---|---|
 | Another name | [`as:`](./options.md#as) |
-| A value that clients of version 1 do not send | [`default:`](./options.md#default) |
-| Another shape, such as `author_name` in place of `author` | [`computed:`](./options.md#computed), as in the contract at the beginning of this page |
+| A value that its clients do not send | [`default:`](./options.md#default) |
+| Another shape, such as `author_name` | [`computed:`](./options.md#computed) |
 
-If the versions differ in what they do and not only in their data, see [One service for two versions](./recipes.md#one-service-for-two-versions).
+If the versions do different things, see [One service for two versions](./recipes.md#one-service-for-two-versions).
 
-## Release a second version and remove the first
+## Replacing a Version
 
-The order matters: the clients move first, and only then the old version is switched off.
+Move the clients first: a version that is switched off answers 410 at once.
 
-### 1. Add version 2
+1. Add version 2 and leave `default: true` at version 1.
+2. Tell the authors of the clients what has changed. [`info`](./contracts.md#compare-two-versions) compares the attributes of two versions.
+3. Wait until the [log](#who-still-uses-version-1) has neither `version=1` nor `version=default`.
+4. Move `default: true` to version 2. A client that names no version now gets version 2.
+5. Switch version 1 off with [`deprecated`](#deprecated). If somebody still needs it, remove the line.
+6. Delete version 1. Requests to it then get 404.
 
-Declare it next to version 1 and leave `default: true` where it is. Clients that name no version notice nothing, those that send `X-Api-Version: 2` get the new contract.
+### Who Still Uses Version 1
 
-### 2. Move the clients
-
-Let the authors of the clients know what has changed. `summary` in each version is a place for it in the contract, and [`info`](./contracts.md#compare-two-versions) can compare the attributes of two versions.
-
-### 3. Find out who still uses version 1
-
-Write the version of every request to the log. `treaty_version` returns what `config.version` has read:
+Write the version of every request to the log:
 
 ```ruby
 # app/controllers/application_controller.rb
@@ -280,45 +291,18 @@ class ApplicationController < ActionController::API
     logger.info "API #{controller_path}##{action_name} version=#{version} client=#{request.user_agent}"
   end
 end
+
+# API posts#show version=1 client=Example/3.1
+# API posts#show version=default client=Example/2.0
 ```
 
-```text
-API posts#show version=1 client=Example/3.1
-API posts#show version=default client=Example/2.0
-```
+`default` means that the client names no version and gets the default one.
 
-Look for both: `default` is version 1 as well. If your clients sign in, the number of the account says more than `User-Agent`. If your application collects metrics, count requests by `version` here in place of the line in the log.
+## See Also
 
-### 4. Make version 2 the default one
+- [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Options](./options.md) - Checks and transformations of values
+- [Errors](./errors.md) - Exceptions, statuses and translations
+- [Recipes](./recipes.md) - Complete solutions for common tasks
 
-When all clients name a version, move `default: true` to version 2. You can also remove it altogether, and a client that forgets the version gets 400 instead of a contract it does not expect.
-
-### 5. Switch version 1 off
-
-On a certain day, in `config.time_zone`:
-
-```ruby
-version 1 do
-  deprecated { Date.current >= Date.new(2027, 3, 1) }
-  response 204
-  delegate_to -> {}
-end
-```
-
-With a certain release of your application:
-
-```ruby
-version 1 do
-  deprecated { Gem::Version.new(ENV.fetch("RELEASE_VERSION", "0")) >= Gem::Version.new("3.10.0") }
-  response 204
-  delegate_to -> {}
-end
-```
-
-Compare numbers of releases with `Gem::Version`. Strings are compared by characters, and `"3.10.0" >= "3.9.0"` is `false`.
-
-Those who have not moved get 410 with an explanation. If one of them turns out to be important, remove `deprecated`, and the version works again.
-
-### 6. Remove version 1
-
-Delete its block from the contract, and its service if nothing else uses it. After that a request to version 1 is answered with 404 instead of 410.
+[← Back to Documentation](./README.md)

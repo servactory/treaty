@@ -52,7 +52,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       end
     end
 
-    context "when lambda executes successfully" do
+    context "when lambda returns a value" do
       let(:option_schema) { { is: ->(value:) { value.strip.upcase }, message: nil } }
 
       it "transforms the value" do

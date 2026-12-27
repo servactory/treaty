@@ -156,7 +156,8 @@ RSpec.describe "Loading of contracts" do # rubocop:disable RSpec/DescribeClass
       declaration = proc do
         object :post do
           line = __LINE__ + 1
-          object :author do # rubocop:disable Lint/EmptyBlock
+          object :author do
+            # It has no attributes on purpose.
           end
           string :title
         end

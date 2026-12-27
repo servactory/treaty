@@ -78,6 +78,8 @@ RSpec.describe "The format option" do # rubocop:disable RSpec/DescribeClass
 end
 ```
 
+The first line disables `RSpec/DescribeClass` because the rule wants a file to describe one class, and these tests describe behavior that no single class stands for.
+
 - `build_contract` makes a contract with one version. `contract.request(params)` returns what the service receives, and `contract.respond(data)` what the client gets. For several versions there is `define_treaty`, for an entity `define_entity`. They are described in `spec/support/contract_helper.rb`.
 - `reject_request` and `reject_response` check that the data are rejected, `raise_declaration_error` checks the text of an error in a declaration, and `raise_with_status` the class, the HTTP status and the text of any error. Each has an example in its file in `spec/support/matchers/`.
 - A test goes to the directory of its subject in `spec/`: `options/` has a file for each option, `contract/` is about types and nested data, `definitions/` about mistakes in a declaration, `entities/` about entities, `versions/` about declaring, choosing and deprecating versions, `execution/` about services, `inventory` and results, `info/` about `.info`, `requests/` about whole requests through a controller, and `treaty/` about single classes of the gem. The tests in `treaties/` and `controllers/` belong to the sandbox.

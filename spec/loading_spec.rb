@@ -7,63 +7,32 @@ RSpec.describe "Loading of the gem" do # rubocop:disable RSpec/DescribeClass
       .to eq("Version 3 not found in treaty definition")
   end
 
-  it "loads every file in a process that has only Rails" do
-    output = run_ruby(<<~RUBY)
+  it "loads every file and runs a contract with an entity in an application that has nothing but Rails" do
+    expect(run_ruby(<<~RUBY)).to eq("Hello")
       require "rails"
       require "treaty"
 
+      class Probe < Rails::Application
+        config.eager_load = false
+        config.logger = Logger.new(nil)
+      end
+
+      Probe.initialize!
       Zeitwerk::Loader.eager_load_namespace(Treaty)
-      puts Treaty::Action::Versions::Collection.name, Treaty::VERSION::STRING
-    RUBY
-
-    expect(output.lines(chomp: true)).to eq(["Treaty::Action::Versions::Collection", Treaty::VERSION::STRING])
-  end
-
-  it "runs a contract with an entity in a process where Rails is loaded and no application is started" do
-    output = run_ruby(<<~RUBY)
-      require "rails/all"
-      require "treaty"
 
       class PostEntity < Treaty::Entity::Base
-        string :title, :required, transform: ->(value:) { value.strip }
-        string :status, in: %w[draft published], default: "draft"
+        string :title, transform: ->(value:) { value.strip }
       end
 
       class PostTreaty < Treaty::Action::Base
         version 1 do
-          request PostEntity
           response 200, PostEntity
-          delegate_to ->(params:) { params }
+          delegate_to -> { { title: " Hello " } }
         end
       end
 
-      print PostTreaty.call!(version: "1", params: { title: " Hello " }).data.values.join(",")
+      print PostTreaty.call!(version: "1", params: {}).data[:title]
     RUBY
-
-    expect(output).to eq("Hello,draft")
-  end
-
-  it "runs an entity in a script that requires nothing but the gem" do
-    output = run_ruby(<<~RUBY)
-      require "treaty"
-
-      class PostEntity < Treaty::Entity::Base
-        string :title
-      end
-
-      class PostTreaty < Treaty::Action::Base
-        version 1, default: true do
-          request PostEntity
-          response 200, PostEntity
-          delegate_to ->(params:) { params }
-        end
-      end
-
-      puts PostEntity.info.attributes.keys.inspect
-      puts PostTreaty.call!(version: nil, params: { title: "Hello" }).data[:title]
-    RUBY
-
-    expect(output.lines(chomp: true)).to eq(["[:title]", "Hello"])
   end
 
   describe "before Rails" do

@@ -264,25 +264,6 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
-  it "reads a time without an offset in UTC in a process without an application" do
-    output = run_ruby(<<~RUBY)
-      require "rails"
-      require "treaty"
-
-      class TestTreaty < Treaty::Action::Base
-        version 1 do
-          request { string :starts_at, cast: :time }
-          response(200) { string :starts_at }
-          delegate_to ->(params:) { { starts_at: params[:starts_at].iso8601 } }
-        end
-      end
-
-      puts TestTreaty.call!(version: "1", params: { starts_at: "2025-01-15T10:30:00" }).data[:starts_at]
-    RUBY
-
-    expect(output).to eq("2025-01-15T10:30:00+00:00\n")
-  end
-
   describe "with a string that is neither true nor false" do
     it_behaves_like "an option on every level", :string, { cast: :boolean }, rejects: ["maybe"], levels: %i[root]
   end

@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
+require "delegate"
 require "forwardable"
 require "uri"
 
 require "zeitwerk"
 
 require "rails"
-require "active_support/all"
 
 loader = Zeitwerk::Loader.for_gem
 loader.inflector.inflect(

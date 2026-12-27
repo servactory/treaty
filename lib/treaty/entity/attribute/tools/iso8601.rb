@@ -11,8 +11,8 @@ module Treaty
         # ISO 8601, a space may stand in place of `T` and before a numeric offset, as in `2025-01-15 10:30:00 +0300`,
         # ` UTC` in place of `Z`, and a time without a date may be written as `10:30 AM`.
         #
-        # A string with an offset keeps it. Without one the time is in `Time.zone`, or in UTC if there is no such zone,
-        # as in a process without an application. The zone of the server is never used.
+        # A string with an offset keeps it. Without one the time is in `Time.zone`. The zone of the server is never
+        # used.
         #
         # @api private
         module Iso8601
@@ -67,7 +67,7 @@ module Treaty
 
             # @return [ActiveSupport::TimeZone] the zone of everything that has no offset of its own
             def zone
-              Time.zone || Time.find_zone!("UTC")
+              Time.zone
             end
 
             private

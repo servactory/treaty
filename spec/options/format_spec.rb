@@ -116,23 +116,4 @@ RSpec.describe "The format option" do # rubocop:disable RSpec/DescribeClass
       end
     end
   end
-
-  it "reads a duration in a process without an application" do
-    output = run_ruby(<<~RUBY)
-      require "rails"
-      require "treaty"
-
-      class TestTreaty < Treaty::Action::Base
-        version 1 do
-          request { string :period, format: :duration }
-          response(200) { string :period }
-          delegate_to ->(params:) { params }
-        end
-      end
-
-      puts TestTreaty.call!(version: "1", params: { period: "P1D" }).data[:period]
-    RUBY
-
-    expect(output).to eq("P1D\n")
-  end
 end

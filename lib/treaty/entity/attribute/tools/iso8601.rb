@@ -8,8 +8,8 @@ module Treaty
         #
         # A string is read as a whole and nothing in it is guessed: a date needs a year of four digits and a day, given
         # by its month (`2025-01-15`), by its week (`2025-W03-3`) or by its number in the year (`2025-015`). Besides
-        # ISO 8601, a space may stand in place of `T`, ` UTC` in place of `Z`, and a time without a date may be written
-        # as `10:30 AM`.
+        # ISO 8601, a space may stand in place of `T` and before a numeric offset, as in `2025-01-15 10:30:00 +0300`,
+        # ` UTC` in place of `Z`, and a time without a date may be written as `10:30 AM`.
         #
         # A string with an offset keeps it. Without one the time is in `Time.zone`, or in UTC if there is no such zone,
         # as in a process without an application. The zone of the server is never used.
@@ -18,7 +18,7 @@ module Treaty
         module Iso8601
           EXTENDED_TIME = /(?<hour>\d{2}):(?<minute>\d{2})(?::(?<second>\d{2}(?:[.,]\d+)?))?/
           BASIC_TIME = /(?<hour>\d{2})(?<minute>\d{2})(?<second>\d{2}(?:[.,]\d+)?)?/
-          OFFSET = /(?<offset>Z|\ UTC|[+-]\d{2}(?::?\d{2})?)/i
+          OFFSET = /(?<offset>Z|\ UTC|\ ?[+-]\d{2}(?::?\d{2})?)/i
 
           # ISO 8601 does not allow a date with hyphens before a time without colons, nor the other way round.
           # A date is a day of a month, of a week or of a year.

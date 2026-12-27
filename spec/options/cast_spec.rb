@@ -39,13 +39,18 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
       "20250115" => Date.new(2025, 1, 15),
       "2025-W03-3" => Date.new(2025, 1, 15),
       "2025-015" => Date.new(2025, 1, 15),
-      "2025-01-15T01:30:00+09:00" => Date.new(2025, 1, 15)
+      "2025-01-15T01:30:00+09:00" => Date.new(2025, 1, 15),
+      "2025-01-15 01:30:00 +0900" => Date.new(2025, 1, 15),
+      "2025-01-15 22:30:00.25 -0300" => Date.new(2025, 1, 15)
     },
     %i[string time] => {
       "2025-01-15T10:30:00Z" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15T19:30:00+09:00" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00Z" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00 UTC" => Time.utc(2025, 1, 15, 10, 30),
+      "2025-01-15 13:30:00 +0300" => Time.utc(2025, 1, 15, 10, 30),
+      "2025-01-15 13:30:00.25 +0300" => Time.utc(2025, 1, 15, 10, 30, 0.25),
+      "2025-01-15 07:30:00 -0300" => Time.utc(2025, 1, 15, 10, 30),
       "20250115T103000Z" => Time.utc(2025, 1, 15, 10, 30),
       "20250115T1930+0900" => Time.utc(2025, 1, 15, 10, 30),
       "2025-01-15T16:00:00.25" => Time.utc(2025, 1, 15, 10, 30, 0.25),
@@ -58,6 +63,9 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
       "2025-01-15T19:30:00+09:00" => DateTime.new(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00Z" => DateTime.new(2025, 1, 15, 10, 30),
       "2025-01-15 10:30:00 UTC" => DateTime.new(2025, 1, 15, 10, 30),
+      "2025-01-15 13:30:00 +0300" => DateTime.new(2025, 1, 15, 10, 30),
+      "2025-01-15 13:30:00.25 +0300" => DateTime.new(2025, 1, 15, 10, 30, 0.25r),
+      "2025-01-15 07:30:00 -0300" => DateTime.new(2025, 1, 15, 10, 30),
       "20250115T103000Z" => DateTime.new(2025, 1, 15, 10, 30),
       "20250115T1930+0900" => DateTime.new(2025, 1, 15, 10, 30),
       "2025-01-15T16:00:00.25" => DateTime.new(2025, 1, 15, 10, 30, 0.25r),
@@ -122,6 +130,15 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  offsets_after_space = {
+    "2025-01-15 10:30:00 +0300" => "2025-01-15T10:30:00.00+03:00",
+    "2025-01-15 10:30:00 +03:00" => "2025-01-15T10:30:00.00+03:00",
+    "2025-01-15 10:30:00 +03" => "2025-01-15T10:30:00.00+03:00",
+    "2025-01-15 10:30:00.25 +0300" => "2025-01-15T10:30:00.25+03:00",
+    "2025-01-15 10:30:00 -0300" => "2025-01-15T10:30:00.00-03:00",
+    "20250115T103000 -0300" => "2025-01-15T10:30:00.00-03:00"
+  }
+
   %i[time datetime].each do |to|
     {
       string: "2025-01-15T01:30:00+09:00",
@@ -156,6 +173,25 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
       end
     end
 
+    offsets_after_space.each do |sent, received|
+      it "keeps the offset after a space in #{sent.inspect}, to #{to}" do
+        contract = build_contract(request: proc { attribute(:field, :string, cast: to) })
+
+        expect(contract.request({ field: sent })[:field].iso8601(2)).to eq(received)
+      end
+    end
+
+    {
+      "Time" => Time.new(2025, 1, 15, 10, 30, 0, "+03:00"),
+      "ActiveSupport::TimeWithZone" => Time.utc(2025, 1, 15, 10, 30).in_time_zone("America/Sao_Paulo")
+    }.each do |name, value|
+      it "reads the same moment with the same offset from `to_s` of #{name}, to #{to}" do
+        contract = build_contract(request: proc { attribute(:field, :string, cast: to) })
+
+        expect(contract.request({ field: value.to_s })[:field].iso8601).to eq(value.iso8601)
+      end
+    end
+
     it "reads the leap second as the start of the next minute, to #{to}" do
       contract = build_contract(request: proc { attribute(:field, :string, cast: to) })
 
@@ -171,19 +207,25 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  wrong_offsets = [
+    "2025-01-15 10:30:00  +0300", "2025-01-15 10:30:00 +03 00", "2025-01-15 10:30:00 +0300 ", "2025-01-15 +0300",
+    "2025-01-15 10:30:00 0300", "2025-01-15 10:30:00 Z"
+  ]
+
   {
     integer: ["ten", "0x1F", "0b1", "0d10", "1_000", "1.5", "4 2"],
     date: [
       "10", "monday", "15 Jan 2025", "01/02/2025", "2025-01-15 lorem", "2024-02-30", "2025-01", "2025-01-15T25:00",
-      "--0115", "-W03-3", "250115", "2025-01-15\n"
+      "--0115", "-W03-3", "250115", "2025-01-15\n", *wrong_offsets
     ],
     time: [
       "10", "monday", "15 Jan 2025", "2024-02-30", "2024-02-30T10:00:00", "25:00", "10:60", "13:30 PM", "--0115",
-      "250115", "2025-01-15T10:30:00+25:00", "10:30\n"
+      "250115", "2025-01-15T10:30:00+25:00", "10:30\n", *wrong_offsets, "10:30  +0900", "10:30 +09 00", "10:30 +0900 ",
+      "10:30 0900", "10:30 Z"
     ],
     datetime: [
       "10", "10:30", "monday", "15 Jan 2025", "2024-02-30", "2024-02-30T10:00:00", "2025-01-15T10", "--0115",
-      "-W03-3", "250115", "2025-01-15T10:30:00+25:00", "2025-01-15T10:30:00Z\n"
+      "-W03-3", "250115", "2025-01-15T10:30:00+25:00", "2025-01-15T10:30:00Z\n", *wrong_offsets
     ]
   }.each do |to, strings|
     describe "from a string that is not written as #{to}" do
@@ -207,10 +249,16 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
         end
       end
 
-    it "gives today where the offset of the string is" do
-      travel_to(Time.utc(2025, 1, 14, 16))
+    {
+      "10:30+09:00" => "2025-01-15T10:30:00+09:00",
+      "10:30 +0900" => "2025-01-15T10:30:00+09:00",
+      "10:30:15.25 -0300" => "2025-01-14T10:30:15-03:00"
+    }.each do |sent, received|
+      it "gives today where the offset of #{sent} is" do
+        travel_to(Time.utc(2025, 1, 14, 16))
 
-      expect(contract.request({ starts_at: "10:30+09:00" })[:starts_at].iso8601).to eq("2025-01-15T10:30:00+09:00")
+        expect(contract.request({ starts_at: sent })[:starts_at].iso8601).to eq(received)
+      end
     end
   end
 

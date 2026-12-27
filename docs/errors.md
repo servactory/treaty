@@ -6,7 +6,7 @@ When something goes wrong, Treaty raises an exception, and its class says who ha
 |---|---|---|
 | `Treaty::Exceptions::Rejection` | The client: the request is refused | Usually 4xx, the message is safe to show |
 | `Treaty::Exceptions::Definition` | The author of the contract: it is declared incorrectly | The contract is not loaded, or 500 |
-| `Treaty::Exceptions::Execution` | The author of the application code: a service or a lambda has failed or returned the wrong thing | 500 |
+| `Treaty::Exceptions::Execution` | The author of the application code: a service, a lambda or a method of an object that they returned has failed, or they returned the wrong thing | 500 |
 
 All three inherit from `Treaty::Exceptions::Base`. The message says where the problem is.
 
@@ -162,7 +162,7 @@ end
 
 ### After the service has answered
 
-Once the service has returned, a request cannot be refused any more. An answer that does not match `response` is an `Execution`, and so is any exception in a lambda of `response`, `RecordNotFound` and `Failure` too. The client has sent a correct request, and the service may already have changed the data.
+Once the service has returned, a request cannot be refused any more. An answer that does not match `response` is an `Execution`, and so is any exception in a lambda of `response` or in a method of an object that the service returned, `RecordNotFound` and `Failure` too. The client has sent a correct request, and the service may already have changed the data.
 
 ### A service that calls another contract
 
@@ -238,6 +238,7 @@ The second group is in the log, and the client gets 500:
 | `Posts::IndexTreaty, version 1: Service must return a Hash or an object with fields, got Array` | The service returns a list without a name | Return `{ posts: posts }` and declare `array :posts` |
 | ``Posts::ShowTreaty, version 1: Executor `POSTS` must be a Proc, Class or Module, got: Hash`` | The string in `delegate_to` is the name of a constant that is not a service | Correct the name |
 | `Inventory item 'user' not found. Available items: current_user` | The service asks for a name that the controller does not provide | Add `provide :user`, or correct the name in the service |
+| `Posts::ShowTreaty, version 1: Checking the data raised NoMethodError` | A method of an object that the service or a lambda returned has failed. Treaty calls some itself, such as `==` and `to_s` | Find the method by `Caused by` and correct it. For example, `==` has to accept an object of any class: `other.is_a?(Money) && cents == other.cents` |
 | `Conditional evaluation failed for attribute 'published_at'` with `NoMethodError` in `Caused by` | The lambda calls a method of an optional attribute that was not sent | Use `&.` in the lambda: `status&.downcase` |
 | `Translation missing: de.treaty.…` | There is no text in this language | See [Translate the messages](#translate-the-messages) |
 
@@ -261,6 +262,8 @@ de:
 The same way you change an English text: define its key under `en:`.
 
 The text about a value that an option has rejected can also use the arguments of this option from the [table](./options.md#your-own-messages), such as `%{value}` or `%{format_name}`. `%{attribute}` is the whole path here. With `%{value}` the client sees what was sent.
+
+Any other name in `%{…}` is an error, and the client gets 500 instead of the text. For a text about an attribute the message is `Posts::CreateTreaty, version 1: Checking the data raised I18n::MissingInterpolationArgument`, and `Caused by` shows the name and the text.
 
 Treaty has only English texts. If a key has no translation, the message is `Translation missing: de.treaty.…`, also in the errors for you. An application without English has to translate the whole file. If English is among its languages, it can take the place of what is missing:
 

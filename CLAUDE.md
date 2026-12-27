@@ -50,7 +50,7 @@ Then add what the new type makes incomplete:
 - All texts of errors are in `config/locales/en.yml`. There is no English text in a `raise` and no `default:` in `I18n.t`.
 - Choose the class by who has to fix the problem: `Rejection` and its subclasses - the client, `Definition` - the author of the contract, `Execution` - the author of the application code.
 - Wrong data in a request are a mistake of the client, in a response a bug of the application. An option therefore does not name the class: it calls `reject!` for data and `reject_declaration!` for a wrong declaration.
-- Call code of the application, a service or a lambda, only through `Treaty::Boundary`. In an option `run` does it.
+- Call code of the application, a service or a lambda, only through `Treaty::Boundary`. In an option `run` does it. Do not wrap calls of methods of a value, such as `==` and `to_s`: `Validation::Base#validate!` passes whatever they raise through the boundary.
 - Pass strings to `I18n.t`, not objects of the application: I18n calls whatever responds to `call`.
 
 ## Ask the maintainer first

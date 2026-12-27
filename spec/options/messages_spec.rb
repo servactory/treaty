@@ -146,6 +146,11 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
         I18n.reload!
       end
 
+      def translate_report(text)
+        I18n.eager_load!
+        I18n.backend.store_translations(:de, treaty: { attributes: { options: { message_evaluation_error: text } } })
+      end
+
       {
         "format" => [{ format: :email }, "'ann' passt nicht zum Format email"],
         "cast" => [{ cast: :integer }, "'ann' passt nicht zu integer"]
@@ -167,9 +172,57 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
         expect { contract.respond({ author: }) }.to raise_with_status(
           Treaty::Exceptions::Execution,
           500,
-          "TestTreaty, version 1: Attribut 'author' ist nicht lesbar, " \
-          "Author#to_s: ActiveRecord::RecordNotFound (No country)"
+          "TestTreaty, version 1: Daten nicht lesbar: ActiveRecord::RecordNotFound (No country)"
         ).without_cause
+      end
+
+      it "is a refusal if a result of transform cannot be shown and its exception has a status" do
+        age = Class.new { def to_s = raise(ActiveRecord::RecordNotFound, "No age") }.new
+        contract = build_contract(request: proc { string :age, transform: ->(**) { age }, cast: :integer })
+
+        expect { contract.request({ age: "30" }) }
+          .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Abgelehnt: Not Found")
+          .caused_by(ActiveRecord::RecordNotFound, "No age")
+      end
+
+      it "is a breakdown if a result of transform cannot be shown" do
+        age = Class.new { def to_s = raise("No age") }.new
+        contract = build_contract(request: proc { string :age, transform: ->(**) { age }, cast: :integer })
+
+        expect { contract.request({ age: "30" }) }.to raise_with_status(
+          Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Daten nicht lesbar: RuntimeError"
+        ).caused_by(RuntimeError, "No age")
+      end
+
+      {
+        "allowed_values" => [{ in: { in: %w[draft published], message: -> { raise "No message" } } },
+                             "archived", "draft, published", "'field' ist nicht draft, published"],
+        "expected_type" => [{ type: { message: -> { raise "No message" } } },
+                            1, "string", "'1' ist kein String"]
+      }.each do |name, (options, value, shown, text)|
+        it "can show #{name} in the report about a failed message", :aggregate_failures do
+          translate_report("Kein Text: %{#{name}}")
+          allow(Rails.logger).to receive(:error)
+          contract = build_contract(request: proc { string :field, **options })
+
+          expect { contract.request({ field: value }) }
+            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
+          expect(Rails.logger)
+            .to have_received(:error).once.with(start_with("Kein Text: #{shown}. RuntimeError (No message), "))
+        end
+      end
+
+      it "is a breakdown with the error of I18n in cause if it uses a name that the text does not have" do
+        contract = build_contract(request: proc { integer :age })
+
+        expect { contract.request({ age: "30" }) }.to raise_error(
+          an_instance_of(Treaty::Exceptions::Execution).and(
+            having_attributes(
+              message: "TestTreaty, version 1: Daten nicht lesbar: I18n::MissingInterpolationArgument",
+              cause: an_instance_of(I18n::MissingInterpolationArgument)
+            )
+          )
+        )
       end
     end
   end

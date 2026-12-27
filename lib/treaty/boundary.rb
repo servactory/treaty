@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Treaty
-  # Runs code of the application: a service, a source of `provide`, a lambda of a contract, `config.version`.
+  # Runs code of the application: a service, a source of `provide`, a lambda of a contract, `config.version`, a method
+  # of a value that a check of the data calls.
   # Only exceptions of Treaty come out, and which one does not depend on how that code is written:
   #
   # - {Exceptions::Failure} for `fail!` of Servactory and for the same exception raised by hand
@@ -64,6 +65,17 @@ module Treaty
         Rails.error.report(error, handled: true)
       end
 
+      # Tells whether the exception can be the `cause` of an {Exceptions::Execution}: it cannot if this is `true`.
+      #
+      # @param error [Exception, nil]
+      # @return [Boolean] whether the exception or anything in its chain of `cause` is a rejection or has a status
+      #   in Rails
+      def rejection_in_chain?(error)
+        return false if error.nil?
+
+        error.is_a?(Exceptions::Rejection) || status?(error) || rejection_in_chain?(error.cause)
+      end
+
       private
 
       # Servactory turns any exception inside `wrap_in`, any exception listed in `fail_on!` and a misspelled output
@@ -116,12 +128,6 @@ module Treaty
         end
 
         raise Exceptions::Execution, message.call(exception: error.class.to_s, error: error.message), cause: error
-      end
-
-      def rejection_in_chain?(error)
-        return false if error.nil?
-
-        error.is_a?(Exceptions::Rejection) || status?(error) || rejection_in_chain?(error.cause)
       end
 
       def status?(error)

@@ -10,6 +10,8 @@ module Treaty
     #
     # - the code failed: `Service raised KeyError`, `Inventory item 'posts' raised KeyError`. The original exception
     #   with its text is in `cause`
+    # - a method of an object that the service or a lambda returned failed while Treaty was checking it, such as `==`
+    #   or `to_s`: `Checking the data raised KeyError`. That exception is in `cause` too
     # - the service returned what the `response` block does not accept
     # - `computed:` in a request returned a value that the block, `transform:` or `cast:` of its attribute does not
     #   accept

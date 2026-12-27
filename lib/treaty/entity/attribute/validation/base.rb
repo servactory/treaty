@@ -28,15 +28,19 @@ module Treaty
             @version_factory = version_factory
           end
 
+          # Comparing a value, converting it or showing it in a text calls its methods. What the service or a lambda
+          # returned can be an object of the application, and any of its methods can fail. All such failures go through
+          # {Boundary} here, and so does a mistake in Treaty itself or in a translation of its texts.
+          #
           # @return [Hash{Symbol => Object}] a new hash with the declared attributes only
-          # @raise [Exceptions::Base]
+          # @raise [Exceptions::Base] for any `StandardError`
           def validate!
-            collection = collection_of_attributes
-            return {} if collection.empty?
+            result
+          rescue StandardError => e
+            # {Boundary} would take {Exceptions::Validation} for one that a nested contract raised.
+            raise if fault.raises?(e)
 
-            scope = Scope.new(self, fault, data, collection)
-            check { collection.validator.validate!(scope) }
-            collection.transformer.transform(scope)
+            Treaty::Boundary.call(failure_text, refusal: fault.refusal?) { raise e }
           end
 
           # Runs the checks of the block and then those it postponed with {#defer}, in the order of declaration.
@@ -132,7 +136,8 @@ module Treaty
           # The fields of the root as lambdas see them. Only the root gets symbols for keys, nested values stay as they
           # came: `symbolize_keys` of `HashWithIndifferentAccess` would turn them into plain hashes.
           #
-          # A string with broken bytes, which JSON of a client can have as a key, is left out: there is no such symbol.
+          # A string with broken bytes, which JSON of a client can have as a key, is always left out: in UTF-8 Ruby
+          # raises `EncodingError` instead of making a symbol of it, although in US-ASCII, for example, it makes one.
           #
           # @param fields [Hash]
           # @return [Hash, #key?, #fetch, #to_h]
@@ -141,6 +146,21 @@ module Treaty
 
             strings.select! { |name, _value| name.valid_encoding? }
             strings.to_h { |name, value| [name.to_sym, value] }.merge(others.to_h)
+          end
+
+          private
+
+          def result
+            collection = collection_of_attributes
+            return {} if collection.empty?
+
+            scope = Scope.new(self, fault, data, collection)
+            check { collection.validator.validate!(scope) }
+            collection.transformer.transform(scope)
+          end
+
+          def failure_text
+            ->(exception:, **) { I18n.t("treaty.execution.data_error", **contract, exception:) }
           end
 
           # @!method collection_of_attributes

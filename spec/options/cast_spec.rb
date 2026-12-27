@@ -298,6 +298,81 @@ RSpec.describe "The cast option" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  describe "of an object of a service whose `==` fails" do
+    let(:contract) { build_contract(response: proc { string :age, cast: :integer }) }
+
+    def respond_with(error)
+      contract.respond({ age: Class.new { define_method(:==) { |_other| raise error } }.new })
+    end
+
+    def raise_breakdown(error)
+      text = "TestTreaty, version 1: Checking the data raised #{error}"
+
+      raise_with_status(Treaty::Exceptions::Execution, 500, text)
+    end
+
+    it "is a breakdown if the exception has a status" do
+      expect { respond_with(ActiveRecord::RecordNotFound.new("No age")) }
+        .to raise_breakdown("ActiveRecord::RecordNotFound (No age)").without_cause
+    end
+
+    it "is a breakdown if the exception has no status" do
+      expect { respond_with(RuntimeError.new("No age")) }
+        .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No age")
+    end
+  end
+
+  describe "of a date whose conversion fails with an exception that has a status" do
+    def build_date(&iso8601)
+      Class.new(Date) { define_method(:iso8601, &iso8601) }.new(2025, 1, 15)
+    end
+
+    it "is a breakdown without a cause in a response" do
+      day = build_date { raise ActiveRecord::RecordNotFound, "No calendar" }
+      contract = build_contract(response: proc { date :day, cast: { to: :string, message: "Wrong day" } })
+
+      expect { contract.respond({ day: }) }.to raise_with_status(
+        Treaty::Exceptions::Execution,
+        500,
+        "TestTreaty, version 1: Checking the data raised ActiveRecord::RecordNotFound (No calendar)"
+      ).without_cause
+    end
+
+    it "is a breakdown without a cause in a response if only the cause of the exception has a status" do
+      day = build_date do
+        raise ActiveRecord::RecordNotFound, "No calendar"
+      rescue ActiveRecord::RecordNotFound
+        raise "Calendar is closed"
+      end
+      contract = build_contract(response: proc { date :day, cast: :string })
+
+      expect { contract.respond({ day: }) }.to raise_with_status(
+        Treaty::Exceptions::Execution,
+        500,
+        "TestTreaty, version 1: Checking the data raised RuntimeError (Calendar is closed)"
+      ).without_cause
+    end
+
+    it "is a refusal with this status in a request if `computed:` returned the date" do
+      day = build_date { raise ActiveRecord::RecordNotFound, "No calendar" }
+      contract = build_contract(request: proc { date :day, computed: -> { day }, cast: :string })
+
+      expect { contract.request({}) }
+        .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
+        .caused_by(ActiveRecord::RecordNotFound, "No calendar")
+    end
+  end
+
+  it "rejects what the client sent with its own text if the application gives ArgumentError a status" do
+    allow(ActionDispatch::ExceptionWrapper).to receive(:rescue_responses).and_return(
+      ActionDispatch::ExceptionWrapper.rescue_responses.merge("ArgumentError" => :bad_request)
+    )
+    contract = build_contract(request: proc { string :age, cast: { to: :integer, message: "Enter a number" } })
+
+    expect { contract.request({ age: "ten" }) }
+      .to raise_with_status(Treaty::Exceptions::Validation, 422, "Enter a number")
+  end
+
   describe "with a message" do
     it_behaves_like "an option on every level", :string, { cast: { to: :integer, message: "Enter a number" } },
                     rejects: ["ten"], message: "Enter a number"

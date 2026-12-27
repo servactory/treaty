@@ -164,13 +164,13 @@ module Treaty
             def validate_object!(value, scope)
               expected = object_class
               return if scope.object?(value) && (expected.nil? || value.is_a?(expected))
-              return mismatch!(value, scope) if expected.nil? || expected == Hash
+              return mismatch!(value, scope) if expected_type == :object
 
               reject!(
                 scope,
                 "treaty.attributes.validators.type.mismatch.object_class",
                 value:,
-                expected_type: expected,
+                expected_type:,
                 actual_type: value.class
               )
             end
@@ -180,14 +180,18 @@ module Treaty
                 scope,
                 "treaty.attributes.validators.type.mismatch.#{@attribute_type}",
                 value:,
-                expected_type: @attribute_type,
+                expected_type:,
                 actual_type: value.class
               )
             end
 
+            def expected_type
+              object_class.nil? || object_class == Hash ? @attribute_type : object_class
+            end
+
             # In a text any hash is a `Hash`, but the class from `type:` is named exactly: its subclass is expected.
             def texts_of(details)
-              { **super, expected_type: ->(*) { details.fetch(:expected_type).to_s } }
+              { **super, expected_type: ->(*) { expected_type.to_s } }
             end
           end
         end

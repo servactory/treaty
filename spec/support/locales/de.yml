@@ -6,12 +6,15 @@ de:
           blank: "Das Feld '%{attribute}' fehlt"
         format:
           mismatch: "'%{value}' passt nicht zum Format %{format_name}"
+        inclusion:
+          not_included: "'%{attribute}' ist nicht %{allowed_values}"
         type:
           mismatch:
+            integer: "'%{field}' ist kein Integer"
             string: "'%{value}' ist kein String"
       modifiers:
         cast:
           conversion_error: "'%{value}' passt nicht zu %{to}"
-    response:
-      data:
-        field_error: "%{treaty}, version %{version}: Attribut '%{attribute}' ist nicht lesbar, %{class_name}#%{field}: %{exception}"
+    execution:
+      data_error: "%{treaty}, version %{version}: Daten nicht lesbar: %{exception}"
+      request_rejected: "Abgelehnt: %{reason}"

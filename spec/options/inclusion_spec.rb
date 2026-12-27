@@ -75,20 +75,20 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
       contract.respond({ country: })
     end
 
-    def raise_failure_of(method, error)
-      text = "TestTreaty, version 1: Attribute 'country' cannot be read, Country##{method} raised #{error}"
+    def raise_breakdown(error)
+      text = "TestTreaty, version 1: Checking the data raised #{error}"
 
       raise_with_status(Treaty::Exceptions::Execution, 500, text)
     end
 
     it "is a breakdown if `to_s` raises an exception with a status" do
       expect { respond_with { def to_s = raise(ActiveRecord::RecordNotFound, "No country") } }
-        .to raise_failure_of("to_s", "ActiveRecord::RecordNotFound (No country)").without_cause
+        .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause
     end
 
     it "is a breakdown if `to_s` raises any other exception" do
       expect { respond_with { def to_s = raise("No country") } }
-        .to raise_failure_of("to_s", "RuntimeError").caused_by(RuntimeError, "No country")
+        .to raise_breakdown("RuntimeError").caused_by(RuntimeError, "No country")
     end
 
     it "is a breakdown if `==` raises an exception with a status" do
@@ -98,7 +98,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
           def to_hash = { code: }
           def ==(_other) = raise(ActiveRecord::RecordNotFound, "No country")
         end
-      end.to raise_failure_of("==", "ActiveRecord::RecordNotFound (No country)").without_cause
+      end.to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause
     end
   end
 
@@ -126,7 +126,7 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
       end
 
       it "is a breakdown if the exception has no status" do
-        text = "TestTreaty, version 1: Attribute 'post.country' cannot be read, Hash#to_s raised RuntimeError"
+        text = "TestTreaty, version 1: Checking the data raised RuntimeError"
 
         expect { request_with(option, RuntimeError.new("No country")) }
           .to raise_with_status(Treaty::Exceptions::Execution, 500, text)

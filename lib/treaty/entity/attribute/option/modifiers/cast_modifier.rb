@@ -31,6 +31,11 @@ module Treaty
           # in a request with {Exceptions::Validation}, in a response and for a result of `computed:` with
           # {Exceptions::Execution}. The original exception is in `cause`.
           #
+          # A date or a time that the service or `computed:` returned can be of a class of the application, whose method
+          # fails with an exception that has a status in Rails. The value is not to blame then, and `message:` is not
+          # used: a response raises {Exceptions::Execution} without a `cause`, a request {Exceptions::Rejection} with
+          # that status.
+          #
           # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
           # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast
           # as an `integer`. So is any other number: `7.6` gives the integer `7`. An object of a class that is not in
@@ -171,11 +176,16 @@ module Treaty
             # @param scope [Validation::Scope]
             # @return [Object, nil] the converted value, `nil` for `nil`
             # @raise [Exceptions::Base] if the value cannot be converted
+            # @raise [StandardError] the exception of a method of the value if it has a status in Rails and the client
+            #   did not send the value
             def transform_value(value, scope)
               return value if value.nil?
 
               conversion_for(value).call(value:)
             rescue StandardError => e
+              # An application can give a status to `ArgumentError` too, and what the client sent raises it here.
+              raise if !scope.fault.client? && Treaty::Boundary.rejection_in_chain?(e)
+
               reject_conversion!(scope, value, e)
             end
 

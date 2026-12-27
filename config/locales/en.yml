@@ -145,6 +145,7 @@ en:
       executor_invalid_type: "Invalid executor type: %{type}. Expected Proc, Class, Module, String, Symbol, or a Hash with one service and its method name as a Symbol"
       method_not_found: "%{treaty}, version %{version}: Method '%{method}' not found in class '%{class_name}'"
       service_error: "%{treaty}, version %{version}: Service raised %{exception}"
+      data_error: "%{treaty}, version %{version}: Checking the data raised %{exception}"
       request_rejected: "Request rejected: %{reason}"
 
     controller:

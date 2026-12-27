@@ -92,7 +92,7 @@ A service, a source of `provide` and a lambda of a contract can refuse a request
 | `fail!(message: "Already paid")` in a service of Servactory | `Failure`, 422 | `Already paid` |
 | `raise Treaty::Exceptions::Failure, "Already paid"` | `Failure`, 422 | `Already paid` |
 | An exception that has a status in Rails, such as `ActiveRecord::RecordNotFound` | `Rejection` with this status | `Request rejected: Not Found` |
-| Anything else | `Execution`, 500 | No message |
+| Any other `StandardError` | `Execution`, 500 | No message |
 
 `Failure` is for a text that the client should read. For example, a failed validation of a model is only `Request rejected: Unprocessable Content`. To pass its messages on, raise a `Failure` with them:
 
@@ -162,7 +162,7 @@ end
 
 ### After the service has answered
 
-Once the service has returned, a request cannot be refused any more. An answer that does not match `response` is an `Execution`, and so is any exception in a lambda of `response` or in a method of an object that the service returned, `RecordNotFound` and `Failure` too. The client has sent a correct request, and the service may already have changed the data.
+Once the service has returned, a request cannot be refused any more. An answer that does not match `response` is an `Execution`, and so is any `StandardError` in a lambda of `response` or in a method of an object that the service returned, `RecordNotFound` and `Failure` too. The client has sent a correct request, and the service may already have changed the data.
 
 ### A service that calls another contract
 
@@ -190,21 +190,29 @@ An exception that has a status keeps it in `request`, unless the option has a `m
 
 | What has happened | In the log | In `Rails.error` |
 |---|---|---|
-| `Definition`, `Execution` | Rails writes the exception and its `cause` | Yes |
+| `Definition`, `Execution` | Rails writes the exception and its `cause`, if there is one | Yes |
 | `Rejection` from an exception of your code, a failed `transform:` or `computed:` with a `message:` | One line of the level `info` with the class, the text and the place | No |
 | Any other refusal: wrong data, a version, `Failure` | Treaty writes nothing | No |
 | `message:` fails | One line of the level `error` | Yes, with `handled: true` |
 
 The rows about refusals assume a handler for `Rejection`. Without one Rails writes every refusal to the log like any other exception, and where code reloading is on, as in development, it reports the refusal to `Rails.error` too.
 
-The original exception is in `cause`:
+Usually the original exception is in `cause`:
 
 ```text
 Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised KeyError)
 Caused by: KeyError (key not found: :id)
 ```
 
-If an `Execution` comes from an exception with a status, as in a lambda of `response`, it has no `cause`: `rescue_from` looks at `cause` as well and would take a failure for a refusal. The class and the text are then in the message: `Posts::ShowTreaty, version 1, response: Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find User)`.
+Rails 7.2 writes `Causes:` in place of `Caused by`. Rails 7.1 does not write the `cause`: there take it from the exception that `Rails.error` gets.
+
+An `Execution` has no `cause` if a refusal, `fail!` of Servactory or an exception with a status has led to it, as in a lambda of `response` or in a service that rescues such an exception and raises its own. `rescue_from` looks at `cause` as well and would take the failure for a refusal. The message then names every exception with its text, the last one raised first, and ends with the place in your code where that one comes from:
+
+```text
+Treaty::Exceptions::Execution (Posts::ShowTreaty, version 1: Service raised SyncError (closed) <- ActiveRecord::RecordNotFound (No calendar), app/services/sync.rb:7:in 'Sync.call'):
+```
+
+`<-` means "caused by", here and in the lines that Treaty itself writes to the log. Rails writes no lines of the stack under such a message. The whole stack is in the `backtrace` of the exception that `Rails.error` gets.
 
 The line of the level `info` explains what the client does not see:
 
@@ -238,7 +246,7 @@ The second group is in the log, and the client gets 500:
 | `Posts::IndexTreaty, version 1: Service must return a Hash or an object with fields, got Array` | The service returns a list without a name | Return `{ posts: posts }` and declare `array :posts` |
 | ``Posts::ShowTreaty, version 1: Executor `POSTS` must be a Proc, Class or Module, got: Hash`` | The string in `delegate_to` is the name of a constant that is not a service | Correct the name |
 | `Inventory item 'user' not found. Available items: current_user` | The service asks for a name that the controller does not provide | Add `provide :user`, or correct the name in the service |
-| `Posts::ShowTreaty, version 1: Checking the data raised NoMethodError` | A method of an object that the service or a lambda returned has failed. Treaty calls some itself, such as `==` and `to_s` | Find the method by `Caused by` and correct it. For example, `==` has to accept an object of any class: `other.is_a?(Money) && cents == other.cents` |
+| `Posts::ShowTreaty, version 1: Checking the data raised NoMethodError` | A method of an object that the service or a lambda returned has failed. Treaty calls some itself, such as `==` and `to_s` | Find the method by `Caused by` or, if there is no such line, by the place at the end of the message, and correct it. For example, `==` has to accept an object of any class: `other.is_a?(Money) && cents == other.cents` |
 | `Conditional evaluation failed for attribute 'published_at'` with `NoMethodError` in `Caused by` | The lambda calls a method of an optional attribute that was not sent | Use `&.` in the lambda: `status&.downcase` |
 | `Translation missing: de.treaty.…` | There is no text in this language | See [Translate the messages](#translate-the-messages) |
 
@@ -263,7 +271,7 @@ The same way you change an English text: define its key under `en:`.
 
 The text about a value that an option has rejected can also use the arguments of this option from the [table](./options.md#your-own-messages), such as `%{value}` or `%{format_name}`. `%{attribute}` is the whole path here. With `%{value}` the client sees what was sent.
 
-Any other name in `%{…}` is an error, and the client gets 500 instead of the text. For a text about an attribute the message is `Posts::CreateTreaty, version 1: Checking the data raised I18n::MissingInterpolationArgument`, and `Caused by` shows the name and the text.
+Any other name in `%{…}` is an error, and the client gets 500 instead of the text. For a text about an attribute the message is `Posts::CreateTreaty, version 1: Checking the data raised I18n::MissingInterpolationArgument`. For a name that I18n keeps for itself, such as `%{format}` in place of `%{format_name}`, the class is `I18n::ReservedInterpolationKey`. `Caused by` shows the name and the text.
 
 Treaty has only English texts. If a key has no translation, the message is `Translation missing: de.treaty.…`, also in the errors for you. An application without English has to translate the whole file. If English is among its languages, it can take the place of what is missing:
 

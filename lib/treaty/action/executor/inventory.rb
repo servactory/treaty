@@ -62,12 +62,13 @@ module Treaty
         end
 
         def raise_item_not_found!(name)
-          raise Treaty::Exceptions::Execution,
-                I18n.t(
-                  "treaty.executor.inventory.item_not_found",
-                  name: name.name,
-                  available: @inventory.names.join(", ")
-                )
+          Treaty::Boundary.break! do
+            I18n.t(
+              "treaty.executor.inventory.item_not_found",
+              name: name.name,
+              available: @inventory.names.join(", ")
+            )
+          end
         end
       end
     end

@@ -95,14 +95,13 @@ module Treaty
           fields = scope.fields
           return unless fields.is_a?(Reader)
 
-          raise Treaty::Exceptions::Execution,
-                I18n.t(
-                  "treaty.response.data.field_not_found",
-                  **contract,
-                  attribute: scope.path_to(name),
-                  class_name: fields.class_name,
-                  field: name.to_s
-                )
+          Treaty::Boundary.break! do
+            I18n.t(
+              "treaty.response.data.field_not_found",
+              **contract,
+              attribute: scope.path_to(name), class_name: fields.class_name, field: name.to_s
+            )
+          end
         end
 
         # An object shows lambdas only its declared fields, a hash everything.
@@ -135,8 +134,9 @@ module Treaty
           data = object_of(returned)
           return data if object?(data)
 
-          raise Treaty::Exceptions::Execution,
-                I18n.t("treaty.response.data.invalid_type", **contract, type: returned.class.to_s)
+          Treaty::Boundary.break! do
+            I18n.t("treaty.response.data.invalid_type", **contract, type: returned.class.to_s)
+          end
         end
 
         def wrapper?(result)

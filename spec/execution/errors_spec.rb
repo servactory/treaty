@@ -117,6 +117,19 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
     end
   end
 
+  it "is Execution without a cause that names the whole chain if an exception with a status has led to it" do
+    stub_const("SyncError", Class.new(StandardError))
+    service = lambda do |**|
+      raise ActiveRecord::RecordNotFound, "No calendar"
+    rescue ActiveRecord::RecordNotFound
+      raise SyncError, "closed"
+    end
+
+    expect { call(service) }.to raise_execution(
+      "TestTreaty, version 1: Service raised SyncError (closed), caused by ActiveRecord::RecordNotFound (No calendar)"
+    ).without_cause
+  end
+
   it "is Execution if the controller has no method for provide" do
     service = ExecutorCatalog.build(:class) { |_params, inventory| inventory.posts }
 

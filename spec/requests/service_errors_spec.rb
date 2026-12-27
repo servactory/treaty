@@ -260,7 +260,9 @@ RSpec.describe "An answer when the application code fails" do
     request_note(service)
 
     expect_breakdown(
-      Treaty::Exceptions::Execution, "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection)"
+      Treaty::Exceptions::Execution,
+      "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection), " \
+      "caused by ActiveRecord::RecordNotFound (Couldn't find Post)"
     )
   end
 

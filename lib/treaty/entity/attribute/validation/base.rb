@@ -30,10 +30,12 @@ module Treaty
 
           # Comparing a value, converting it or showing it in a text calls its methods. What the service or a lambda
           # returned can be an object of the application, and any of its methods can fail. All such failures go through
-          # {Boundary} here, and so does a mistake in Treaty itself or in a translation of its texts.
+          # {Boundary} here, and so does a mistake in Treaty itself or in a translation of a text about an attribute.
+          # A mistake in a translation of the texts that {Boundary} itself needs here, `data_error`, `caused_by` and
+          # `request_rejected` of `treaty.execution`, comes out as it is.
           #
           # @return [Hash{Symbol => Object}] a new hash with the declared attributes only
-          # @raise [Exceptions::Base] for any `StandardError`
+          # @raise [Exceptions::Base] if the data do not match the attributes or anything fails while they are checked
           def validate!
             result
           rescue StandardError => e

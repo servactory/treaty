@@ -29,17 +29,20 @@ module Treaty
           # `nil` stays `nil`. An empty string sent for a `string` counts as `nil`, unless the cast is to `string`:
           # an optional attribute is then `nil` or its `default:`. Any other value that cannot be converted is rejected:
           # in a request with {Exceptions::Validation}, in a response and for a result of `computed:` with
-          # {Exceptions::Execution}. The original exception is in `cause`.
+          # {Exceptions::Execution}. The original exception is in `cause`, except where {Exceptions::Execution} says
+          # that it has none.
           #
-          # A date or a time that the service or `computed:` returned can be of a class of the application, whose method
-          # fails with an exception that has a status in Rails. The value is not to blame then, and `message:` is not
-          # used: a response raises {Exceptions::Execution} without a `cause`, a request {Exceptions::Rejection} with
-          # that status.
+          # A conversion of a date or a time fails only if the value is of a class of the application, whose own method
+          # fails. The value is not to blame then, and `message:` is not used, unless `transform:` made the value of
+          # what the client sent. In a response any exception of the method raises {Exceptions::Execution}. In
+          # a request `fail!` of Servactory raises {Exceptions::Failure}, an exception that has a status in Rails
+          # {Exceptions::Rejection} with that status, and any other {Exceptions::Execution}.
           #
           # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
           # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast
           # as an `integer`. So is any other number: `7.6` gives the integer `7`. An object of a class that is not in
-          # the list above, such as a model, an array or a symbol, is rejected, and its methods are not called.
+          # the list above, such as a model, an array or a symbol, is rejected, whatever methods it has for
+          # a conversion, such as `to_i` or `to_s`.
           #
           # @example
           #   string :starts_on, cast: :date
@@ -98,6 +101,9 @@ module Treaty
               }
             }.each_value(&:freeze).freeze
             private_constant :CONVERSIONS
+
+            MOMENTS = %i[date time datetime].freeze
+            private_constant :MOMENTS
 
             class << self
               # @return [Symbol]
@@ -176,15 +182,17 @@ module Treaty
             # @param scope [Validation::Scope]
             # @return [Object, nil] the converted value, `nil` for `nil`
             # @raise [Exceptions::Base] if the value cannot be converted
-            # @raise [StandardError] the exception of a method of the value if it has a status in Rails and the client
-            #   did not send the value
+            # @raise [StandardError] what a method of a date or a time raises if the client did not send the value.
+            #   {Validation::Base#validate!} passes it through {Boundary}.
             def transform_value(value, scope)
               return value if value.nil?
 
-              conversion_for(value).call(value:)
+              type = type_of(value)
+              conversion_for(value, type).call(value:)
             rescue StandardError => e
-              # An application can give a status to `ArgumentError` too, and what the client sent raises it here.
-              raise if !scope.fault.client? && Treaty::Boundary.rejection_in_chain?(e)
+              # The class of the exception tells nothing: an application can give a status to `ArgumentError` too, which
+              # `Integer("ten")` raises.
+              raise unless scope.fault.client? || unreadable?(type)
 
               reject_conversion!(scope, value, e)
             end
@@ -209,6 +217,7 @@ module Treaty
               reject!(
                 scope,
                 "treaty.attributes.modifiers.cast.conversion_error",
+                cause: error,
                 value:,
                 from: @attribute_type,
                 to: option_value,
@@ -216,8 +225,16 @@ module Treaty
               )
             end
 
-            def conversion_for(value)
-              conversion = CONVERSIONS.dig(type_of(value), option_value)
+            # Whether a value of this type can have no counterpart in the target type. The type is `nil` if a method of
+            # the value has failed before it became known.
+            def unreadable?(type)
+              return false if type.nil?
+
+              !MOMENTS.include?(type) || !conversion_supported?(type, option_value)
+            end
+
+            def conversion_for(value, type)
+              conversion = CONVERSIONS.dig(type, option_value)
               return conversion if conversion
 
               # The class stands in place of the value, since `to_s` of an unknown object may do anything.
@@ -235,7 +252,7 @@ module Treaty
               return @attribute_type if Validators::TypeValidator.match?(@attribute_type, value)
               return :integer if value.is_a?(Numeric)
 
-              ALLOWED_CAST_TYPES.find { |type| Validators::TypeValidator.match?(type, value) }
+              ALLOWED_CAST_TYPES.find { |type| Validators::TypeValidator.match?(type, value) } || :unknown
             end
 
             def conversion_supported?(from_type, to_type)

@@ -43,13 +43,18 @@ module Treaty
             I18n.t(@wrapper, **@validation.contract, message:)
           end
 
-          # Called inside `rescue`, it keeps the rescued exception as `cause`.
+          # A rejection of what the client sent always keeps the rescued exception as `cause`. Whether any other error
+          # keeps it, {Boundary.break!} decides.
           #
           # @param message [String]
+          # @param error [Exception, nil] the rescued exception. It has to be passed: without it there is no `cause`,
+          #   even inside `rescue`.
           # @return [void] never returns
           # @raise [Exceptions::Base] always
-          def reject!(message)
-            raise @exception, text(message)
+          def reject!(message, error = nil)
+            raise @exception, text(message), cause: error if client?
+
+            Treaty::Boundary.break!(error, as: @exception) { text(message) }
           end
         end
       end

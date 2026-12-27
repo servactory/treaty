@@ -17,9 +17,12 @@ module Treaty
     #   accept
     # - the service read a name from `inventory` that the controller does not provide
     #
-    # `rescue_from` looks through the chain of `cause` as well. If the chain holds a {Rejection} or an exception with
-    # a status in Rails, such as `ActiveRecord::RecordNotFound` raised while the response is being read, there is no
-    # `cause`: the class and the text are in the message, and the backtrace is the original one.
+    # `rescue_from` looks through the chain of `cause` as well. If the chain holds a {Rejection}, `fail!` of Servactory
+    # or an exception with a status in Rails, such as `ActiveRecord::RecordNotFound` raised while the response is being
+    # read, there is no `cause`. The message then names every exception of the chain with its text, and the backtrace
+    # is the original one: `Service raised SyncError (closed), caused by ActiveRecord::RecordNotFound (No calendar)`.
+    # If no exception has led to the error, there is no `cause` either, even when the contract is called inside
+    # a `rescue`.
     #
     # Do not rescue it: Rails answers 500 without the message, logs it and reports it to `Rails.error`. To refuse
     # a request from a service, raise {Failure}. A service that does not exist is another error, see

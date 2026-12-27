@@ -11,8 +11,9 @@ module Treaty
   #   what the client sent to the outer contract was correct
   #
   # `rescue_from` and error trackers look through the whole chain of `cause`. An {Exceptions::Execution} therefore
-  # has no `cause` if the chain holds a rejection or an exception with a status: a breakdown would be handled as
-  # a rejection. The class and the text of the error are in the message instead, and the backtrace is kept.
+  # has no `cause` if the chain holds a refusal, `fail!` of Servactory included, or an exception with a status:
+  # a breakdown would be handled as a refusal. The message then names every exception of the chain with its text, and
+  # the backtrace is kept. {.break!} is the only place that knows this rule.
   #
   # Exceptions other than `StandardError` pass through.
   #
@@ -36,8 +37,8 @@ module Treaty
       # Runs the block and returns its result.
       #
       # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution}. `exception` is
-      #   the name of the class, together with the text of the error if that is not in `cause`. `error` is
-      #   the text of the error. Called only if the block fails.
+      #   the name of the class or, if there is no `cause`, the whole chain with its texts. `error` is the text of
+      #   the error. Called only if the block fails.
       # @param refusal [Boolean] `false` once the service has answered: the client cannot fix anything any more,
       #   so every rejection becomes {Exceptions::Execution}
       # @param refuse [Proc, nil] `->(error, status)` returns the text of {Exceptions::Validation} if the client has
@@ -52,7 +53,23 @@ module Treaty
         raise error if passes?(error, refusal)
 
         reject!(error, message, refuse) if refusal
-        break!(error, message)
+        break!(error, &message)
+      end
+
+      # Raises a breakdown, an error that the client cannot fix. Ruby would take `cause` from any `rescue` around
+      # the call of the contract, so it is always given here.
+      #
+      # @param error [Exception, nil] the rescued exception, `nil` if Treaty itself has found the mistake
+      # @param as [Class] {Exceptions::Execution} or {Exceptions::Definition}
+      # @yield returns the text. With an error it gets the same arguments as `message` of {.call}. If the text does not
+      #   show `exception` and there is no `cause`, the chain is added to its end.
+      # @return [void] never returns
+      # @raise [Exceptions::Base] always
+      def break!(error = nil, as: Exceptions::Execution, &message)
+        raise as, yield, cause: nil if error.nil?
+        raise as, full_text_for(error, message), error.backtrace, cause: nil if refusal_in_chain?(error)
+
+        raise as, yield(exception: error.class.to_s, error: error.message), cause: error
       end
 
       # Records an error that does not change the answer, such as a failed `message:`.
@@ -65,18 +82,14 @@ module Treaty
         Rails.error.report(error, handled: true)
       end
 
-      # Tells whether the exception can be the `cause` of an {Exceptions::Execution}: it cannot if this is `true`.
-      #
-      # @param error [Exception, nil]
-      # @return [Boolean] whether the exception or anything in its chain of `cause` is a rejection or has a status
-      #   in Rails
-      def rejection_in_chain?(error)
+      private
+
+      def refusal_in_chain?(error)
         return false if error.nil?
 
-        error.is_a?(Exceptions::Rejection) || status?(error) || rejection_in_chain?(error.cause)
+        error.is_a?(Exceptions::Rejection) || servactory_failure?(error) || status?(error) ||
+          refusal_in_chain?(error.cause)
       end
-
-      private
 
       # Servactory turns any exception inside `wrap_in`, any exception listed in `fail_on!` and a misspelled output
       # into `fail!`. It is a refusal only if the author of the service gave it a text.
@@ -122,14 +135,6 @@ module Treaty
         Exceptions::Rejection.new(rejection_text_for(error)) if status
       end
 
-      def break!(error, message)
-        if rejection_in_chain?(error)
-          raise Exceptions::Execution, full_text_for(error, message), error.backtrace, cause: nil
-        end
-
-        raise Exceptions::Execution, message.call(exception: error.class.to_s, error: error.message), cause: error
-      end
-
       def status?(error)
         ActionDispatch::ExceptionWrapper.rescue_responses.key?(error.class.name)
       end
@@ -144,10 +149,17 @@ module Treaty
       end
 
       def full_text_for(error, message)
-        exception = "#{error.class} (#{error.message})"
+        exception = chain_of(error)
         text = message.call(exception:, error: error.message)
 
         text.include?(exception) ? text : "#{text}. #{exception}"
+      end
+
+      def chain_of(error)
+        exception = "#{error.class} (#{error.message})"
+        return exception if error.cause.nil?
+
+        I18n.t("treaty.execution.caused_by", exception:, cause: chain_of(error.cause))
       end
 
       def line_for(error, message)

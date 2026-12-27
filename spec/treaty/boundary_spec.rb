@@ -95,10 +95,10 @@ RSpec.describe Treaty::Boundary do
       context "when the service has already answered" do
         subject(:result) { outcome(refusal: false) { service.call! } }
 
-        it "is an Execution" do
+        it "is an Execution without a cause" do
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised ApplicationService::Exceptions::Failure",
-            cause: a_kind_of(Servactory::Exceptions::Failure)
+            message: "Posts::ShowTreaty, version 2: Service raised ApplicationService::Exceptions::Failure (Sold out)",
+            cause: nil
           )
         end
 
@@ -205,6 +205,18 @@ RSpec.describe Treaty::Boundary do
       expect(log.string).to end_with("(Couldn't find Post with 'id'=7), app/services/show.rb:7:in 'call'\n")
     end
 
+    it "names in the log what the exception was caused by" do
+      outcome do
+        raise "No connection"
+      rescue RuntimeError
+        raise missing
+      end
+
+      expect(log.string).to include(
+        "raised ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7), caused by RuntimeError (No connection), "
+      )
+    end
+
     it "adds the exception to a text that does not name it" do
       result = begin
         described_class.call(->(**) { "Computed failed for attribute 'author'" }, refusal: false) { raise missing }
@@ -280,20 +292,21 @@ RSpec.describe Treaty::Boundary do
 
         it "has no cause if the error itself was caused by one with a status" do
           result = outcome(refusal:) do
-            raise ActiveRecord::RecordNotFound
+            raise ActiveRecord::RecordNotFound, "No post"
           rescue ActiveRecord::RecordNotFound
             raise error
           end
 
           expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)",
+            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret), " \
+                     "caused by ActiveRecord::RecordNotFound (No post)",
             cause: nil
           )
         end
 
         it "has no cause if an exception with a status is deeper in the chain" do
           result = outcome(refusal:) do
-            raise ActiveRecord::RecordNotFound
+            raise ActiveRecord::RecordNotFound, "No post"
           rescue ActiveRecord::RecordNotFound
             begin
               raise "No connection"
@@ -302,7 +315,11 @@ RSpec.describe Treaty::Boundary do
             end
           end
 
-          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil)
+          expect(result).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+            message: "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret), " \
+                     "caused by RuntimeError (No connection), caused by ActiveRecord::RecordNotFound (No post)",
+            cause: nil
+          )
         end
 
         it "keeps the error in cause if it was caused by a breakdown of a nested contract" do

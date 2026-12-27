@@ -139,14 +139,14 @@ module Treaty
           end
 
           # Raises the error of the option with the text from `message:` or, without one, with the usual text.
-          # Called inside `rescue`, it keeps the rescued exception as `cause`.
           #
           # @param scope [Validation::Scope]
           # @param key [String] the key of the usual text in the locale file
+          # @param cause [Exception, nil] the rescued exception, see {Validation::Fault#reject!}
           # @param details [Hash] what `message:` and the usual text can use besides `attribute`
           # @raise [Exceptions::Base] what {Validation::Fault} of the place says
-          def reject!(scope, key, **details)
-            scope.fault.reject!(rejection_text(scope, key, details))
+          def reject!(scope, key, cause: nil, **details)
+            scope.fault.reject!(rejection_text(scope, key, details), cause)
           end
 
           # Runs the lambda of the option through {Boundary}.

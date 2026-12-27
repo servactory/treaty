@@ -13,117 +13,118 @@
 </div>
 
 > [!WARNING]
-> **Development Status**: Treaty is in the 0.x series, and until 1.0 a minor version (0.x) may contain breaking changes. Pin the minor version in your Gemfile: `gem "treaty", "~> 0.20.0"` accepts 0.20.1 but not 0.21.0.
+> **Development Status**: Treaty is under active development, and breaking changes may occur between minor versions (0.x). We recommend pinning the minor version in your Gemfile (e.g., `gem "treaty", "~> 0.20.0"`) until the 1.0 release.
 
 ## 📚 Documentation
 
-- [Contracts](./docs/contracts.md) - what a contract consists of, how it is connected to a controller, what the service receives and returns
-- [Attributes](./docs/attributes.md) - types, required and optional attributes, objects, arrays, entities, models in a response
-- [Options](./docs/options.md) - `in`, `format`, `cast`, `transform`, `computed`, `default`, `as`, `if`, `unless` and your own error messages
-- [Versioning](./docs/versioning.md) - where the version comes from, how to release a second version and switch off the first
-- [Errors](./docs/errors.md) - what to rescue, statuses, what a message means, translations
-- [Recipes](./docs/recipes.md) - complete solutions with requests and responses
+Guides and reference are in [docs](./docs/README.md):
+
+- [Contracts](./docs/contracts.md) - Requests, responses, services and controllers
+- [Attributes](./docs/attributes.md) - Types, nested data and entities
+- [Options](./docs/options.md) - Checks and transformations of values
+- [Versioning](./docs/versioning.md) - Choosing, adding and removing versions
+- [Errors](./docs/errors.md) - Exceptions, statuses and translations
+- [Recipes](./docs/recipes.md) - Complete solutions for common tasks
 
 ## 💡 Why Treaty?
 
-A contract is a Ruby class that describes one action of an API. It gives you:
+Treaty provides contracts for versioned APIs in Ruby on Rails:
 
-- **Checks on both sides** - a request that does not match the contract is rejected before your service runs. An answer that does not match raises an error instead of reaching the client. Fields you have not declared are dropped in both directions.
-- **Versions** - an action can have several versions side by side, each with its own request, response and service.
-- **Data transformation** - `cast:`, `default:`, `as:` and other options convert, fill in and rename values, so the service gets a `Date` instead of `"2025-01-15"`.
-- **Controller data for services** - `provide :current_user` hands the service what only the controller knows. It is computed when the service first asks for it.
-- **Deprecation** - `deprecated` switches a version off, at once or on a condition such as a date. Its clients get 410 with an explanation.
+- **Strict Types** - Enforce strict type checking for request and response data
+- **API Versioning** - Manage multiple concurrent API versions
+- **Unified Architecture** - Request blocks, response blocks, and Entity classes share the same validation system
+- **Entity Classes** - Define reusable sets of attributes
+- **Built-in Validation** - Validate incoming requests and outgoing responses automatically
+- **Data Transformation** - Change values with `cast:`, `transform:`, `computed:`, `default:` and `as:`
+- **Inventory System** - Pass controller-specific data to services
+- **Deprecation Management** - Switch versions off, always or on a condition
+- **Internationalization** - Translate error messages with I18n
 
 ## 🚀 Quick Start
 
-This example adds `POST /posts` to an application whose controllers inherit from `ActionController::API`. With `ActionController::Base`, Rails rejects the request below because it has no CSRF token. The example needs no database.
+### Installation
 
-### Install
-
-Treaty requires Ruby 3.3 or later and Rails 7.1 or later. Add it to your Gemfile and run `bundle install`:
+Add Treaty to your Gemfile:
 
 ```ruby
-gem "treaty", "~> 0.20.0"
+gem "treaty"
 ```
 
-### Describe the action
+Run:
 
-All contracts of the application inherit from one class:
+```bash
+bundle install
+```
+
+### Define Treaty
+
+Create a base class in `app/treaties/application_treaty.rb`:
 
 ```ruby
-# app/treaties/application_treaty.rb
 class ApplicationTreaty < Treaty::Action::Base
 end
 ```
 
-The contract says what the client sends, what it gets back and which service does the work:
+Create your first API contract in `app/treaties/posts/create_treaty.rb`:
 
 ```ruby
-# app/treaties/posts/create_treaty.rb
-class Posts::CreateTreaty < ApplicationTreaty
-  version 1, default: true do
-    request do
-      object :post do
-        string :title
-        string :content
-        string :summary, :optional
+module Posts
+  class CreateTreaty < ApplicationTreaty
+    version 1, default: true do
+      request do
+        object :post do
+          string :title
+          string :content
+          string :summary, :optional
+        end
       end
-    end
 
-    response 201 do
-      object :post do
-        string :id
-        string :title
-        string :content
-        string :summary
-        time :created_at
+      response 201 do
+        object :post do
+          string :id
+          string :title
+          string :content
+          string :summary
+          time :created_at
+        end
       end
-    end
 
-    delegate_to Posts::CreateService
+      delegate_to Posts::CreateService
+    end
   end
 end
 ```
 
-Attributes of a request are required unless marked `:optional`. Attributes of a response are optional: if the service leaves one out, the client gets `null`.
-
-### Write the service
-
-The service receives the checked data in `params:`, with symbols for keys, and returns a hash in the shape of `response`:
+Create the service in `app/services/posts/create_service.rb`:
 
 ```ruby
-# app/services/posts/create_service.rb
-class Posts::CreateService
-  def self.call(params:)
-    { post: { id: SecureRandom.uuid, created_at: Time.current, **params[:post] } }
+module Posts
+  class CreateService
+    def self.call(params:)
+      { post: { id: SecureRandom.uuid, created_at: Time.current, **params[:post] } }
+    end
   end
 end
 ```
 
-It can return a model too: `{ post: Post.create!(params[:post]) }`. Treaty reads the declared attributes from the record, so the record must have all of them: without a column `summary` the answer is 500, not `null`. A numeric `id` is declared as `integer :id`.
+### Use in Controller
 
-### Connect the controller
-
-`treaty :create` defines the action `create` and finds `Posts::CreateTreaty` by the name of the controller:
+Define the treaty in your controller `app/controllers/posts_controller.rb`:
 
 ```ruby
-# app/controllers/posts_controller.rb
 class PostsController < ApplicationController
+  # Treaty automatically:
+  # 1. Validates incoming parameters according to request definition
+  # 2. Calls Posts::CreateService with validated data
+  # 3. Validates service response according to response definition
+  # 4. Returns transformed data to client
   treaty :create
 end
 ```
 
-```ruby
-# config/routes.rb
-Rails.application.routes.draw do
-  resources :posts, only: :create
-end
-```
-
-When a request is rejected, Treaty raises `Treaty::Exceptions::Rejection`. Its message is written for the client, so one handler is enough for all actions:
+Return errors as JSON from `app/controllers/application_controller.rb`:
 
 ```ruby
-# app/controllers/application_controller.rb
 class ApplicationController < ActionController::API
   rescue_from Treaty::Exceptions::Rejection do |error|
     render json: { error: { message: error.message } }, status: error.status
@@ -131,49 +132,38 @@ class ApplicationController < ActionController::API
 end
 ```
 
-### Send a request
+Add the route to `config/routes.rb`:
 
-Restart the server so that Rails finds `app/treaties` and `app/services`, then create a post:
+```ruby
+Rails.application.routes.draw do
+  resources :posts, only: :create
+end
+```
+
+Restart the server and send a request:
 
 ```bash
 curl http://localhost:3000/posts \
   -H "Content-Type: application/json" \
-  -d '{ "post": { "title": "Hello", "content": "First post", "admin": true } }'
+  -d '{ "post": { "title": "Hello", "content": "First post" } }'
+
+# {"post":{"id":"5f0c7a0e-3f0b-4c55-9d0e-0d1a4c1f7f52","title":"Hello","content":"First post","summary":null,"created_at":"2026-01-15T10:30:00.000Z"}}
 ```
-
-The answer has the status 201. `admin` is not in the contract, so the service has not seen it:
-
-```json
-{
-  "post": {
-    "id": "5f0c7a0e-3f0b-4c55-9d0e-0d1a4c1f7f52",
-    "title": "Hello",
-    "content": "First post",
-    "summary": null,
-    "created_at": "2026-01-15T10:30:00.000Z"
-  }
-}
-```
-
-Without `title` the service is not called, and the client gets 422:
-
-```json
-{
-  "error": {
-    "message": "Attribute 'post.title' is required but was not provided or is empty"
-  }
-}
-```
-
-All requests go to `version 1` because it is the default one. To let clients choose, [tell Treaty where to read the version](./docs/versioning.md#where-the-version-comes-from). This is the setting `version`. There is one more, `attribute_nesting_level`, the [limit of nesting](./docs/attributes.md#nesting). Both are optional and are set in an initializer.
 
 ## 🤝 Contributing
 
-Bug reports, ideas and pull requests are welcome. The [Contributing Guide](./CONTRIBUTING.md) explains how to run the checks and send a change.
+We welcome contributions! You can help by:
+
+- Reporting bugs and suggesting features
+- Writing code and improving documentation
+- Reviewing pull requests
+- Sharing your experience with Treaty
+
+Please read our [Contributing Guide](./CONTRIBUTING.md) before submitting a pull request.
 
 ## 🙏 Acknowledgments
 
-Thank you to all [contributors](https://github.com/servactory/treaty/graphs/contributors) to Treaty.
+Thank you to all [contributors](https://github.com/servactory/treaty/graphs/contributors) who have helped make Treaty better!
 
 ## 📄 License
 

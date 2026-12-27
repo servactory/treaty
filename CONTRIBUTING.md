@@ -32,7 +32,7 @@ Use a descriptive branch name that reflects the changes you're making (e.g., `fi
 
 ### 4. Make Your Changes
 
-- Write clean, readable code that follows the project's coding standards
+- Write clean, readable code that follows the [project's coding standards](./CLAUDE.md)
 - Add tests for new functionality
 - Update documentation as needed
 

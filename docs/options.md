@@ -2,9 +2,13 @@
 
 [← Back to Documentation](./README.md)
 
-An option checks the value of an [attribute](./attributes.md), changes it or decides whether the attribute takes part. All options work in requests, responses and entities, on every level.
+An option checks the value of an [attribute](./attributes.md), changes it or decides whether the attribute is used. Options work in requests, responses and entities.
+
+`:_self` [in an array](./attributes.md#arrays) takes all of them except `as`, `if` and `unless`, and a [group](./attributes.md#object-_self) only `required`, `if` and `unless`.
 
 ## All Options
+
+The last two columns are about optional attributes. A required one rejects both values, but accepts `nil` with `default:` and anything with `computed:`.
 
 | Option | What it does | `nil` | `""` |
 |---|---|---|---|
@@ -17,9 +21,7 @@ An option checks the value of an [attribute](./attributes.md), changes it or dec
 | [`computed`](#computed) | A lambda builds the value from other data | Replaced | Replaced |
 | [`default`](#default) | The value if none was sent | Replaced | Stays, unless `cast:` makes it `nil` |
 | [`as`](#as) | Another name on the other side | | |
-| [`if`, `unless`](#if-and-unless) | The attribute takes part on a condition | | |
-
-The last two columns are about optional attributes. A required one rejects both, but accepts `nil` with `default:` and anything with `computed:`.
+| [`if`, `unless`](#if-and-unless) | The attribute is used on a condition | | |
 
 ## Which Option to Choose
 
@@ -29,13 +31,13 @@ The last two columns are about optional attributes. A required one rejects both,
 | Another form of the same value: without spaces, in lower case | `transform:` |
 | A value made of other attributes | `computed:` |
 | A value for those who sent none | `default:` |
-| A check that no option has: a length, a range | `transform:`, see [A Check of Your Own](#a-check-of-your-own) |
+| A check that no option has: a length, a range of dates or fractional numbers | `transform:`, see [A Check of Your Own](#a-check-of-your-own) |
 
 ## Order
 
 The order in which you write options does not matter. They are applied like this:
 
-1. `if:` and `unless:` decide whether the attribute takes part.
+1. `if:` and `unless:` decide whether the attribute is used.
 2. The value is checked as it was sent: its type, `required:`, `in:`, `format:`.
 3. The result is built: `computed:`, `transform:`, `cast:`, `default:`, `as:`.
 
@@ -108,7 +110,7 @@ end
 # { "status": "" } => 422: Attribute 'status' must be one of: draft, published. Got: ''
 ```
 
-To accept an empty string, add `""` to the list. Turn a range into an array: `in: (18..100).to_a`.
+To accept `""` in an optional attribute, add it to the list. Turn a range of integers into an array: `in: (18..100).to_a`.
 
 With `cast:` the list has the values that are sent:
 
@@ -169,7 +171,8 @@ request do
   string :settings, :optional, transform: ->(value:) { JSON.parse(value) }
 end
 
-# { "email": " Ann@Example.com ", "settings": "{\"color\":\"red\"}" } => { email: "ann@example.com", settings: { "color" => "red" } }
+# { "email": " Ann@Example.com ", "settings": "{\"color\":\"red\"}" }
+# => { email: "ann@example.com", settings: { "color" => "red" } }
 # { "email": "ann@example.com", "settings": "red" } => 422: Transform failed for attribute 'settings'
 ```
 
@@ -187,7 +190,7 @@ end
 
 ### A Check of Your Own
 
-No option checks a length, a range or a format of your own. Raise an exception in `transform:` and add a `message:`:
+No option checks a length, a range of dates or fractional numbers, or a format of your own. Raise an exception in `transform:` and add a `message:`:
 
 ```ruby
 request do
@@ -212,7 +215,7 @@ If a check needs the database or several attributes, let the service [refuse](./
 
 ## `cast`
 
-Converts the value to another type. The attribute has the type that is sent:
+Declare the type that is sent. `cast:` names the type you get:
 
 ```ruby
 request do
@@ -234,10 +237,11 @@ end
 # { id: 7, created_at: Time.utc(2026, 1, 15, 10, 30) } => { "id": "7", "created_at": 1768473000 }
 ```
 
+Strings are in the second table.
+
 | From | `integer` | `string` | `boolean` | `date` | `time` | `datetime` |
 |---|---|---|---|---|---|---|
 | `integer` | The same | `"7"` | `0` is `false`, the rest `true` | The day of a Unix time | A Unix time | A Unix time |
-| `string` | See below | The same | See below | See below | See below | See below |
 | `boolean` | `1`, `0` | `"true"`, `"false"` | The same | No | No | No |
 | `date` | Unix time of midnight | `"2026-03-01"` | No | The same | Midnight | Midnight |
 | `time` | Unix time | `"2026-03-01T10:30:00Z"` | No | Its day | The same | The same moment |
@@ -269,12 +273,13 @@ request do
   end
 end
 
-# { "user": { "first_name": "Ann", "last_name": "Lee" } } => { user: { first_name: "Ann", last_name: "Lee", full_name: "Ann Lee" } }
+# { "user": { "first_name": "Ann", "last_name": "Lee" } }
+# => { user: { first_name: "Ann", last_name: "Lee", full_name: "Ann Lee" } }
 ```
 
-The result can have any type. [What Lambdas See](#what-lambdas-see) describes the arguments.
+The result can have any type, but a block or `cast:` of the attribute must accept it. [What Lambdas See](#what-lambdas-see) describes the arguments.
 
-If the lambda fails, the answer is 500. If the client can cause the failure, add a `message:`, and it is a 422:
+If the lambda fails, the client gets 500. If the client can cause the failure, add a `message:`, and the status is 422:
 
 ```ruby
 request do
@@ -313,17 +318,18 @@ end
 # {} => { starts_at: Time.current }
 ```
 
-The default does not go through `transform:` and `cast:`, so write it in the type they give. A constant is checked against the type, `in:` and `format:` when the contract is loaded:
+The default does not go through `transform:` and `cast:`, so write it in the type they give. When the contract is loaded, a constant is checked against the type, `in:` and `format:`, with `cast:` only against the target type, with `transform:` alone not at all:
 
 ```ruby
 request do
   string :page, cast: :integer, default: "1"
 end
 
-# Treaty::Exceptions::Definition: Option 'default' for attribute 'page' must be a value of type 'integer', the target of 'cast'. Got: String
+# Treaty::Exceptions::Definition: Option 'default' for attribute 'page' must be a value of type 'integer',
+# the target of 'cast'. Got: String
 ```
 
-Defaults inside of an object need the object. Give it a default too:
+Defaults inside an object work only if the object is there. Give it a default too:
 
 ```ruby
 request do
@@ -364,7 +370,7 @@ Two attributes can get one name if each has `if:` or `unless:` and their conditi
 
 ## `if` and `unless`
 
-The attribute takes part only if the lambda of `if:` returns a true value, or that of `unless:` a false one. Otherwise it is not checked, and its key is not in the result:
+The attribute is used only if the lambda of `if:` returns a true value, or that of `unless:` a false one. Otherwise it is not checked, and its key is not in the result:
 
 ```ruby
 request do
@@ -374,9 +380,11 @@ request do
   end
 end
 
-# { "post": { "status": "published", "published_at": "2026-03-01" } } => { post: { status: "published", published_at: DateTime.new(2026, 3, 1) } }
+# { "post": { "status": "published", "published_at": "2026-03-01" } }
+# => { post: { status: "published", published_at: DateTime.new(2026, 3, 1) } }
 # { "post": { "status": "draft", "published_at": "soon" } } => { post: { status: "draft" } }
-# { "post": { "status": "published" } } => 422: Attribute 'post.published_at' is required but was not provided or is empty
+# { "post": { "status": "published" } }
+# => 422: Attribute 'post.published_at' is required but was not provided or is empty
 ```
 
 ```ruby
@@ -390,7 +398,8 @@ response 200 do
   end
 end
 
-# { product: { name: "Lamp", votes: 3, rating: { stars: 5 } } } => { "product": { "name": "Lamp", "rating": { "stars": 5 } } }
+# { product: { name: "Lamp", votes: 3, rating: { stars: 5 } } }
+# => { "product": { "name": "Lamp", "rating": { "stars": 5 } } }
 # { product: { name: "Lamp", votes: 0 } } => { "product": { "name": "Lamp" } }
 ```
 
@@ -401,8 +410,8 @@ For several attributes with one condition use a [group](./attributes.md#object-_
 | Option | Arguments |
 |---|---|
 | `transform` | `value:` |
-| `computed` | The attributes of the root |
-| `if`, `unless` | The attributes of the root and every object around the attribute |
+| `computed` | The top-level attributes |
+| `if`, `unless` | The top-level attributes and every enclosing object under its name: `->(author:)` inside `object :author` |
 | `default` | None |
 | `message` | See [Your Own Messages](#your-own-messages) |
 
@@ -420,7 +429,7 @@ end
 
 - A declared attribute that was not sent is `nil`. An undeclared one is an error, unless the argument has a value of its own, such as `campaign: nil`
 - Undeclared attributes and those with `if:`, `unless:` or `computed:` may not have been checked, so they can hold anything
-- If the service returned a model in a hash, the lambda gets the model. If the whole answer is a model, it gets the declared attributes: `->(title:)`
+- If the service returned a model in a hash, the lambda gets the model. If the whole response is a model, it gets the declared attributes: `->(title:)`
 
 In an array `if:` and `unless:` get one element under the name of the array, and `computed:` gets the whole array:
 
@@ -433,21 +442,17 @@ request do
   end
 end
 
-# { "rows": [{ "kind": "link", "url": "/a" }, { "kind": "text" }] } => { rows: [{ kind: "link", url: "/a", total: 2 }, { kind: "text", total: 2 }] }
+# { "rows": [{ "kind": "link", "url": "/a" }, { "kind": "text" }] }
+# => { rows: [{ kind: "link", url: "/a", total: 2 }, { kind: "text", total: 2 }] }
 ```
 
-`->(**attributes)` takes everything. Avoid it in an array: the whole root is copied for every element.
+`->(**attributes)` takes everything. Avoid it in an array: all top-level attributes are copied for every element.
 
 ### If a Lambda Fails
 
-In a request a failed `transform:` is a 422, any other lambda a 500. In a response every failure is a 500.
+If a `transform:`, or a `computed:` with a `message:`, fails in a request, the client gets 422. After any other failure it gets 500, in a response always. If `message:` fails, the usual text is used.
 
-In a request a lambda can also refuse on purpose:
-
-- An exception with a status in Rails keeps it: `User.find(value)` answers 404
-- `raise Treaty::Exceptions::Failure, "Choose another day"` answers 422 with this text
-
-With a `message:` every other failure of `transform:` or `computed:` is a 422 with your text, the 404 too. [Errors](./errors.md#when-a-lambda-fails) has the whole table.
+See [the table for all lambdas](./errors.md#when-a-lambda-fails) and [how a lambda refuses a request](./errors.md#refuse-from-your-own-code).
 
 ## Your Own Messages
 
@@ -500,6 +505,6 @@ To change a text everywhere or to translate it, see [Errors](./errors.md#transla
 - [Attributes](./attributes.md) - Types, nested data and entities
 - [Versioning](./versioning.md) - Choosing, adding and removing versions
 - [Errors](./errors.md) - Exceptions, statuses and translations
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

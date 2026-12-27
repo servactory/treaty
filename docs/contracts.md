@@ -62,7 +62,7 @@ end
 | [`response`](#response) | The status and what the client gets. Required |
 | [`delegate_to`](#delegate_to) | The service that does the work. Required |
 
-A mistake in a contract raises `Treaty::Exceptions::Definition` when the class is loaded. In production the application does not start.
+A mistake in a contract raises `Treaty::Exceptions::Definition` when the class is loaded. In production the application does not start. With a mistake in `provide`, a missing service method or a wrong class name in a string the client gets 500.
 
 ## Files and Class Names
 
@@ -93,15 +93,15 @@ Restart the server after you create `app/treaties`: Rails looks for new director
 | Step | Status if it fails |
 |---|---|
 | 1. Find the contract | 500 |
-| 2. Choose the [version](./versioning.md) | 400, 404 or 410 |
-| 3. Check and convert `params` | 422. If a lambda fails, see [Errors](./errors.md#when-a-lambda-fails) |
-| 4. Call the service | 422 if it refuses, the status Rails has for the exception, such as 404 for `ActiveRecord::RecordNotFound`, otherwise 500 |
+| 2. Choose the [version](./versioning.md) | 400, 404 or 410. [Your code](./errors.md#refuse-from-your-own-code) can add 422 or 500 |
+| 3. Check and convert `params` | 422. A [lambda](./errors.md#when-a-lambda-fails) can add 500 |
+| 4. Call the service | 500, or the status of a [refusal](./errors.md#refuse-from-your-own-code) |
 | 5. Check and convert what the service returned | 500 |
 | 6. Render JSON with the status from `response` | |
 
-A failure ends the request. [Errors](./errors.md#answer-the-client) describes how to answer the client.
+A failure ends the request. The [error handler](./errors.md#answer-the-client) tells the client why, except with 500.
 
-Undeclared attributes are dropped on both sides:
+Undeclared attributes are dropped on both sides, nested ones too:
 
 ```ruby
 # app/treaties/events/create_treaty.rb
@@ -150,7 +150,7 @@ end
 
 [Attributes](./attributes.md) are required unless marked `:optional`. Without `request` the service gets `params: {}`.
 
-Several `request` add up, so a contract can extend an entity:
+Several `request` are merged. Here they extend an entity with `title`:
 
 ```ruby
 request Posts::Create::RequestEntity
@@ -158,30 +158,36 @@ request Posts::Create::RequestEntity
 request do
   string :captcha
 end
+
+# { "title": "Hello", "captcha": "x7k2" } => { title: "Hello", captcha: "x7k2" }
 ```
 
 ## `response`
 
-The status is a number or a name, such as `:created`. These are the responses of three versions, because a version has only one status:
+A version has one status, a number or a name such as `:created`:
 
 ```ruby
-response 200 do
+response 201 do
   object :post do
     integer :id, :required
     string :title
   end
 end
 
-response 201, Posts::Create::ResponseEntity
-
-response 204
+# { post: { id: 1 } } => 201: { "post": { "id": 1, "title": null } }
 ```
+
+| Form | The client gets |
+|---|---|
+| `response 201, Posts::Create::ResponseEntity` | The attributes of the entity |
+| `response 200` | `{}` |
+| `response 204` | An empty body |
 
 Attributes in a block are optional unless marked `:required`: the client gets `null` for those the service left out. In an entity they are [required](./attributes.md#required-and-optional).
 
-Several `response` with the same status add up. Without attributes the client gets `{}`, with 204 an empty body.
+Several `response` with the same status are merged.
 
-The answer is always an object, so a list needs a name: `array :posts`.
+The response is always an object, so a list needs a name: `array :posts`.
 
 ## `delegate_to`
 
@@ -193,6 +199,8 @@ The answer is always an object, so a list needs a name: `array :posts`.
 | `delegate_to "Posts::CreateService"` | `Posts::CreateService.call`. The class is loaded on a request |
 | `delegate_to "posts/create_service"` | The same |
 | `delegate_to ->(params:) { … }` | The lambda |
+
+For a [Servactory](#servactory) service it is always `call!`.
 
 A lambda is enough when the work fits in a line:
 
@@ -218,7 +226,7 @@ delegate_to ->(params:) { { post: Post.create!(params[:post]) } }
 
 ### Servactory
 
-A service of [Servactory](https://github.com/servactory/servactory) receives the arguments it has inputs for:
+A [Servactory](https://github.com/servactory/servactory) service receives the arguments it has inputs for:
 
 ```ruby
 # app/services/posts/search_service.rb
@@ -259,10 +267,10 @@ delegate_to -> { Post.find(1) }
 |---|---|
 | A hash | Its values, `null` for a missing key |
 | A [model or another object](./attributes.md#models-and-other-objects) | Its attributes. A missing one is an error |
-| A result of Servactory with the output `data` | What is in `data` |
-| A result of Servactory without it | The outputs |
+| A Servactory result with the output `data` | What is in `data` |
+| A Servactory result without it | The outputs |
 | Your own `Struct` or `Data` with the field `data` | Only what is in `data`. For all fields return `to_h` |
-| `nil`, an array or a string | 500 |
+| `nil`, an array or a string | 500, unless `response` has no attributes |
 
 `data` of a model is an ordinary attribute.
 
@@ -271,11 +279,15 @@ delegate_to -> { Post.find(1) }
 `treaty :create` defines the action `create`. The second argument names a contract that has another name:
 
 ```ruby
+# app/controllers/posts_controller.rb
 class PostsController < ApplicationController
   treaty :create
   treaty :update, Contracts::EditPost
 end
+```
 
+```ruby
+# app/controllers/admin/posts_controller.rb
 class Admin::PostsController < PostsController
 end
 ```
@@ -286,12 +298,14 @@ end
 | `create` in `Admin::PostsController` | `Admin::Posts::CreateTreaty`. If there is none, `Posts::CreateTreaty` |
 | `update` in both | `Contracts::EditPost` |
 
-A controller with a rule of its own defines a private method `treaty_class_name`:
+To use another rule, define a private method `treaty_class_name`:
 
 ```ruby
 def treaty_class_name
   "Contracts::Posts::#{action_name.camelize}"
 end
+
+# create => Contracts::Posts::Create
 ```
 
 With `ActionController::Base`, Rails refuses a POST without a CSRF token. For an API without cookies inherit from `ActionController::API` or call `skip_forgery_protection`.
@@ -301,6 +315,7 @@ With `ActionController::Base`, Rails refuses a POST without a CSRF token. For an
 A service does not see the controller. The block of `treaty` lists what the service can ask for:
 
 ```ruby
+# app/controllers/posts_controller.rb
 class PostsController < ApplicationController
   treaty :index do
     provide :current_user
@@ -315,6 +330,11 @@ class PostsController < ApplicationController
     current_user.posts.where(status: "published")
   end
 end
+
+# inventory.current_user.name => "Ann"
+# inventory.posts.pluck(:title) => ["Hello"]
+# inventory.host => "localhost"
+# inventory.limit => 10
 ```
 
 | Source | Value |
@@ -322,17 +342,17 @@ end
 | No `from:` | The method of the controller with this name |
 | A symbol | This method of the controller, which can be private |
 | A lambda | What it returns. It runs in the controller |
-| Anything else | The value itself |
+| Anything else | The value itself. With `nil`, such as an unset `ENV["LIMIT"]`, the client gets 500 |
 
 The service reads a value as `inventory.posts`, or all of them with `inventory.to_h`.
 
-A source runs once, when its value is read for the first time. If nobody reads it, it does not run.
+A source runs when its value is first read, and only once.
 
 The block itself does not see the controller. Write `from: :published_posts`, not `from: published_posts`, and put conditions in a method or a lambda.
 
 ## Calling a Contract Yourself
 
-`call!` runs a contract without a controller, for example in a test, a job or the console:
+`call!` runs a contract without a controller, in a job or the console. In a test it needs `require "rails_helper"`:
 
 ```ruby
 result = Events::CreateTreaty.call!(version: "1", params: { title: "Meetup", starts_on: "2026-03-01" })
@@ -352,8 +372,6 @@ factory.provide :current_user, from: user
 
 Posts::IndexTreaty.call!(version: "1", params: {}, inventory: factory.collection)
 ```
-
-To use methods of an object as sources, pass the object as `context:`.
 
 Write the keys of nested hashes as symbols. Lambdas in `computed:`, `if:` and `unless:` get these hashes as you passed them, so `post[:title]` does not find `"title"`.
 
@@ -406,6 +424,9 @@ end
 ### Check the Structure in a Test
 
 ```ruby
+# spec/treaties/posts/index_treaty_spec.rb
+require "rails_helper"
+
 RSpec.describe Posts::IndexTreaty do
   it "keeps the attributes that clients of version 1 rely on" do
     version = described_class.info.versions.find { |candidate| candidate[:version] == "1" }
@@ -413,6 +434,8 @@ RSpec.describe Posts::IndexTreaty do
     expect(version.dig(:response, :attributes, :posts, :attributes).keys).to include(:id, :title)
   end
 end
+
+# 1 example, 0 failures
 ```
 
 ### Compare Two Versions
@@ -434,6 +457,6 @@ first - second # => []
 - [Options](./options.md) - Checks and transformations of values
 - [Versioning](./versioning.md) - Choosing, adding and removing versions
 - [Errors](./errors.md) - Exceptions, statuses and translations
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

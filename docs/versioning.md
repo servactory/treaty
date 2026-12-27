@@ -81,7 +81,7 @@ The version can be anywhere in the request:
 | `GET /v2/posts/1`, with the route in `scope "v:version"` | `->(controller) { controller.params[:version] }` |
 | `Accept: application/json; version=2` | `->(controller) { controller.request.headers["Accept"].to_s[/version=([\d.]+)/, 1] }` |
 
-`nil` and a blank string mean the default version. A controller with a rule of its own defines a private method `treaty_version`.
+`nil` and a blank string mean the default version. To use another rule in a controller, define a private method `treaty_version`.
 
 ## Version Numbers
 
@@ -148,7 +148,9 @@ end
 |---|---|
 | `deprecated true` | Always |
 | `deprecated ENV["V1_OFF"] == "true"` | If it is `true` when the contract is loaded |
-| `deprecated { Date.current >= Date.new(2027, 3, 1) }` | If it is `true` at the time of the request |
+| `deprecated { Date.current >= Date.new(2027, 3, 1) }` | If the block returns anything but `false` and `nil` at the time of the request |
+
+`deprecated { ENV["V1_OFF"] }` switches the version off with `V1_OFF=false` too, so compare with `"true"`.
 
 From a certain day:
 
@@ -198,9 +200,9 @@ A change that breaks clients needs a new version. Make any other change in the v
 | Return `null` where there was always a value | Yes |
 | Change the status | Yes |
 
-## One Service for Both Versions
+## Adapt an Old Version with Options
 
-Write the service for the last version, and let the options of version 1 translate. Here version 2 renames `body` to `content` and adds a required `category`:
+Write the service for the latest version, and let the options of version 1 translate. Here version 2 renames `body` to `content` and adds a required `category`:
 
 ```ruby
 # app/treaties/posts/create_treaty.rb
@@ -261,14 +263,14 @@ end
 | A value that its clients do not send | [`default:`](./options.md#default) |
 | Another shape, such as `author_name` | [`computed:`](./options.md#computed) |
 
-If the versions do different things, see [One Service for Two Versions](./recipes.md#one-service-for-two-versions).
+If the versions do different things, [tell the service the version](./recipes.md#tell-the-service-the-version).
 
 ## Replacing a Version
 
-Move the clients first: a version that is switched off answers 410 at once.
+Move the clients first: when a version is switched off, they get 410 at once.
 
 1. Add version 2 and leave `default: true` at version 1.
-2. Tell the authors of the clients what has changed. [`info`](./contracts.md#compare-two-versions) compares the attributes of two versions.
+2. Tell API clients what has changed. [`info`](./contracts.md#compare-two-versions) compares the attributes of two versions.
 3. Wait until the [log](#who-still-uses-version-1) has neither `version=1` nor `version=default`.
 4. Move `default: true` to version 2. A client that names no version now gets version 2.
 5. Switch version 1 off with [`deprecated`](#deprecated). If somebody still needs it, remove the line.
@@ -304,6 +306,6 @@ end
 - [Attributes](./attributes.md) - Types, nested data and entities
 - [Options](./options.md) - Checks and transformations of values
 - [Errors](./errors.md) - Exceptions, statuses and translations
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

@@ -17,7 +17,7 @@ end
 # { "title": 5 } => 422: Attribute 'title' must be a String, got Integer
 ```
 
-In a response it shows what the service returns and what the client gets. The message of a 500 goes to the log, not to the client:
+In a response it shows what the service returns and what the client gets. The text after `500:` goes to the log:
 
 ```ruby
 response 200 do
@@ -27,6 +27,8 @@ end
 # { title: "Hello" } => { "title": "Hello" }
 # { title: 5 } => 500: Posts::ShowTreaty, version 1, response: Attribute 'title' must be a String, got Integer
 ```
+
+Attributes that are not declared are [dropped](./contracts.md#the-path-of-a-request) on both sides.
 
 ## Types
 
@@ -41,7 +43,7 @@ end
 | [`object`](#objects) | `Hash`, in a response also [an object](#models-and-other-objects) | `{ "name": "Ann" }` |
 | [`array`](#arrays) | `Array`, in a response also a relation of `ActiveRecord` | `["ruby", "rails"]` |
 
-`Time.current` and `created_at` of a model are `ActiveSupport::TimeWithZone`.
+`Time.current` and `created_at` of a model are `ActiveSupport::TimeWithZone`. In UTC the client gets them with `Z`, from a `datetime` too.
 
 A value of another type is an error, also for an optional attribute. To convert it, use [`cast:`](./options.md#cast).
 
@@ -122,7 +124,7 @@ end
 | An entity, also in a response | Required |
 | `response` | Optional |
 
-If something is missing in a request, the client has to correct it. If something is missing in a response, the client gets a 500 for your mistake, so mark as `:required` only what the answer makes no sense without:
+A missing attribute in a request is the client's mistake, and the client gets 422. In a response it is yours, and the client gets 500, so mark as `:required` only what the client cannot do without:
 
 ```ruby
 request do
@@ -141,7 +143,7 @@ response 200 do
 end
 
 # { id: 1 } => { "id": 1, "title": null }
-# { title: "Hello" } => 500: Posts::ShowTreaty, version 1, response: Attribute 'id' is required but was not provided or is empty
+# {} => 500: Posts::ShowTreaty, version 1, response: Attribute 'id' is required but was not provided or is empty
 ```
 
 ### Missing and Empty Values
@@ -153,23 +155,9 @@ end
 | `""` in a `string`, `[]`, `{}` | Error | Stays as it is |
 | `" "`, `0`, `false` | Accepted | Accepted |
 
-Mark a list that can be empty as `:optional`, above all in an entity for a response: otherwise `[]` from the service is a 500.
+Mark a list that can be empty as `:optional`, above all in an entity for a response: otherwise the client gets 500 when the service returns `[]`.
 
 An attribute with [`default:`](./options.md#default) or [`computed:`](./options.md#computed) does not have to be sent.
-
-### Undeclared Keys
-
-Keys that the contract does not declare are dropped, in a response too:
-
-```ruby
-request do
-  object :post do
-    string :title
-  end
-end
-
-# { "post": { "title": "Hello", "admin": true }, "debug": 1 } => { post: { title: "Hello" } }
-```
 
 ## Objects
 
@@ -188,7 +176,8 @@ end
 
 # { "post": { "title": "Hello", "author": { "name": "Ann" } } } => { post: { title: "Hello", author: { name: "Ann" } } }
 # { "post": { "title": "Hello" } } => { post: { title: "Hello" } }
-# { "post": { "title": "Hello", "author": {} } } => 422: Attribute 'post.author.name' is required but was not provided or is empty
+# { "post": { "title": "Hello", "author": {} } }
+# => 422: Attribute 'post.author.name' is required but was not provided or is empty
 ```
 
 ### Any Hash
@@ -232,7 +221,8 @@ request do
 end
 
 # { "authors": [{ "name": "Ann" }, { "name": "Bob" }] } => { authors: [{ name: "Ann" }, { name: "Bob" }] }
-# { "authors": [{ "name": "Ann" }, {}] } => 422: Attribute 'authors[1].name' is required but was not provided or is empty
+# { "authors": [{ "name": "Ann" }, {}] }
+# => 422: Attribute 'authors[1].name' is required but was not provided or is empty
 ```
 
 | The client sends | Declaration |
@@ -245,7 +235,7 @@ Rails removes `null` from arrays: `["ruby", null]` arrives as `["ruby"]`.
 
 ## `object :_self`
 
-Outside of an array `object :_self` is a group, and it adds no level to the data. Use it only to make several attributes conditional or optional together.
+Outside an array `object :_self` is a group: it adds no level to the data. Use it only to make several attributes conditional or optional together.
 
 Conditional, with [`if:` or `unless:`](./options.md#if-and-unless):
 
@@ -260,7 +250,8 @@ request do
 end
 
 # { "plan": "free" } => { plan: "free" }
-# { "plan": "paid", "card_number": "4242", "card_holder": "Ann" } => { plan: "paid", card_number: "4242", card_holder: "Ann" }
+# { "plan": "paid", "card_number": "4242", "card_holder": "Ann" }
+# => { plan: "paid", card_number: "4242", card_holder: "Ann" }
 # { "plan": "paid" } => 422: Attribute 'card_number' is required but was not provided or is empty
 ```
 
@@ -280,7 +271,7 @@ end
 
 ## Nesting
 
-An attribute can be inside of up to five objects, arrays and groups. To change the limit:
+An attribute can have up to five objects, arrays and groups around it. To change the limit:
 
 ```ruby
 # config/initializers/treaty.rb
@@ -321,7 +312,8 @@ request do
 end
 
 # { "title": "Hello", "author": { "name": "Ann" } } => { title: "Hello", author: { name: "Ann" } }
-# { "title": "Hello", "author": { "name": "Ann" }, "reviewers": [{ "bio": "Editor" }] } => 422: Attribute 'reviewers[0].name' is required but was not provided or is empty
+# { "title": "Hello", "author": { "name": "Ann" }, "reviewers": [{ "bio": "Editor" }] }
+# => 422: Attribute 'reviewers[0].name' is required but was not provided or is empty
 ```
 
 ### Adding Attributes to an Entity
@@ -343,15 +335,17 @@ response 200 do
   end
 end
 
-# { author: { name: "Ann", email: "ann@example.com", bio: "Editor" } } => { "author": { "name": "Ann", "bio": "Editor", "email": "ann@example.com" } }
-# { author: { name: "Ann", email: "ann@example.com" } } => 500: Posts::ShowTreaty, version 1, response: Attribute 'author.bio' is required but was not provided or is empty
+# { author: { name: "Ann", email: "ann@example.com", bio: "Editor" } }
+# => { "author": { "name": "Ann", "bio": "Editor", "email": "ann@example.com" } }
+# { author: { name: "Ann", email: "ann@example.com" } }
+# => 500: Posts::ShowTreaty, version 1, response: Attribute 'author.bio' is required but was not provided or is empty
 ```
 
 `Shared::AuthorEntity` does not change: its `bio` is still optional.
 
 ## Models and Other Objects
 
-In a response a model, a `Struct`, a `Data` or an object of your own class can take the place of a hash. The client gets only the declared attributes:
+In a response a model, a `Struct`, a `Data` or an object of your own class can replace a hash. The client gets only the declared attributes:
 
 ```ruby
 response 200 do
@@ -378,7 +372,8 @@ response 200 do
 end
 
 # { post: { title: "Hello" } } => { "post": { "titel": null } }
-# { post: Post.first } => 500: Posts::ShowTreaty, version 1: Attribute 'post.titel' cannot be read, Post has no field 'titel'
+# { post: Post.first }
+# => 500: Posts::ShowTreaty, version 1: Attribute 'post.titel' cannot be read, Post has no field 'titel'
 ```
 
 Methods that every object or record has, such as `hash` or `errors`, are not attributes.
@@ -397,7 +392,7 @@ end
 # { post: Post.first } => { "post": { "writer": { "name": "Ann" } } }
 ```
 
-The whole answer can be an object too, see [What the Service Returns](./contracts.md#what-the-service-returns).
+The whole response can be an object too, see [What the Service Returns](./contracts.md#what-the-service-returns).
 
 ### The Class of an Object
 
@@ -435,6 +430,6 @@ A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
 - [Options](./options.md) - Checks and transformations of values
 - [Versioning](./versioning.md) - Choosing, adding and removing versions
 - [Errors](./errors.md) - Exceptions, statuses and translations
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

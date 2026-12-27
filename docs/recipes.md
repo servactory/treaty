@@ -2,7 +2,7 @@
 
 [← Back to Documentation](./README.md)
 
-Complete solutions for common tasks. They use `ApplicationTreaty` and the handler of errors from the [Quick Start](../README.md#-quick-start), and read the version from the header [`X-Api-Version`](./versioning.md#where-the-version-comes-from).
+Complete solutions for common tasks. They use `ApplicationTreaty` from the [Quick Start](../README.md#-quick-start) and the [error handler](./errors.md#answer-the-client), and read the version from the header [`X-Api-Version`](./versioning.md#where-the-version-comes-from).
 
 ## A List with Pages, Filters and Sorting
 
@@ -208,9 +208,9 @@ The service returns the record, and Treaty reads the declared attributes from it
 
 If several contracts accept an author, move its attributes to an [entity](./attributes.md#entities).
 
-## One Service for Two Versions
+## Tell the Service the Version
 
-If the versions differ only in names or in the shape of the data, [options](./versioning.md#one-service-for-both-versions) are enough. If they do different things, a lambda tells the service the version.
+If the versions differ only in names or in the shape of the data, [options](./versioning.md#adapt-an-old-version-with-options) are enough. If they do different things, a lambda tells the service the version.
 
 Here a user of version 1 is active at once, and a user of version 2 has to confirm the email:
 
@@ -274,7 +274,7 @@ If the service needs data from the controller, write `->(params:, inventory:) { 
 
 If the versions have little in common, give each its own service, such as `Users::V1::CreateService`. You can then delete version 1 together with its service.
 
-## A Service of Servactory with Data from the Controller
+## A Servactory Service with Data from the Controller
 
 A signed-in user comments on a post. The service gets the user from the controller and refuses if comments are closed:
 
@@ -420,7 +420,7 @@ Replace `sign_in` with the way your application signs users in:
 require "rails_helper"
 
 RSpec.describe "Comments", type: :request do
-  it "answers with 404 if there is no such post" do
+  it "responds with 404 if there is no such post" do
     sign_in User.create!(name: "Ann")
 
     post "/posts/0/comments", params: { comment: { text: "Thank you" } }, headers: { "X-Api-Version" => "1" }, as: :json

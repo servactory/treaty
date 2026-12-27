@@ -1,6 +1,6 @@
 This file has the rules for code, tests and texts. How Treaty behaves is described in `docs/`, how to run the checks and send a change in `CONTRIBUTING.md`.
 
-## Required or optional
+## Required or Optional
 
 An attribute without `:required` and `:optional` is
 
@@ -10,7 +10,7 @@ An attribute without `:required` and `:optional` is
 
 A group, `object :_self` outside of an array, is required everywhere unless it is marked `:optional`.
 
-## A new option
+## A New Option
 
 1. Write a subclass of `Option::Base` in `lib/treaty/entity/attribute/option/`, in `validators/` or `modifiers/`. `validate_schema!` checks the declaration, and `validate_value!` or `transform_value` works with the data. An optional attribute can be `nil` there. A validator also has `validate_default!`, which checks a constant `default:`. It is called only if the attribute has neither `cast:` nor `transform:`, and for a new modifier it is never called.
 2. Register it at the end of `option/registry.rb`. `position` sets the order, except for `computed:` and `default:`, whose place is fixed.
@@ -22,12 +22,18 @@ Then add what the new option makes incomplete:
 
 - a file in `spec/options/` with the shared examples `an option on every level`, and cases of a wrong declaration in `spec/definitions/options_spec.rb`
 - the lists of options in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
-- the table in "All Options" and an entry in `docs/options.md`, and the options named in `README.md`
-- in `docs/options.md` also the section "Order", the sentence in "`default`" about what a constant is checked against, the table of arguments in "Your Own Messages" and, if the option checks a value, what "Which Option to Choose" and "A Check of Your Own" say about checks that no option has
+- the table in "All Options" and an entry in `docs/options.md`
+- in `docs/options.md` also:
+  - the section "Order"
+  - the sentence in "`default`" about what a constant is checked against
+  - the table of arguments in "Your Own Messages"
+  - if the option checks a value, what "Which Option to Choose" and "A Check of Your Own" say about checks that no option has
+  - if the option takes a lambda, the sections "What Lambdas See" and "If a Lambda Fails"
+- if the option takes a lambda, the section "When a Lambda Fails" in `docs/errors.md`
 - the order of checks in the comment of `Option::Base` and, for a validator, what a constant must suit in the comment of `DefaultModifier`
 - the options listed in the comment of `string` in `dsl/types.rb` and, if `message:` gets a new argument, the comment of `Option::Base`
 
-## A new type
+## A New Type
 
 It needs its classes in `TypeValidator::CLASSES`, a method in `dsl/types.rb`, a text `type.mismatch.<type>` in `config/locales/en.yml` and an entry in `spec/support/type_catalog.rb`. Without the entry the specs that go through all types do not load.
 
@@ -37,7 +43,11 @@ Then add what the new type makes incomplete:
 - the lists after `Allowed types:` in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
 - the table in "Types" in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
 
-`cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, its specs, `castable` in `spec/definitions/options_spec.rb` and the two tables in "`cast`" in `docs/options.md`.
+`cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change:
+
+- `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, and its specs
+- `castable` in `spec/definitions/options_spec.rb`
+- the two tables in "`cast`" in `docs/options.md`
 
 ## Errors
 
@@ -60,7 +70,15 @@ Then add what the new type makes incomplete:
 - The code works on every Ruby and Rails that `treaty.gemspec` allows. CI checks them.
 - A test declares a small contract of its own: `build_contract`, `define_treaty` or `define_entity` from `spec/support/contract_helper.rb`. The matchers are in `spec/support/matchers/`.
 - `spec/sandbox` is a test application, not a model: some of its code is wrong on purpose. Take examples from `docs/`, and add no contracts to the sandbox for a new test.
-- A test goes to the directory of its subject: `options/` a file for each option, `contract/` types and nested data, `definitions/` mistakes in a declaration, `entities/`, `versions/`, `execution/` services, `inventory` and results, `info/`, `requests/` whole requests through a controller, `treaty/` single classes of the gem. `treaties/` and `controllers/` belong to the sandbox.
+- A test goes to the directory of its subject:
+  - `options/` - a file for each option
+  - `contract/` - types and nested data
+  - `definitions/` - mistakes in a declaration
+  - `entities/`, `versions/`, `info/`
+  - `execution/` - services, `inventory` and results
+  - `requests/` - whole requests through a controller
+  - `treaty/` - single classes of the gem
+  - `treaties/` and `controllers/` belong to the sandbox
 - `# rubocop:disable RSpec/DescribeClass` stands on the first line of a test of behavior that no single class stands for.
 - After `rubocop:disable` write only the name of the rule. A reason that is not obvious goes in a comment above.
 - `gemfiles/` is generated: change `Appraisals`, then run `bundle exec appraisal generate` and `bundle exec rubocop -A gemfiles`.
@@ -92,15 +110,16 @@ Then add what the new type makes incomplete:
 - Do not advertise, and leave out a sentence that the reader would not miss.
 - A page of `docs/`: the title `#`, `[← Back to Documentation](./README.md)`, one or two sentences on what it is about, then sections `##`.
 - A section: one or two sentences, an example, its result in a comment below. A table when the reader picks from a list.
+- In a result JSON is what the client sends or gets, a Ruby hash is what the service receives or returns, and the text after `500:` goes to the log.
 - A page ends with `## See Also`, links as `name - short phrase`, and the same link back.
 - Headings are capitalized as in the README: `Quick Start`. A heading taken from the code is written as code.
 
-## Pull request
+## Pull Request
 
 - It has one label from `.github/release.yml`, and `breaking-change` wins over the others. If you cannot set it, name it in the description.
 - The description lists every breaking change: what stops working and what to write instead. Users learn about it only there.
 
-## Ask the maintainer first
+## Ask the Maintainer First
 
 Do not do this on your own, even if it looks like a cleanup:
 

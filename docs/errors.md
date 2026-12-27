@@ -2,7 +2,7 @@
 
 [← Back to Documentation](./README.md)
 
-When something goes wrong, Treaty raises an exception. Its class says who has to fix the problem, its message says where the problem is.
+When something goes wrong, Treaty raises an exception. Its class says who has to fix the problem, its message where it is.
 
 ## Three Kinds of Errors
 
@@ -12,11 +12,11 @@ When something goes wrong, Treaty raises an exception. Its class says who has to
 | `Treaty::Exceptions::Definition` | The author of the contract | 500, if the mistake was not found when the contract was loaded |
 | `Treaty::Exceptions::Execution` | The author of the service or of a lambda | 500 |
 
-**Do not rescue `Definition` and `Execution`**: their messages can show your data and the paths of your files. Rails answers with 500 and writes the message [to the log](#find-the-cause).
+**Do not rescue `Definition` and `Execution`**: their messages can show your data and the paths of your files. Rails responds with 500 and writes the message [to the log](#find-the-cause).
 
 ## Answer the Client
 
-One handler is enough for all actions:
+One handler in your base controller is enough:
 
 ```ruby
 # app/controllers/application_controller.rb
@@ -40,12 +40,12 @@ The subclasses of `Rejection` tell the reasons apart:
 | `VersionNotFound` | 404 | The contract does not have the version that the client names |
 | `Deprecated` | 410 | The version is [switched off](./versioning.md#deprecated) |
 | `Failure` | 422 | [Your code](#refuse-from-your-own-code) has refused |
-| `Rejection` itself | The one Rails has for the exception | Your code raised an exception with a status, such as `ActiveRecord::RecordNotFound` |
+| `Rejection` itself | The one from Rails | Your code raised an exception that Rails [maps to a status](#a-status-for-your-own-exception) |
 
-- Put a handler for `StandardError` above this one: Rails takes the last one that matches. It also takes `Execution`, and then `Rails.error` does not get it
-- A handler for `ActiveRecord::RecordNotFound` does not get this exception from a service: this one does
+- Declare a handler for `StandardError` above this one, because Rails takes the last match. Such a handler also catches `Execution`, and `Rails.error` does not see it
+- `ActiveRecord::RecordNotFound` from a service comes to the handler for `Rejection`, not to its own
 
-### List the Versions in a 404
+### List the Versions with 404
 
 Put a handler for a subclass below the one for `Rejection`:
 
@@ -56,7 +56,8 @@ rescue_from Treaty::Exceptions::VersionNotFound do |error|
   render json: { error: { message: error.message, versions: versions } }, status: error.status
 end
 
-# X-Api-Version: 5 => 404: { "error": { "message": "Version 5 not found in treaty definition", "versions": ["2", "3"] } }
+# X-Api-Version: 5
+# => 404: { "error": { "message": "Version 5 not found in treaty definition", "versions": ["2", "3"] } }
 ```
 
 `treaty_class` finds the contract by name and ignores the second argument of `treaty`.
@@ -68,8 +69,9 @@ A service, a lambda of a contract, a source of `provide` and `config.version` ca
 | Raised | The client gets |
 |---|---|
 | `raise Treaty::Exceptions::Failure, "Already paid"` | `422: Already paid` |
-| `fail!(message: "Already paid")` in a service of Servactory | `422: Already paid` |
-| An exception with a status in Rails, such as `ActiveRecord::RecordNotFound` | `404: Request rejected: Not Found` |
+| `fail!(message: "Already paid")` in a Servactory service | `422: Already paid` |
+| An exception that Rails [maps to a status](#a-status-for-your-own-exception), such as `ActiveRecord::RecordNotFound` | `404: Request rejected: Not Found` |
+| `Validation` or a version error from another contract that the service calls | 500 |
 | Any other exception | 500, except in [some lambdas](#when-a-lambda-fails) |
 
 Only `Failure` and `fail!` show their text. To tell the client why a model is not valid, raise a `Failure`:
@@ -87,11 +89,11 @@ end
 # { "title": "Hi" } => 422: Title is too short (minimum is 5 characters)
 ```
 
-Do not raise `Rejection` itself: without another exception in its `cause` it is a 500.
+Do not raise `Rejection` itself: without another exception in its `cause` the client gets 500.
 
 ### A Status for Your Own Exception
 
-Rails keeps the statuses of exceptions in `rescue_responses`:
+Rails maps exceptions to statuses in `rescue_responses`:
 
 ```ruby
 # config/application.rb
@@ -99,7 +101,7 @@ config.action_dispatch.rescue_responses["PaymentDeclined"] = :payment_required
 config.action_dispatch.rescue_responses["OutOfStock"] = :conflict
 ```
 
-To show the text of an exception, make it a subclass of `Failure`. It still needs its line in `rescue_responses`, or the status is 500:
+To show the text of an exception, make it a subclass of `Failure`. It still needs its line in `rescue_responses`, or the client gets 500:
 
 ```ruby
 # app/errors/out_of_stock.rb
@@ -110,7 +112,17 @@ end
 # raise OutOfStock, "Sold out" => 409: Sold out
 ```
 
-A handler for `Failure` can also choose the status by the type of `fail!(:not_found, message: "No such post")`: it is in `error.cause.try(:type)`.
+A handler for `Failure`, below the one for `Rejection`, can choose the status by the type of `fail!`:
+
+```ruby
+rescue_from Treaty::Exceptions::Failure do |error|
+  status = error.cause.try(:type) == :not_found ? 404 : error.status
+
+  render json: { error: { message: error.message } }, status: status
+end
+
+# fail!(:not_found, message: "No such post") => 404: No such post
+```
 
 ## When a Lambda Fails
 
@@ -122,9 +134,9 @@ A handler for `Failure` can also choose the status by the type of `fail!(:not_fo
 | `default:`, `if:`, `unless:` | 500 | 500 |
 | `message:` | The client gets the usual message instead | The same in the log |
 
-In `request` a lambda can also [refuse](#refuse-from-your-own-code). An exception with a status keeps it, unless the option has a `message:`, and a `Failure` always keeps its text.
+In `request` a lambda can also [refuse](#refuse-from-your-own-code). An exception that Rails maps to a status keeps it, unless the option has a `message:`, and a `Failure` always keeps its text.
 
-In `response` it is too late to refuse: the service has already done its work. `ActiveRecord::RecordNotFound` and `Failure` are a 500 there too.
+In `response` the client gets 500 after a refusal too: the service has already done its work.
 
 ## Find the Cause
 
@@ -133,11 +145,11 @@ With a handler for `Rejection`:
 | What has happened | In the log | In `Rails.error` |
 |---|---|---|
 | `Definition`, `Execution` | The exception | Yes |
-| An exception with a status, a failed `transform:`, a failed `computed:` with `message:` | One line of the level `info` | No |
+| An exception that Rails maps to a status, a failed `transform:`, a failed `computed:` with `message:` | One line of the level `info` | No |
 | Any other refusal | Nothing from Treaty. Rails 8.1 writes a line of its own | No |
 | A failed `message:` | One line of the level `error` | Yes |
 
-The message names the contract, the original exception and the place in your code:
+The message names the original exception, the place in your code and, for the service and the response, the contract. Elsewhere it names the attribute, the `provide` source or the option:
 
 ```text
 Posts::ShowTreaty, version 1: Service raised KeyError (key not found: :id), app/services/posts/show_service.rb:4:in 'Hash#fetch'
@@ -181,7 +193,7 @@ With a handler for `Rejection` a failed `cast:` in `request` does not put the va
 | `Specified version is required for validation` | The client names no version, or `config.version` does not find it | Mark a version with `default: true`, or correct `config.version` |
 | `Version v2 not found in treaty definition` | The client sends the number with a letter | Remove the letter in [`config.version`](./versioning.md#where-the-version-comes-from) |
 | `Version 2 not found in treaty definition`, although the API has it | This contract has only version 1 | [Declare both](./versioning.md#an-action-that-has-not-changed) |
-| `Request rejected: Not Found` | Your code raised an exception with a status | Look for it in the log |
+| `Request rejected: Not Found` | Your code raised an exception that Rails maps to a status | Look for it in the log |
 
 These are in the log, and the client gets 500:
 
@@ -211,9 +223,9 @@ de:
 
 The same key under `en:` changes the English text.
 
-A text about an option can also use the arguments from [Your Own Messages](./options.md#your-own-messages), such as `%{value}`. Any other name is a 500.
+A text about an option can also use the arguments from [Your Own Messages](./options.md#your-own-messages), such as `%{value}`. With any other name the client gets 500.
 
-Treaty has only English texts. Let them take the place of those you have not translated, or the message is `Translation missing: de.treaty.…`:
+Treaty has only English texts. Use them as the fallback, or a text you have not translated is `Translation missing: de.treaty.…`:
 
 ```ruby
 # config/application.rb
@@ -273,6 +285,6 @@ de:
 - [Attributes](./attributes.md) - Types, nested data and entities
 - [Options](./options.md) - Checks and transformations of values
 - [Versioning](./versioning.md) - Choosing, adding and removing versions
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

@@ -10,18 +10,18 @@ If you are new to Treaty, begin with the [Quick Start](../README.md#-quick-start
 - **Keeps versions** - Several versions of a contract work side by side
 - **Checks data** - Wrong requests and wrong responses are both rejected
 - **Transforms data** - Options convert, compute, fill in and rename values
-- **Calls your code** - A service gets only the data that the contract declares
-- **Switches versions off** - An old version answers 410, at once or from a certain day
+- **Calls your code** - A service gets checked attributes and data from the controller
+- **Switches versions off** - Clients of an old version get 410, at once or from a certain day
 
 ## Key Concepts
 
-- **Contract** - A class that describes one action of a controller
-- **Version** - A request, a response and a service under one number
-- **Attribute** - A named value with a type
-- **Option** - A check or a transformation of an attribute
-- **Entity** - A set of attributes that several contracts can use
-- **Service** - Your code that does the work and returns the data for the response
-- **Inventory** - Data that a controller passes to the service
+- [**Contract**](./contracts.md) - A class that describes one action of a controller
+- [**Version**](./versioning.md) - A request, a response and a service under one number
+- [**Attribute**](./attributes.md) - A named value with a type
+- [**Option**](./options.md) - A check or a transformation of an attribute
+- [**Entity**](./attributes.md#entities) - A set of attributes that several contracts can use
+- [**Service**](./contracts.md#delegate_to) - Your code that returns the data for the response
+- [**Inventory**](./contracts.md#provide) - Data that a controller passes to the service
 
 ## Contents
 
@@ -30,11 +30,13 @@ If you are new to Treaty, begin with the [Quick Start](../README.md#-quick-start
 - [Options](./options.md) - Checks and transformations of values
 - [Versioning](./versioning.md) - Choosing, adding and removing versions
 - [Errors](./errors.md) - Exceptions, statuses and translations
-- [Recipes](./recipes.md) - Complete solutions for common tasks
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 ## Quick Example
 
-A contract and the controller that uses it. `ApplicationTreaty` and the handler of errors come from the [Quick Start](../README.md#-quick-start).
+In the examples JSON is what the client sends or gets, a Ruby hash is what the service receives or returns. The text after `500:` goes to the log.
+
+`ApplicationTreaty` comes from the [Quick Start](../README.md#-quick-start), the error handler from [Errors](./errors.md#answer-the-client):
 
 ```ruby
 # app/treaties/posts/create_treaty.rb

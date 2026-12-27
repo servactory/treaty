@@ -24,18 +24,18 @@ Guides and reference are in [docs](./docs/README.md):
 - [Options](./docs/options.md) - Checks and transformations of values
 - [Versioning](./docs/versioning.md) - Choosing, adding and removing versions
 - [Errors](./docs/errors.md) - Exceptions, statuses and translations
-- [Recipes](./docs/recipes.md) - Complete solutions for common tasks
+- [Recipes](./docs/recipes.md) - Lists, nested data, Servactory and tests
 
 ## 💡 Why Treaty?
 
-Treaty provides contracts for versioned APIs in Ruby on Rails:
+Treaty helps you build versioned APIs in Ruby on Rails:
 
-- **Strict Types** - Enforce strict type checking for request and response data
+- **Type Safety** - Enforce strict type checking for request and response data
 - **API Versioning** - Manage multiple concurrent API versions
 - **Unified Architecture** - Request blocks, response blocks, and Entity classes share the same validation system
 - **Entity Classes** - Define reusable sets of attributes
 - **Built-in Validation** - Validate incoming requests and outgoing responses automatically
-- **Data Transformation** - Change values with `cast:`, `transform:`, `computed:`, `default:` and `as:`
+- **Data Transformation** - Convert, compute, fill in and rename values
 - **Inventory System** - Pass controller-specific data to services
 - **Deprecation Management** - Switch versions off, always or on a condition
 - **Internationalization** - Translate error messages with I18n
@@ -122,15 +122,7 @@ class PostsController < ApplicationController
 end
 ```
 
-Return errors as JSON from `app/controllers/application_controller.rb`:
-
-```ruby
-class ApplicationController < ActionController::API
-  rescue_from Treaty::Exceptions::Rejection do |error|
-    render json: { error: { message: error.message } }, status: error.status
-  end
-end
-```
+If you ran `rails new` without `--api`, add `skip_forgery_protection` to this controller: the request below has no [CSRF token](./docs/contracts.md#treaty-in-a-controller).
 
 Add the route to `config/routes.rb`:
 
@@ -149,6 +141,8 @@ curl http://localhost:3000/posts \
 
 # {"post":{"id":"5f0c7a0e-3f0b-4c55-9d0e-0d1a4c1f7f52","title":"Hello","content":"First post","summary":null,"created_at":"2026-01-15T10:30:00.000Z"}}
 ```
+
+To return errors as JSON, add an [error handler](./docs/errors.md#answer-the-client).
 
 ## 🤝 Contributing
 

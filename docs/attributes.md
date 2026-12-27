@@ -1,38 +1,12 @@
 # Attributes
 
-An attribute is one named value of a request, a response or an [entity](#entities). It has a type, and [options](./options.md) check the value or change it. This page describes the types, what is required, nested data, entities and what a service may return in place of a hash.
+[← Back to Documentation](./README.md)
 
-A contract with attributes on both sides:
+An attribute is a named value of a request, a response or an [entity](#entities). It has a type and can have [options](./options.md).
 
-```ruby
-# app/treaties/posts/create_treaty.rb
-class Posts::CreateTreaty < ApplicationTreaty
-  version 1, default: true do
-    request do
-      object :post do
-        string :title
-        string :summary, :optional
+## Declaring Attributes
 
-        array :tags, :optional do
-          string :_self
-        end
-      end
-    end
-
-    response 201 do
-      object :post do
-        integer :id
-        string :title
-        time :created_at
-      end
-    end
-
-    delegate_to Posts::CreateService
-  end
-end
-```
-
-The other examples are shorter. A comment under `request` shows what the client sends and what the service receives, or the status and the message of the error. Under `response` it shows what the service returns and what the client gets. The message of a 500 is in the log, the client does not see it:
+In a request a comment shows what the client sends and what the service receives:
 
 ```ruby
 request do
@@ -42,6 +16,8 @@ end
 # { "title": "Hello" } => { title: "Hello" }
 # { "title": 5 } => 422: Attribute 'title' must be a String, got Integer
 ```
+
+In a response it shows what the service returns and what the client gets. The message of a 500 goes to the log, not to the client:
 
 ```ruby
 response 200 do
@@ -56,32 +32,24 @@ end
 
 | Type | Accepts | The client gets |
 |---|---|---|
-| `string` | `String` | `"Hello"` |
-| `integer` | `Integer` | `7` |
+| `string` | `String`, but not `Symbol` | `"Hello"` |
+| `integer` | `Integer`, but not `7.0` | `7` |
 | `boolean` | `true`, `false` | `true` |
 | `date` | `Date`, but not `DateTime` | `"2026-03-01"` |
 | `time` | `Time`, `ActiveSupport::TimeWithZone` | `"2026-03-01T10:30:00.000Z"` |
-| `datetime` | `DateTime`, `ActiveSupport::TimeWithZone`, but not `Time` | `"2026-03-01T10:30:00.000+00:00"` for a `DateTime` |
-| [`object`](#objects) | `Hash`, in a response also [an object with fields](#models-and-other-objects) | An object |
-| [`array`](#arrays) | `Array`, in a response also an object with the method `to_ary`, such as a relation of `ActiveRecord`, but not a `Set` | An array |
+| `datetime` | `DateTime`, `ActiveSupport::TimeWithZone`, but not `Time` | `"2026-03-01T10:30:00.000+00:00"` |
+| [`object`](#objects) | `Hash`, in a response also [an object](#models-and-other-objects) | `{ "name": "Ann" }` |
+| [`array`](#arrays) | `Array`, in a response also a relation of `ActiveRecord` | `["ruby", "rails"]` |
 
-The type is checked, and nothing is converted by itself: `"7"` and `7.0` are not an `integer`, `"true"` is not a `boolean`, and the symbol `:draft` is not a `string`. A value of a wrong type is rejected, whether the attribute is required or not. The option [`cast:`](#dates-and-strings-from-the-url) converts.
+`Time.current` and `created_at` of a model are `ActiveSupport::TimeWithZone`.
 
-`Time.current` and the timestamps of a model are `ActiveSupport::TimeWithZone`, so both `time` and `datetime` accept them.
+A value of another type is an error, also for an optional attribute. To convert it, use [`cast:`](./options.md#cast).
 
-A name is a symbol. The method `attribute` takes the type as an argument, for a type that is known only when the code runs:
+If the type is known only when the code runs, write `attribute :title, type` with `type = :string`.
 
-```ruby
-request do
-  { name: :string, age: :integer }.each { |name, type| attribute name, type }
-end
+### Dates and Numbers from the URL
 
-# { "name": "Ann", "age": 30 } => { name: "Ann", age: 30 }
-```
-
-### Dates and strings from the URL
-
-JSON has no dates, and everything in the route and in the query string is a string. In a request declare the type that is sent, and [`cast:`](./options.md#cast) gives the service the type it needs. For `GET /posts?page=2&since=2026-03-01`:
+Values from the route and the query string are strings, and JSON has no dates, so declare a `string` and convert it. For `GET /posts?page=2&since=2026-03-01`:
 
 ```ruby
 request do
@@ -93,11 +61,9 @@ end
 # { "page": "two" } => 422: Cast failed for attribute 'page' from 'string' to 'integer'
 ```
 
-With `integer :page` the same request would be rejected: `Attribute 'page' must be an Integer, got String`.
+### Fractional Numbers
 
-### Fractional numbers
-
-There is no type for them. In a request accept a string and convert it with [`transform:`](./options.md#transform). In a response build the value with [`computed:`](./options.md#computed), whose result may be of any type:
+There is no type for them. Accept a string and convert it with [`transform:`](./options.md#transform):
 
 ```ruby
 request do
@@ -107,6 +73,8 @@ end
 # { "price": "9.99" } => { price: BigDecimal("9.99") }
 # { "price": "cheap" } => 422: Transform failed for attribute 'price'
 ```
+
+In a response build the value with [`computed:`](./options.md#computed):
 
 ```ruby
 response 200 do
@@ -120,7 +88,7 @@ end
 
 ### Files
 
-There is no type for an uploaded file. `string :file` and `object :file, type: Hash` reject it with 422. Leave the file out of the contract, and let the controller hand it to the service with [`provide`](./contracts.md#provide):
+There is no type for an uploaded file. Pass it to the service with [`provide`](./contracts.md#provide) and check it there:
 
 ```ruby
 # app/controllers/photos_controller.rb
@@ -141,21 +109,20 @@ class Photos::CreateService
     { name: file.original_filename, size: file.size }
   end
 end
+
+# A file => 201: { "name": "cat.png", "size": 3 }
+# No file => 422: Choose a file
 ```
 
-The contract does not check this file, so the service has to: whether it was sent, its size and its type. A [`Failure`](./errors.md#refuse-from-your-own-code) is a 422 with your text. The other fields of the form are declared in `request` as usual.
+## Required and Optional
 
-## Required and optional
-
-| Where the attribute is declared | Without `:required` and `:optional` it is |
+| Declared in | Without `:required` and `:optional` |
 |---|---|
 | `request` | Required |
-| An entity, on any side | Required |
+| An entity, also in a response | Required |
 | `response` | Optional |
 
-A request comes from outside. If something is missing in it, the client has made a mistake and should learn about it, so you mark what may be left out. An answer comes from your own code, and an error in it is a 500 for a client who did nothing wrong, so you mark the attributes without which the answer makes no sense. An entity has the same rule on both sides, the strict one.
-
-`:required` and `:optional` change the rule for one attribute:
+If something is missing in a request, the client has to correct it. If something is missing in a response, the client gets a 500 for your mistake, so mark as `:required` only what the answer makes no sense without:
 
 ```ruby
 request do
@@ -177,57 +144,22 @@ end
 # { title: "Hello" } => 500: Posts::ShowTreaty, version 1, response: Attribute 'id' is required but was not provided or is empty
 ```
 
-### Missing and empty values
-
-A required attribute must be filled. What counts as filled is the same in a request and in a response:
+### Missing and Empty Values
 
 | Value | Required | Optional |
 |---|---|---|
-| Not sent | Error | In a request the service does not get the key. In a response the client gets `null` |
+| Not sent | Error | The service does not get the key, the client gets `null` |
 | `null`, `nil` | Error | Stays `nil` |
 | `""` in a `string`, `[]`, `{}` | Error | Stays as it is |
 | `" "`, `0`, `false` | Accepted | Accepted |
 
-So a service can tell "not sent" from "sent as `null`", for example to clear a field in an update:
+Mark a list that can be empty as `:optional`, above all in an entity for a response: otherwise `[]` from the service is a 500.
 
-```ruby
-request do
-  string :title, :optional
-  string :summary, :optional
-end
+An attribute with [`default:`](./options.md#default) or [`computed:`](./options.md#computed) does not have to be sent.
 
-# { "summary": null } => { summary: nil }
-```
+### Undeclared Keys
 
-An attribute with [`default:`](./options.md#default) or [`computed:`](./options.md#computed) does not have to be sent, even if it is required.
-
-### A list that can be empty
-
-An empty array does not fill a required attribute. In an [entity](#entities) attributes are required, so declare a list that can be empty as `:optional`. `ApplicationEntity` is the [base class](./contracts.md#files-and-class-names) of your entities:
-
-```ruby
-# app/entities/posts/show/response_entity.rb
-class Posts::Show::ResponseEntity < ApplicationEntity
-  string :title
-
-  array :tags, :optional do
-    string :_self
-  end
-end
-```
-
-```ruby
-response 200, Posts::Show::ResponseEntity
-
-# { title: "Hello", tags: ["ruby"] } => { "title": "Hello", "tags": ["ruby"] }
-# { title: "Hello", tags: [] } => { "title": "Hello", "tags": [] }
-```
-
-With `array :tags` and no `:optional`, the second answer would be a 500: `Attribute 'tags' is required but was not provided or is empty`.
-
-### Undeclared keys
-
-Keys that the contract does not declare are dropped on both sides, on every level. This is not an error:
+Keys that the contract does not declare are dropped, in a response too:
 
 ```ruby
 request do
@@ -241,51 +173,27 @@ end
 
 ## Objects
 
-`object` puts attributes under one name. An error names the attribute with its full path:
+`object` puts attributes under one name. Errors show the full path:
 
 ```ruby
 request do
   object :post do
     string :title
 
-    object :author do
+    object :author, :optional do
       string :name
-      string :email, :optional
     end
   end
 end
 
 # { "post": { "title": "Hello", "author": { "name": "Ann" } } } => { post: { title: "Hello", author: { name: "Ann" } } }
-# { "post": { "title": "Hello", "author": { "email": "ann@example.com" } } } => 422: Attribute 'post.author.name' is required but was not provided or is empty
-# { "post": { "title": "Hello", "author": "Ann" } } => 422: Attribute 'post.author' must be a Hash (object), got String
+# { "post": { "title": "Hello" } } => { post: { title: "Hello" } }
+# { "post": { "title": "Hello", "author": {} } } => 422: Attribute 'post.author.name' is required but was not provided or is empty
 ```
 
-An optional object may be missing, but if it is there, its own required attributes are too:
+### Any Hash
 
-```ruby
-request do
-  object :author, :optional do
-    string :name
-  end
-end
-
-# {} => {}
-# { "author": {} } => 422: Attribute 'author.name' is required but was not provided or is empty
-```
-
-### Any hash
-
-An object always lists its attributes. Without them the contract is not loaded:
-
-```ruby
-request do
-  object :settings
-end
-
-# Treaty::Exceptions::Definition: Attribute 'settings' has no fields. Declare them in a block, or accept any hash with `object :settings, type: Hash`
-```
-
-If the contract does not know what is inside, say so with `type: Hash`. The hash goes through as it is:
+`type: Hash` without a block accepts any hash and passes it on as it is:
 
 ```ruby
 request do
@@ -296,11 +204,11 @@ end
 # { "settings": "red" } => 422: Attribute 'settings' must be a Hash (object), got String
 ```
 
-Only the names that you declare become symbols. In a controller the inside of such a hash answers to both, `settings[:theme]` and `settings["theme"]`.
+In a controller both `settings[:theme]` and `settings["theme"]` work.
 
 ## Arrays
 
-The block of an `array` describes its element. For a list of values it is one attribute called `:_self`:
+The block describes one element. In a list of values its name is `:_self`:
 
 ```ruby
 request do
@@ -311,15 +219,9 @@ end
 
 # { "tags": ["ruby", "rails"] } => { tags: ["ruby", "rails"] }
 # { "tags": ["ruby", 5] } => 422: Attribute 'tags[1]' must be a String, got Integer
-# { "tags": ["ruby", ""] } => 422: Attribute 'tags[1]' is required but was not provided or is empty
-# { "tags": "ruby" } => 422: Attribute 'tags' must be an Array, got String
 ```
 
-Rails removes `null` from the arrays in `params`, so in a controller `["ruby", null]` arrives as `["ruby"]`.
-
-The options of `:_self` apply to every element: `string :_self, in: %w[ruby rails]`. It takes all of them except `as:`, `if:` and `unless:`.
-
-For a list of objects the block lists their attributes:
+In a list of objects the block has their attributes:
 
 ```ruby
 request do
@@ -333,31 +235,19 @@ end
 # { "authors": [{ "name": "Ann" }, {}] } => 422: Attribute 'authors[1].name' is required but was not provided or is empty
 ```
 
-A block has either `:_self` or named attributes, not both. An array of arrays is an `array :_self` in the block.
+| The client sends | Declaration |
+|---|---|
+| A list of any hashes | `array(:rows) { object :_self, type: Hash }` |
+| A list of lists | `array(:rows) { array(:_self) { integer :_self } }` |
+| A body that is a list, `[1, 2]` | `array(:_json) { integer :_self }`. Rails gives it this name |
 
-If the whole body of a request is an array, such as `[1, 2]`, Rails puts it into `params` under the name `_json`. Declare it as `array :_json`, and [`as:`](./options.md#as) gives it a better name for the service.
+Rails removes `null` from arrays: `["ruby", null]` arrives as `["ruby"]`.
 
-For a list of any hashes use `type: Hash` here as well:
+## `object :_self`
 
-```ruby
-request do
-  array :rows do
-    object :_self, type: Hash
-  end
-end
+Outside of an array `object :_self` is a group, and it adds no level to the data. Use it only to make several attributes conditional or optional together.
 
-# { "rows": [{ "a": 1 }, { "b": [2] }] } => { rows: [{ "a" => 1 }, { "b" => [2] }] }
-```
-
-An empty hash among the elements is an error, because the element is required. Write `object :_self, :optional, type: Hash` to accept it.
-
-This element cannot come from an entity with `use_entity`: in the root of an entity `object :_self` is a group. The whole `array :rows` can.
-
-## A group of attributes: `object :_self`
-
-Outside of an array `object :_self` adds no level to the data: its attributes stand where the group does. A group is needed when several attributes depend on one condition or are optional together. In all other cases declare them directly, without a group.
-
-With [`if:` or `unless:`](./options.md#if-and-unless) the condition covers all attributes of the group:
+Conditional, with [`if:` or `unless:`](./options.md#if-and-unless):
 
 ```ruby
 request do
@@ -374,7 +264,7 @@ end
 # { "plan": "paid" } => 422: Attribute 'card_number' is required but was not provided or is empty
 ```
 
-An `:optional` group accepts either none of its attributes or all required ones:
+Optional, where the client sends either nothing or everything required:
 
 ```ruby
 request do
@@ -388,11 +278,9 @@ end
 # { "card_number": "4242" } => 422: Attribute 'card_holder' is required but was not provided or is empty
 ```
 
-A group takes no other options.
-
 ## Nesting
 
-An attribute can stand inside of up to five objects and arrays. A group counts as one of them. A contract that goes deeper is not loaded: `Nesting level 6 exceeds maximum allowed level of 5`. An initializer changes the limit:
+An attribute can be inside of up to five objects, arrays and groups. To change the limit:
 
 ```ruby
 # config/initializers/treaty.rb
@@ -403,7 +291,7 @@ end
 
 ## Entities
 
-An entity is a class with attributes, for structures that several contracts or several places of one contract share:
+An entity is a class with attributes that several contracts share:
 
 ```ruby
 # app/entities/shared/author_entity.rb
@@ -413,11 +301,11 @@ class Shared::AuthorEntity < ApplicationEntity
 end
 ```
 
-It can be a whole side of a contract, `request Posts::Create::RequestEntity` or `response 201, Posts::Create::ResponseEntity`. An entity and a block of the same side add up, see [`request`](./contracts.md#request).
+It can describe a whole [request](./contracts.md#request) or [response](./contracts.md#response), or a part of it.
 
 ### `use_entity`
 
-`use_entity` takes the attributes of an entity into an `object` or an `array`:
+`use_entity` adds the attributes of an entity:
 
 ```ruby
 request do
@@ -436,11 +324,9 @@ end
 # { "title": "Hello", "author": { "name": "Ann" }, "reviewers": [{ "bio": "Editor" }] } => 422: Attribute 'reviewers[0].name' is required but was not provided or is empty
 ```
 
-The attributes keep their options. They also stay required in a `response`, so the service has to return the `name` of every author.
+### Adding Attributes to an Entity
 
-### Adding attributes to an entity
-
-The block of an `object` or an `array` holds either attributes or entities, one or several, but not both. To add attributes to an entity, inherit from it. The subclass has all attributes of the parent, and it can declare one of them again in its own way:
+The block of an `object` or an `array` has either attributes or entities, not both. To add attributes or to change some, inherit from the entity:
 
 ```ruby
 # app/entities/shared/author_with_email_entity.rb
@@ -461,17 +347,15 @@ end
 # { author: { name: "Ann", email: "ann@example.com" } } => 500: Posts::ShowTreaty, version 1, response: Attribute 'author.bio' is required but was not provided or is empty
 ```
 
-`Shared::AuthorEntity` stays as it was, and `bio` is still optional in it. An attribute from a group of the parent, `object :_self`, cannot be declared again.
+`Shared::AuthorEntity` does not change: its `bio` is still optional.
 
-In the root of a `request`, a `response` or an entity `use_entity` and attributes can stand together.
+## Models and Other Objects
 
-## Models and other objects
-
-In a response an object may stand in place of a hash: a model, a `Struct`, a `Data`, a decorator or an object of your own class. Treaty reads the declared attributes from it and nothing else:
+In a response a model, a `Struct`, a `Data` or an object of your own class can take the place of a hash. The client gets only the declared attributes:
 
 ```ruby
 response 200 do
-  object :post do
+  array :posts do
     integer :id
     string :title
 
@@ -481,62 +365,10 @@ response 200 do
   end
 end
 
-# { post: Post.first } => { "post": { "id": 1, "title": "Hello", "author": { "name": "Ann" } } }
+# { posts: Post.includes(:author) } => { "posts": [{ "id": 1, "title": "Hello", "author": { "name": "Ann" } }] }
 ```
 
-`author` is an association here, and the client gets only the name. A lambda that returns the model itself gives the client all its columns, like `render json: author`:
-
-```ruby
-response 200 do
-  object :post do
-    string :title
-    string :author, computed: ->(post:) { post.author }
-  end
-end
-
-# { post: Post.first } => { "post": { "title": "Hello", "author": { "id": 1, "name": "Ann", "email": "ann@example.com", "phone": "555-0100" } } }
-```
-
-If the lambda is needed to find the model, put a block next to it, and the attributes are chosen again:
-
-```ruby
-response 200 do
-  object :post do
-    string :title
-
-    object :writer, computed: ->(post:) { post.author } do
-      string :name
-    end
-  end
-end
-
-# { post: Post.first } => { "post": { "title": "Hello", "writer": { "name": "Ann" } } }
-```
-
-A relation is an array:
-
-```ruby
-response 200 do
-  array :posts do
-    string :title
-
-    object :author do
-      string :name
-    end
-  end
-end
-
-# { posts: Post.includes(:author) } => { "posts": [{ "title": "Hello", "author": { "name": "Ann" } }] }
-```
-
-Every author is read from its post, so load them in advance with `includes`, as you would in a view.
-
-How the attributes are read:
-
-- An attribute is a public method of the object or a column of the record. Treaty calls each of them once, whatever the method does: `create_author`, which Rails defines for an association, creates a record if the response declares an attribute with this name
-- Methods that every Ruby object or every record has, such as `hash`, `errors` or `destroy`, are not attributes
-- The types are the same as for a hash. The `id` of a model is an `integer`; for a string write `integer :id, cast: :string`
-- An attribute that the object does not have is an error, even with `:optional` or `default:`. If it is there but is `nil`, the usual rules apply
+An attribute is a public method or a column. If there is none, it is an error, even with `:optional`:
 
 ```ruby
 response 200 do
@@ -549,11 +381,27 @@ end
 # { post: Post.first } => 500: Posts::ShowTreaty, version 1: Attribute 'post.titel' cannot be read, Post has no field 'titel'
 ```
 
-The service can also return an object as the whole answer, see [What the service returns](./contracts.md#what-the-service-returns).
+Methods that every object or record has, such as `hash` or `errors`, are not attributes.
 
-### The class of an object
+If a lambda returns a model, choose its attributes in a block. Without the block the client gets all its columns:
 
-`type:` with a class accepts only its objects:
+```ruby
+response 200 do
+  object :post do
+    object :writer, computed: ->(post:) { post.author } do
+      string :name
+    end
+  end
+end
+
+# { post: Post.first } => { "post": { "writer": { "name": "Ann" } } }
+```
+
+The whole answer can be an object too, see [What the Service Returns](./contracts.md#what-the-service-returns).
+
+### The Class of an Object
+
+In a response [`type:`](./options.md#type) accepts only objects of a class or a module:
 
 ```ruby
 response 200 do
@@ -564,22 +412,28 @@ end
 
 # { author: User.first } => { "author": { "name": "Ann" } }
 # { author: Post.first } => 500: Posts::ShowTreaty, version 1, response: Attribute 'author' must be User, got Post
-# { author: { name: "Ann" } } => 500: Posts::ShowTreaty, version 1, response: Attribute 'author' must be User, got Hash
 ```
 
-Subclasses are accepted too, and a module accepts every object that includes it. The attributes are listed here as well. In a request there are only hashes, so a class there is an error of the contract. [`type`](./options.md#type) describes the option as a whole.
+## Mistakes in a Declaration
 
-## Mistakes in a declaration
+A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
 
-A mistake in a contract or in an entity raises an error when the class is loaded, before any request:
-
-| Declaration | Error |
+| Message | What to do |
 |---|---|
-| `string "title"` | `Attribute name must be a Symbol, got String: "title"` |
-| `strng :title` | `undefined method 'strng'` with the hint `Did you mean?  string` |
-| `string :title, :requird` | `Unknown helpers for attribute 'title': :requird. Known helpers: :required, :optional` |
-| `string :title` twice | `Attribute 'title' is already declared at <file>:<line>` |
-| `string(:title) { string :en }` | `Attribute 'title' of type 'string' cannot have a block. Blocks are only supported for: object, array` |
-| `array :rows` | `` Attribute 'rows' has no elements. Declare them in a block, or accept any hashes with `array(:rows) { object :_self, type: Hash }` `` |
+| `Attribute name must be a Symbol, got String: "title"` | Write `string :title` |
+| `undefined method 'strng'` | Correct the type. This one is a `NoMethodError` |
+| `Unknown helpers for attribute 'title': :requird. …` | Write `:required` or `:optional` |
+| `Attribute 'title' is already declared at …` | Remove one of the two |
+| `Attribute 'title' of type 'string' cannot have a block. …` | Remove the block, or declare an `object` |
+| `Attribute 'settings' has no fields. …` | Add a block, or accept [any hash](#any-hash) |
+| `Attribute 'rows' has no elements. …` | Describe the [element](#arrays) in a block |
+| `Nesting level 6 exceeds maximum allowed level of 5` | Remove a level, or change the [limit](#nesting) |
 
-The second one is a `NoMethodError`, the others are `Treaty::Exceptions::Definition`.
+## See Also
+
+- [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Options](./options.md) - Checks and transformations of values
+- [Errors](./errors.md) - Exceptions, statuses and translations
+- [Recipes](./recipes.md) - Complete solutions for common tasks
+
+[← Back to Documentation](./README.md)

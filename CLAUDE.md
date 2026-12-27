@@ -22,8 +22,8 @@ Then add what the new option makes incomplete:
 
 - a file in `spec/options/` with the shared examples `an option on every level`, and cases of a wrong declaration in `spec/definitions/options_spec.rb`
 - the lists of options in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
-- the table, the list of known options and an entry in `docs/options.md`, and the options named in `README.md`
-- in `docs/options.md` also the section "Order", the sentence in "default" about what a constant is checked against, the table of arguments in "Your own messages" and, if the option checks a value, what "Which option to choose" and "A check of your own" say about checks that no option has
+- the table in "All Options" and an entry in `docs/options.md`, and the options named in `README.md`
+- in `docs/options.md` also the section "Order", the sentence in "`default`" about what a constant is checked against, the table of arguments in "Your Own Messages" and, if the option checks a value, what "Which Option to Choose" and "A Check of Your Own" say about checks that no option has
 - the order of checks in the comment of `Option::Base` and, for a validator, what a constant must suit in the comment of `DefaultModifier`
 - the options listed in the comment of `string` in `dsl/types.rb` and, if `message:` gets a new argument, the comment of `Option::Base`
 
@@ -35,9 +35,9 @@ Then add what the new type makes incomplete:
 
 - a file `spec/contract/types/<type>_spec.rb` with the shared examples `a type`
 - the lists after `Allowed types:` in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
-- the table of types in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
+- the table in "Types" in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
 
-`cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, its specs, `castable` in `spec/definitions/options_spec.rb` and the table of conversions in `docs/options.md`.
+`cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, its specs, `castable` in `spec/definitions/options_spec.rb` and the two tables in "`cast`" in `docs/options.md`.
 
 ## Errors
 

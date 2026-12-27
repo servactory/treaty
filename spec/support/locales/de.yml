@@ -6,6 +6,12 @@ de:
           blank: "Das Feld '%{attribute}' fehlt"
         format:
           mismatch: "'%{value}' passt nicht zum Format %{format_name}"
+        type:
+          mismatch:
+            string: "'%{value}' ist kein String"
       modifiers:
         cast:
           conversion_error: "'%{value}' passt nicht zu %{to}"
+    response:
+      data:
+        field_error: "%{treaty}, version %{version}: Attribut '%{attribute}' ist nicht lesbar, %{class_name}#%{field}: %{exception}"

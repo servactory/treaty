@@ -157,6 +157,20 @@ RSpec.describe "The message of an option" do # rubocop:disable RSpec/DescribeCla
             .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
         end
       end
+
+      it "is a breakdown if a value of the service cannot be shown" do
+        author = stub_const("Author", Class.new do
+          def to_s = raise(ActiveRecord::RecordNotFound, "No country")
+        end).new
+        contract = build_contract(response: proc { string :author })
+
+        expect { contract.respond({ author: }) }.to raise_with_status(
+          Treaty::Exceptions::Execution,
+          500,
+          "TestTreaty, version 1: Attribut 'author' ist nicht lesbar, " \
+          "Author#to_s: ActiveRecord::RecordNotFound (No country)"
+        ).without_cause
+      end
     end
   end
 end

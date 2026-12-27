@@ -70,7 +70,7 @@ module Treaty
 
               allowed_values = option_value
 
-              return if allowed_values.include?(value)
+              return if scope.fault.guard(scope, @attribute_name, value, :==) { allowed_values.include?(value) }
 
               reject!(scope, "treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
             end

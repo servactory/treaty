@@ -210,8 +210,14 @@ module Treaty
             I18n.t(
               key,
               attribute: scope.path_to(@attribute_name),
-              **texts_of(details)
+              **guarded_texts_of(scope, details)
             )
+          end
+
+          def guarded_texts_of(scope, details)
+            texts_of(details).to_h do |name, text|
+              [name, ->(*) { scope.fault.guard(scope, @attribute_name, details.fetch(name), :to_s, &text) }]
+            end
           end
 
           # I18n calls a lambda only if the text shows its name. So `to_s` of a rejected value does not run, and

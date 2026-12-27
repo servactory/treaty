@@ -66,6 +66,75 @@ RSpec.describe "The in option" do # rubocop:disable RSpec/DescribeClass
                     passes: { nil => nil }, rejects: [""]
   end
 
+  describe "for an object of a service whose method fails" do
+    let(:contract) { build_contract(response: proc { object(:country, in: [{ code: "no" }]) { string :code } }) }
+
+    def respond_with(&methods)
+      country = stub_const("Country", Class.new { def code = "se" }.tap { |klass| klass.class_eval(&methods) }).new
+
+      contract.respond({ country: })
+    end
+
+    def raise_failure_of(method, error)
+      text = "TestTreaty, version 1: Attribute 'country' cannot be read, Country##{method} raised #{error}"
+
+      raise_with_status(Treaty::Exceptions::Execution, 500, text)
+    end
+
+    it "is a breakdown if `to_s` raises an exception with a status" do
+      expect { respond_with { def to_s = raise(ActiveRecord::RecordNotFound, "No country") } }
+        .to raise_failure_of("to_s", "ActiveRecord::RecordNotFound (No country)").without_cause
+    end
+
+    it "is a breakdown if `to_s` raises any other exception" do
+      expect { respond_with { def to_s = raise("No country") } }
+        .to raise_failure_of("to_s", "RuntimeError").caused_by(RuntimeError, "No country")
+    end
+
+    it "is a breakdown if `==` raises an exception with a status" do
+      # A hash asks an object that has `to_hash` to compare itself.
+      expect do
+        respond_with do
+          def to_hash = { code: }
+          def ==(_other) = raise(ActiveRecord::RecordNotFound, "No country")
+        end
+      end.to raise_failure_of("==", "ActiveRecord::RecordNotFound (No country)").without_cause
+    end
+  end
+
+  %i[computed default].each do |option|
+    describe "for an object from #{option} whose method fails in a request" do
+      def request_with(option, error)
+        code = Class.new { define_method(:inspect) { raise error } }.new
+        contract = build_contract(
+          request: proc do
+            object(:post, :optional, option => -> { { country: { code: } } }) do
+              object(:country, in: [{ code: "no" }]) { string :code }
+            end
+          end
+        )
+
+        contract.request({})
+      end
+
+      it "is a refusal if the exception has a status" do
+        error = ActiveRecord::RecordNotFound.new("No country")
+
+        expect { request_with(option, error) }
+          .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
+          .caused_by(ActiveRecord::RecordNotFound, "No country")
+      end
+
+      it "is a breakdown if the exception has no status" do
+        text = "TestTreaty, version 1: Attribute 'post.country' cannot be read, Hash#to_s raised RuntimeError"
+
+        expect { request_with(option, RuntimeError.new("No country")) }
+          .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
+          .caused_by(RuntimeError, "No country")
+      end
+    end
+  end
+
   %i[request response].each do |side|
     describe "on an attribute with a block in a #{side}" do
       let(:rejection) { side == :request ? :reject_request : :reject_response }

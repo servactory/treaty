@@ -104,7 +104,7 @@ RSpec.describe "Arguments of a service" do # rubocop:disable RSpec/DescribeClass
       "a Servactory service" => lambda do |service|
         [
           Class.new(ApplicationService::Base) do
-            input :params, type: Hash, required: false, default: {}
+            input :params, type: Hash, required: false
             output :data, type: [Hash, NilClass, FalseClass]
             define_method(:call) { outputs.data = service.call(params: inputs.params) }
           end

@@ -3,7 +3,7 @@
 module Languages
   module V1
     class ShowService < ApplicationService::Base
-      input :params, type: Hash, required: false, default: {}
+      input :params, type: Hash
 
       output :data, type: Hash
 

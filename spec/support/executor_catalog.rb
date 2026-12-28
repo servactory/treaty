@@ -19,8 +19,7 @@ module ExecutorCatalog
       title: "a Servactory service",
       factory: lambda do |body|
         Class.new(ApplicationService::Base) do
-          # Servactory takes an empty hash for a missing value, so a required input would reject empty params.
-          input :params, type: Hash, required: false, default: {}
+          input :params, type: Hash, required: false
           input :inventory, type: Treaty::Action::Executor::Inventory, required: false
 
           output :data, type: Hash

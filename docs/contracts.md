@@ -226,12 +226,12 @@ delegate_to ->(params:) { { post: Post.create!(params[:post]) } }
 
 ### Servactory
 
-A [Servactory](https://github.com/servactory/servactory) service receives the arguments it has inputs for:
+A [Servactory](https://github.com/servactory/servactory) service receives the arguments it has inputs for. Here every attribute of the request is optional, so `params` is optional too:
 
 ```ruby
 # app/services/posts/search_service.rb
 class Posts::SearchService < Servactory::Base
-  input :params, type: Hash, required: false, default: {}
+  input :params, type: Hash, required: false
   input :inventory, type: Treaty::Action::Executor::Inventory
 
   output :data, type: Hash
@@ -245,8 +245,6 @@ class Posts::SearchService < Servactory::Base
   end
 end
 ```
-
-Servactory takes an empty hash for a missing value. Without `required: false, default: {}` a request that sends no attributes gets 500.
 
 ## What the Service Returns
 

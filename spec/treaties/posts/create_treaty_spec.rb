@@ -2368,6 +2368,26 @@ RSpec.describe Posts::CreateTreaty do
       it "runs version 2" do
         expect(perform.version).to eq(Gem::Version.new("2"))
       end
+
+      context "with an empty request" do
+        let(:params) { {} }
+
+        let(:expected_data) do
+          {
+            post: {
+              id: a_uuid,
+              title: "New Post",
+              summary: "Summary",
+              description: "Description",
+              content: "Content"
+            }
+          }
+        end
+
+        it "accepts the request and returns the declared fields" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 201)
+        end
+      end
     end
 
     context "with version 3, which adds the author and the tags" do

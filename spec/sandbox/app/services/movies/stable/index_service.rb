@@ -3,7 +3,7 @@
 module Movies
   module Stable
     class IndexService < ApplicationService::Base
-      input :params, type: Hash, required: false, default: {}
+      input :params, type: Hash, required: false
 
       output :data, type: Hash
 

@@ -364,7 +364,7 @@ end
 # No such post => 404: Request rejected: Not Found
 ```
 
-If an action without `provide` uses the service too, add `required: false` to `input :inventory`. If all attributes of a request are optional, see [Servactory](./contracts.md#servactory).
+If an action without `provide` uses the service too, add `required: false` to `input :inventory`.
 
 ## Test a Contract That Needs Data from the Controller
 

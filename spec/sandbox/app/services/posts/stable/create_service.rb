@@ -4,7 +4,7 @@ module Posts
   module Stable
     class CreateService < ApplicationService::Base
       input :inventory, type: Treaty::Action::Executor::Inventory, required: false
-      input :params, type: Hash
+      input :params, type: Hash, required: false
 
       output :data, type: Hash
 

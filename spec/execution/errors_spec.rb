@@ -40,10 +40,7 @@ RSpec.describe "An error of a service" do # rubocop:disable RSpec/DescribeClass
         ApplicationService::Base => ApplicationService::Exceptions.const_get(error_name)
       }.each do |base, error_class|
         it "becomes Execution with #{error_class} in cause" do
-          service = Class.new(base) do
-            input :params, type: Hash, required: false, default: {}
-            class_eval(&body)
-          end
+          service = Class.new(base, &body)
 
           expect { call(service) }.to raise_service_error(error_class, raised_in: %r{/lib/servactory/})
         end

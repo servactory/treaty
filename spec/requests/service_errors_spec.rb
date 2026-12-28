@@ -62,11 +62,8 @@ RSpec.describe "An answer when the application code fails" do
     expect(caught + reports).to match([{ error:, handled: false }])
   end
 
-  def servactory_service(base = ApplicationService::Base, &body)
-    Class.new(base) do
-      input :params, type: Hash, required: false, default: {}
-      class_eval(&body)
-    end
+  def servactory_service(base = ApplicationService::Base, &)
+    Class.new(base, &)
   end
 
   def wrapped_service(&block)

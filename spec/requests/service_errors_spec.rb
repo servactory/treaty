@@ -80,6 +80,19 @@ RSpec.describe "An answer when the application code fails" do
     end
   end
 
+  def service_with_rollback(error)
+    servactory_service do
+      stage do
+        wrap_in ->(methods:, **) { methods.call }
+        rollback :raise_again
+        make :run
+      end
+
+      define_method(:run) { raise error }
+      define_method(:raise_again) { |rescued| raise rescued }
+    end
+  end
+
   def service_with_fail_on(error, ...)
     servactory_service do
       fail_on!(...)
@@ -340,21 +353,39 @@ RSpec.describe "An answer when the application code fails" do
       )
     end
 
-    it "is 404 for RecordNotFound", :aggregate_failures do
-      request_note(wrapped_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" })
+    {
+      "KeyError" => -> { raise KeyError, "No price" },
+      "RecordNotFound" => -> { raise ActiveRecord::RecordNotFound, "No price" },
+      "fail! with a type, which Servactory replaces" => -> { fail!(:not_found, message: "No price") }
+    }.each do |title, run|
+      it "is 422 with the text of the error for #{title}", :aggregate_failures do
+        request_note(wrapped_service { instance_exec(&run) })
 
-      expect_refusal(
-        Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found",
-        cause: an_instance_of(ActiveRecord::RecordNotFound)
+        expect_refusal(
+          Treaty::Exceptions::Failure, 422, "No price",
+          cause: an_instance_of(ApplicationService::Exceptions::Failure) & have_attributes(type: :base)
+        )
+      end
+    end
+
+    it "is 500 for KeyError that rollback raises again", :aggregate_failures do
+      error = KeyError.new("No price")
+
+      request_note(service_with_rollback(error))
+
+      expect_breakdown(
+        Treaty::Exceptions::Execution,
+        be_message_with_place("Notes::CreateTreaty, version 1: Service raised KeyError (No price)", __FILE__),
+        cause: error
       )
     end
 
-    it "is 422 with its text for fail!", :aggregate_failures do
-      request_note(wrapped_service { fail!(:sold_out, message: "Sold out") })
+    it "is 404 for RecordNotFound that rollback raises again", :aggregate_failures do
+      missing = ActiveRecord::RecordNotFound.new("Couldn't find Post")
 
-      expect_refusal(
-        Treaty::Exceptions::Failure, 422, "Sold out", cause: an_instance_of(ApplicationService::Exceptions::Failure)
-      )
+      request_note(service_with_rollback(missing))
+
+      expect_refusal(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found", cause: missing)
     end
 
     it "is 500 that names the source of provide if it fails", :aggregate_failures do
@@ -384,35 +415,23 @@ RSpec.describe "An answer when the application code fails" do
   end
 
   describe "in a service with fail_on!" do
-    let(:missing) { ActiveRecord::RecordNotFound.new("Couldn't find Post") }
+    before { stub_const("PaymentDeclined", Class.new(StandardError)) }
 
-    it "is 422 with the text that the service gave", :aggregate_failures do
-      request_note(service_with_fail_on(missing, ActiveRecord::RecordNotFound) { |**| "No such note" })
+    {
+      "the text of the error" => ["PaymentDeclined", nil, "No money"],
+      "the text of the error that the service gives itself" =>
+        ["PaymentDeclined", ->(exception:) { exception.message }, "No money"],
+      "a text of the service" => ["PaymentDeclined", ->(**) { "Use another card" }, "Use another card"],
+      "the text of an exception with a status" => ["ActiveRecord::RecordNotFound", nil, "No money"]
+    }.each do |title, (exception, text, message)|
+      it "is 422 with #{title}", :aggregate_failures do
+        request_note(service_with_fail_on(exception.constantize.new("No money"), exception.constantize, &text))
 
-      expect_refusal(
-        Treaty::Exceptions::Failure, 422, "No such note",
-        cause: an_instance_of(ApplicationService::Exceptions::Failure)
-      )
-    end
-
-    it "is the status of the exception if the service gave no text", :aggregate_failures do
-      request_note(service_with_fail_on(missing, ActiveRecord::RecordNotFound))
-
-      expect_refusal(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found", cause: missing)
-    end
-
-    it "is 500 if the service gave no text and the exception has no status", :aggregate_failures do
-      error = RuntimeError.new("No connection")
-
-      request_note(service_with_fail_on(error, RuntimeError))
-
-      expect_breakdown(
-        Treaty::Exceptions::Execution,
-        be_message_with_place(
-          "Notes::CreateTreaty, version 1: Service raised RuntimeError (No connection)", __FILE__
-        ),
-        cause: error
-      )
+        expect_refusal(
+          Treaty::Exceptions::Failure, 422, message,
+          cause: an_instance_of(ApplicationService::Exceptions::Failure)
+        )
+      end
     end
 
     it "is 500 for NoMethodError even with a text", :aggregate_failures do

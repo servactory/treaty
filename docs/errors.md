@@ -69,12 +69,12 @@ A service, a lambda of a contract, a source of `provide` and `config.version` ca
 | Raised | The client gets |
 |---|---|
 | `raise Treaty::Exceptions::Failure, "Already paid"` | `422: Already paid` |
-| `fail!(message: "Already paid")` in a Servactory service | `422: Already paid` |
+| `fail!(message: "Already paid")` and [any other failure](#failures-of-servactory) of a Servactory service | `422: Already paid` |
 | An exception that Rails [maps to a status](#a-status-for-your-own-exception), such as `ActiveRecord::RecordNotFound` | `404: Request rejected: Not Found` |
 | `Validation` or a version error from another contract that the service calls | 500 |
 | Any other exception | 500, except in [some lambdas](#when-a-lambda-fails) |
 
-Only `Failure` and `fail!` show their text. To tell the client why a model is not valid, raise a `Failure`:
+Only `Failure` and a failure of Servactory show their text. To tell the client why a model is not valid, raise a `Failure`:
 
 ```ruby
 # app/services/posts/create_service.rb
@@ -90,6 +90,62 @@ end
 ```
 
 Do not raise `Rejection` itself: without another exception in its `cause` the client gets 500.
+
+### Failures of Servactory
+
+Whatever Servactory turns into its `Failure` is a refusal: `fail!`, an exception listed in `fail_on!` and, inside `wrap_in` without `rollback`, any error. The client gets 422 with its text:
+
+```ruby
+# app/services/orders/pay_service.rb
+class Orders::PayService < Servactory::Base
+  input :params, type: Hash
+
+  output :id, type: Integer
+
+  fail_on! PaymentDeclined
+
+  stage do
+    wrap_in ->(methods:, **) { ActiveRecord::Base.transaction { methods.call } }
+
+    make :find_order
+    make :charge
+  end
+
+  private
+
+  def find_order
+    outputs.id = Order.find(inputs.params[:id]).id
+  end
+
+  def charge
+    raise PaymentDeclined, "No money on the card"
+  end
+end
+
+# { "id": 1 } => 422: No money on the card
+# { "id": 7 } => 422: Couldn't find Order with 'id'=7
+```
+
+A failure of the database gets to the client in the same way. To answer it as outside of `wrap_in`, raise the error again in `rollback`:
+
+```ruby
+stage do
+  wrap_in ->(methods:, **) { ActiveRecord::Base.transaction { methods.call } }
+  rollback :raise_again
+
+  make :find_order
+  make :charge
+end
+
+def raise_again(error)
+  raise error
+end
+
+# { "id": 1 } => 422: No money on the card
+# { "id": 7 } => 404: Request rejected: Not Found
+```
+
+Two kinds of errors are always answered as if Servactory had not wrapped them: a `NameError`, such as `undefined method 'title' for nil`, with 500, and exceptions of Treaty.
 
 ### A Status for Your Own Exception
 
@@ -122,7 +178,10 @@ rescue_from Treaty::Exceptions::Failure do |error|
 end
 
 # fail!(:not_found, message: "No such post") => 404: No such post
+# The same inside wrap_in without rollback => 422: No such post
 ```
+
+Inside `wrap_in` without `rollback` Servactory replaces the type with `:base`.
 
 ## When a Lambda Fails
 
@@ -145,7 +204,7 @@ With a handler for `Rejection`:
 | What has happened | In the log | In `Rails.error` |
 |---|---|---|
 | `Definition`, `Execution` | The exception | Yes |
-| An exception that Rails maps to a status, a failed `transform:`, a failed `computed:` with `message:` | One line of the level `info` | No |
+| An exception that Rails maps to a status, an exception that Servactory made a failure of, a failed `transform:`, a failed `computed:` with `message:` | One line of the level `info` | No |
 | Any other refusal | Nothing from Treaty. Rails 8.1 writes a line of its own | No |
 | A failed `message:` | One line of the level `error` | Yes |
 

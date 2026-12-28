@@ -542,83 +542,46 @@ RSpec.describe Treaty::Boundary do
     end
   end
 
-  describe "fail! that Servactory made of another exception" do
-    it "is judged by the original exception inside wrap_in", :aggregate_failures do
-      broken = wrap_service { raise KeyError, "key not found: :secret" }
-      missing = wrap_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
-
-      expect(outcome { broken.call! }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-        message: be_message_with_place(
-          "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)", __FILE__
-        ),
-        cause: a_kind_of(KeyError)
-      )
-      expect(outcome { missing.call! }).to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(
-        message: "Request rejected: Not Found",
-        cause: a_kind_of(ActiveRecord::RecordNotFound)
-      )
-    end
-
-    it "stays a Failure if fail! was called inside wrap_in", :aggregate_failures do
-      service = wrap_service { fail!(message: "Sold out") }
-      by_hand = wrap_service { raise Treaty::Exceptions::Failure, "Sold out" }
-
-      expect([outcome { service.call! }, outcome { by_hand.call! }])
-        .to all(be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(message: "Sold out"))
-    end
-
-    it "keeps in cause the fail! that the service called, not the one around it" do
-      service = wrap_service { fail!(:conflict, message: "Sold out", meta: { id: 1 }) }
-
-      expect(outcome { service.call! }.cause).to have_attributes(type: :conflict, meta: { id: 1 })
-    end
-
-    it "is an Execution for a nested contract inside wrap_in" do
-      contract = build_contract(request: proc { string :title, :required })
-      service = wrap_service { contract.call }
-
-      expect(outcome { service.call! })
-        .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: nil)
-    end
-
-    it "is judged by the original exception if fail_on! kept its text" do
-      service = fail_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
-      service.class_eval { fail_on! ActiveRecord::RecordNotFound }
-
-      expect(outcome { service.call! })
-        .to be_an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(status: 404)
-    end
-
-    it "is a Failure if fail_on! gave it a text" do
-      service = fail_service { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }
-      service.class_eval { fail_on!(ActiveRecord::RecordNotFound) { |exception:| "No post: #{exception.class}" } }
-
-      expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure) & have_attributes(
-        message: "No post: ActiveRecord::RecordNotFound"
-      )
-    end
-
-    it "is an Execution for a misspelled output of a result" do
-      service = Class.new(ApplicationService::Base) do
-        output :post, type: String
-        make :assign_post
-        define_method(:assign_post) { outputs.post = "Post" }
-      end
-
-      expect(outcome { service.call!.psot }).to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
-        message: be_message_with_place(
-          "Posts::ShowTreaty, version 2: Service raised " \
-          "NoMethodError (undefined method 'psot' for an instance of ApplicationService::Result)",
-          %r{/lib/servactory/result\.rb\z}
-        ),
-        cause: a_kind_of(NoMethodError)
-      )
-    end
-
-    it "is a Failure if the service wrote something else in meta" do
-      service = fail_service { fail!(message: "Sold out", meta: "none") }
+  describe "a Failure that Servactory made of another exception" do
+    it "leaves one line in the log about that exception and reports nothing", :aggregate_failures do
+      service = wrap_service { raise KeyError, "key not found: :secret" }
 
       expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure)
+      expect(log.string.lines.size).to eq(1)
+      expect(log.string.chomp).to be_message_with_place(
+        "INFO Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :secret)", __FILE__
+      )
+      expect(reports).to be_empty
+    end
+
+    it "leaves nothing in the log if that exception is fail!", :aggregate_failures do
+      service = wrap_service { fail!(message: "Sold out") }
+
+      expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure)
+      expect(log.string).to eq("")
+    end
+
+    it "gives way to a Failure raised by hand" do
+      failure = Treaty::Exceptions::Failure.new("Sold out")
+      service = wrap_service { raise failure }
+
+      expect(outcome { service.call! }).to equal(failure)
+    end
+
+    it "is an Execution for NameError in a service that a wrapped service calls" do
+      inner = wrap_service { nil.title }
+      outer = wrap_service { inner.call! }
+
+      expect(outcome { outer.call! })
+        .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: a_kind_of(NoMethodError))
+    end
+
+    it "is a Failure if the service wrote something else in meta", :aggregate_failures do
+      ["none", { original_exception: "none" }].each do |meta|
+        service = fail_service { fail!(message: "Sold out", meta:) }
+
+        expect(outcome { service.call! }).to be_an_instance_of(Treaty::Exceptions::Failure)
+      end
     end
   end
 

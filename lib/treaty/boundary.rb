@@ -5,7 +5,9 @@ module Treaty
   # of a value that a check of the data calls.
   # Only exceptions of Treaty come out, and which one does not depend on how that code is written:
   #
-  # - {Exceptions::Failure} for `fail!` of Servactory and for the same exception raised by hand
+  # - {Exceptions::Failure} for `Failure` of Servactory, with its text, and for the same exception raised by hand.
+  #   Servactory raises it for `fail!`, for `fail_on!` and for any error inside `wrap_in` without `rollback`. Only
+  #   a `NameError` and an exception of Treaty are treated as if Servactory had not wrapped them
   # - {Exceptions::Rejection} for an exception that has a status in Rails, such as `ActiveRecord::RecordNotFound`
   # - {Exceptions::Execution} for any other `StandardError` and for a request rejected by a nested contract:
   #   what the client sent to the outer contract was correct
@@ -62,7 +64,9 @@ module Treaty
       # @return [void] never returns
       # @raise [Exceptions::Base] always
       def handle(error, message, refusal: true, refuse: nil)
-        error = origin_of(error)
+        origin = origin_of(error)
+        # A mistake in the code is not a refusal, and an exception of Treaty already says what to answer.
+        error = origin if origin.is_a?(NameError) || origin.is_a?(Exceptions::Base)
         raise error if passes?(error, refusal)
 
         reject_if_refusal!(error, message, refuse) if refusal
@@ -117,15 +121,11 @@ module Treaty
           refusal_in_chain?(error.cause)
       end
 
-      # Servactory turns any exception inside `wrap_in`, any exception listed in `fail_on!` and a misspelled output
-      # into `fail!`. It is a refusal only if the author of the service gave it a text.
+      # The exception that Servactory wrapped, several times if services call each other, otherwise the error itself.
       def origin_of(error)
-        return error unless servactory_failure?(error) && error.meta.is_a?(Hash)
+        original = error.meta[:original_exception] if servactory_failure?(error) && error.meta.is_a?(Hash)
 
-        original = error.meta[:original_exception]
-        return error unless original.is_a?(StandardError)
-
-        original.is_a?(NameError) || original.message == error.message ? origin_of(original) : error
+        original.is_a?(StandardError) ? origin_of(original) : error
       end
 
       # Whether Servactory is installed and this is the exception of its `fail!`.
@@ -147,19 +147,20 @@ module Treaty
 
       # Returns only if the error is a breakdown, a refusal is raised from here.
       def reject_if_refusal!(error, message, refuse)
-        # An application could not render the text as JSON with broken bytes.
-        raise Exceptions::Failure, Text.utf8(error.message), cause: error if servactory_failure?(error)
-
         rejection = rejection_for(error, refuse)
         return if rejection.nil?
 
-        # The answer does not name the exception, so it goes to the log.
-        Rails.logger&.info(line_for(error, message))
+        # The answer does not name the exception, so it goes to the log. The text of `fail!` is the answer.
+        origin = origin_of(error)
+        Rails.logger&.info(line_for(origin, message)) unless servactory_failure?(origin)
         raise rejection, cause: error
       end
 
-      # `nil` for a breakdown, otherwise the text from `refuse` wins over the status of the exception.
+      # `nil` for a breakdown. The text from `refuse` wins over the status of the exception, but not over `fail!`.
       def rejection_for(error, refuse)
+        # An application could not render the text as JSON with broken bytes.
+        return Exceptions::Failure.new(Text.utf8(error.message)) if servactory_failure?(error)
+
         status = status?(error) && !nested_rejection?(error)
         text = refuse&.call(error, status)
         return Exceptions::Validation.new(text) if text

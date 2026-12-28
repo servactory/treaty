@@ -25,9 +25,6 @@ module Treaty
       return String.new(text, encoding: Encoding::UTF_8).scrub if BYTES.include?(text.encoding)
 
       text.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
-    rescue Encoding::ConverterNotFoundError
-      # Ruby knows some encodings, such as UTF-7, only by name.
-      String.new(text, encoding: Encoding::UTF_8).scrub
     end
   end
 end

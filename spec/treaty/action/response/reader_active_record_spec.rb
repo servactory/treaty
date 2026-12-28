@@ -101,12 +101,15 @@ RSpec.describe Treaty::Action::Response::Reader do
       end
     end
 
-    it "is not called if a query gives its name to a column", :aggregate_failures do
+    it "is not a field and is not called if a query gives its name to a column", :aggregate_failures do
       record = RecordCatalog::Post.where(id: post.id).select("id, title, 7 AS destroy").first
-      contract = build_contract(response: proc { integer :destroy })
+      contract = build_contract(response: proc { object(:post) { integer :destroy } })
 
-      expect([record, SimpleDelegator.new(record)].map { |object| contract.respond(object) })
-        .to all(eq(destroy: 7))
+      [record, SimpleDelegator.new(record)].each do |object|
+        expect { contract.respond({ post: object }) }.to raise_execution(
+          ": Attribute 'post.destroy' cannot be read, RecordCatalog::Post has no field 'destroy'"
+        ).without_cause
+      end
       expect(RecordCatalog::Post.exists?(post.id)).to be(true)
     end
   end

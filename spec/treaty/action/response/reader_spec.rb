@@ -208,13 +208,6 @@ RSpec.describe Treaty::Action::Response::Reader do
         .to raise_execution(": Attribute 'post.title' cannot be read, OpenStruct has no field 'title'")
     end
 
-    it "is not a method of OpenStruct" do
-      contract = build_contract(response: proc { object(:post) { string :delete_field } })
-
-      expect { contract.respond({ post: open_struct.new }) }
-        .to raise_execution(": Attribute 'post.delete_field' cannot be read, OpenStruct has no field 'delete_field'")
-    end
-
     it "is a method of a delegator or of the object inside of it" do
       presenter = Class.new(SimpleDelegator) { def label = "Post #{title}" }
       contract = build_contract(

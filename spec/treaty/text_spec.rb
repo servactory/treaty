@@ -13,9 +13,6 @@ RSpec.describe Treaty::Text do
     "ISO-8859-1" => ["é".encode(Encoding::ISO_8859_1), "é"],
     "UTF-16" => ["Ошибка".encode(Encoding::UTF_16LE), "Ошибка"],
     "UTF-16 with half of a character" => ["\x00\xD8a\x00".dup.force_encoding(Encoding::UTF_16LE), "\uFFFDa"],
-    "an encoding that Ruby cannot convert" => ["text".dup.force_encoding(Encoding::UTF_7), "text"],
-    "an encoding that Ruby cannot convert, with a broken byte" =>
-      ["a\xFFb".dup.force_encoding(Encoding::UTF_7), "a\uFFFDb"],
     "nil" => [nil, ""],
     "an object" => [:title, "title"],
     "an object whose to_s returns nil" => [Class.new { def to_s = nil }.new, ""],

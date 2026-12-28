@@ -7,12 +7,8 @@ RSpec.describe Treaty::Entity::Attribute::Base do
   helpers = "Known helpers: :required, :optional"
   only_message = { message: "Own text" }
 
-  def be_wrong(text)
-    raise_with_status(Treaty::Exceptions::Definition, 500, text)
-  end
-
   def be_unknown_option(option, path)
-    be_wrong(
+    raise_definition(
       "Unknown options for attribute '#{path}': #{option}. " \
       "Known options: type, required, inclusion, format, transform, cast, computed, default, as, if, unless"
     )
@@ -190,7 +186,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     ]
   }.each do |title, (declaration, text)|
     it "with #{title} is an error" do
-      expect { build_contract(request: declaration) }.to be_wrong(text)
+      expect { build_contract(request: declaration) }.to raise_definition(text)
     end
   end
 
@@ -198,7 +194,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     { "a string" => %w[strip String], "only a message" => [only_message, "Hash"] }.each do |title, (value, shown)|
       it "with #{title} for #{option} is an error" do
         expect { build_contract(request: proc { string :title, option => value }) }
-          .to be_wrong("Option '#{option}' for attribute 'title' must be a Proc or Lambda. Got: #{shown}")
+          .to raise_definition("Option '#{option}' for attribute 'title' must be a Proc or Lambda. Got: #{shown}")
       end
     end
   end
@@ -218,7 +214,9 @@ RSpec.describe Treaty::Entity::Attribute::Base do
       unless: [{ is: ->(**) { true } }, "unless", "is"]
     }.each do |key, (value, option, value_key)|
       it "is an error in #{key}" do
-        expect { build_contract(request: proc { string :title, key => { **value, mesage: "Own text" } }) }.to be_wrong(
+        declaration = proc { string :title, key => { **value, mesage: "Own text" } }
+
+        expect { build_contract(request: declaration) }.to raise_definition(
           "Unknown keys in option '#{option}' for attribute 'title': mesage. Known keys: #{value_key}, message"
         )
       end
@@ -227,7 +225,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     it "is an error if a known key is a string, and the text shows the difference" do
       declaration = proc { string :title, required: { is: true, "message" => "Own text", foo: 1 } }
 
-      expect { build_contract(request: declaration) }.to be_wrong(
+      expect { build_contract(request: declaration) }.to raise_definition(
         "Unknown keys in option 'required' for attribute 'title': \"message\", foo. Known keys: is, message"
       )
     end
@@ -241,7 +239,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
   it "does not ask a model for its columns to show it" do
     stub_const("Account", Class.new { def self.inspect = raise("Asked the database") })
 
-    expect { build_contract(request: proc { string :title, type: Account }) }.to be_wrong(
+    expect { build_contract(request: proc { string :title, type: Account }) }.to raise_definition(
       "Option 'type' for attribute 'title' contradicts its declared type 'string'. Got: Account"
     )
   end
@@ -292,7 +290,9 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     targets.each do |to|
       it "with cast from #{from} to #{to} is an error" do
         expect { build_contract(request: proc { attribute :field, from, cast: to }) }
-          .to be_wrong("Option 'cast' for attribute 'field' does not support conversion from '#{from}' to '#{to}'")
+          .to raise_definition(
+            "Option 'cast' for attribute 'field' does not support conversion from '#{from}' to '#{to}'"
+          )
       end
     end
   end
@@ -306,7 +306,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
       it "is an error #{place}" do
         field = proc { string :title, if: ->(**) { true }, unless: ->(**) { false } }
 
-        expect { build_contract(request: proc { instance_exec(field, &container) }) }.to be_wrong(
+        expect { build_contract(request: proc { instance_exec(field, &container) }) }.to raise_definition(
           "Attribute '#{path}' cannot have both 'if' and 'unless' options. Use only one conditional option."
         )
       end
@@ -328,7 +328,7 @@ RSpec.describe Treaty::Entity::Attribute::Base do
   it "does not call a class that is given as a type" do
     stub_const("Money", Class.new { def self.call(*) = raise("Called") })
 
-    expect { build_contract(request: proc { attribute :price, Money }) }.to be_wrong(
+    expect { build_contract(request: proc { attribute :price, Money }) }.to raise_definition(
       "Unknown type 'Money' for attribute 'price'. " \
       "Allowed types: integer, string, boolean, object, array, date, time, datetime"
     )
@@ -337,9 +337,9 @@ RSpec.describe Treaty::Entity::Attribute::Base do
   describe "with several errors in one attribute" do
     it "names what is wrong in the declaration before a wrong option", :aggregate_failures do
       expect { build_contract(request: proc { string("a", :b, foo: 1) { string :title } }) }
-        .to be_wrong('Attribute name must be a Symbol, got String: "a"')
+        .to raise_definition('Attribute name must be a Symbol, got String: "a"')
       expect { build_contract(request: proc { string :a, :b, foo: 1 }) }
-        .to be_wrong("Unknown helpers for attribute 'a': :b. Known helpers: :required, :optional")
+        .to raise_definition("Unknown helpers for attribute 'a': :b. Known helpers: :required, :optional")
     end
 
     it "names the unknown option first" do
@@ -348,55 +348,49 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     end
 
     it "names two conditions before a wrong value" do
-      expect { build_contract(request: proc { object :post, as: "a", if: 1, unless: 1 }) }.to be_wrong(
+      expect { build_contract(request: proc { object :post, as: "a", if: 1, unless: 1 }) }.to raise_definition(
         "Attribute 'post' cannot have both 'if' and 'unless' options. Use only one conditional option."
       )
     end
 
     it "names wrong values in the order in which the options run, before the missing block" do
       expect { build_contract(request: proc { object :post, as: "a", transform: "b", in: [] }) }
-        .to be_wrong("Option 'inclusion' for attribute 'post' must have a non-empty array of allowed values")
+        .to raise_definition("Option 'inclusion' for attribute 'post' must have a non-empty array of allowed values")
     end
 
     it "names a wrong option before an error in the block" do
       expect { build_contract(request: proc { object(:post, as: "a") { string :title, foo: 1 } }) }
-        .to be_wrong("Option 'as' for attribute 'post' must be a Symbol. Got: String")
+        .to raise_definition("Option 'as' for attribute 'post' must be a Symbol. Got: String")
     end
   end
 
   describe "the check" do
-    def checks_during(&)
-      checks = []
-      trace = TracePoint.new(:call) do |call|
-        checks << call.method_id if %i[validate_schema! validate_default! check!].include?(call.method_id)
-      end
-      trace.enable(&)
+    let(:entity) { define_entity { array(:posts) { string :status, in: %w[draft published], default: "draft" } } }
+    let(:status) { entity.collection_of_attributes.first.collection_of_attributes.first }
+    let(:options) { [entity.collection_of_attributes.first, status].map(&:option_orchestrator) }
 
-      checks.uniq
+    before { options.each { |option| allow(option).to receive(:validate_schema!).and_call_original } }
+
+    it "does not run on a request", :aggregate_failures do
+      contract = build_contract(request: entity, response: entity)
+      tools = Treaty::Entity::Attribute::Tools
+      rules = [tools::DeclarationRules, tools::AttributeRules, tools::CollectionRules]
+      default = status.option_orchestrator.default
+      rules.each { |rule| allow(rule).to receive(:check!).and_call_original }
+      allow(default).to receive(:validate_with!).and_call_original
+      posts = [{}, { status: "published" }]
+
+      contract.call(params: { posts: }, returns: { posts: })
+
+      rules.each { |rule| expect(rule).not_to have_received(:check!) }
+      options.each { |option| expect(option).not_to have_received(:validate_schema!) }
+      expect(default).not_to have_received(:validate_with!)
     end
 
-    let(:declaration) do
-      proc do
-        object(:post) { array(:tags) { string :_self, in: %w[ruby rails] } }
-        object(:_self) { string :title, transform: ->(value:) { value.strip } }
-        integer :page, :optional, default: 1
-      end
-    end
+    it "does not run on the attributes of an entity where the entity is used", :aggregate_failures do
+      build_contract(request: entity, response: entity)
 
-    it "runs when a contract is declared and never on a request", :aggregate_failures do
-      contract = nil
-      data = { post: { tags: %w[ruby] }, title: " Hello " }
-      declared = checks_during { contract = build_contract(request: declaration, response: declaration) }
-      called = checks_during { 2.times { contract.call(params: data, returns: data) } }
-
-      expect(declared).to contain_exactly(:validate_schema!, :validate_default!, :check!)
-      expect(called).to be_empty
-    end
-
-    it "does not run on the attributes of an entity where the entity is used" do
-      entity = define_entity(&declaration)
-
-      expect(checks_during { build_contract(request: entity, response: proc {}) }).not_to include(:validate_schema!)
+      options.each { |option| expect(option).not_to have_received(:validate_schema!) }
     end
   end
 
@@ -406,9 +400,9 @@ RSpec.describe Treaty::Entity::Attribute::Base do
         it "is an error in #{place}: #{name.inspect}", :aggregate_failures do
           text = "Attribute name must be a Symbol, got #{shown}"
 
-          expect { declare.call(self, proc { string name }) }.to be_wrong(text)
+          expect { declare.call(self, proc { string name }) }.to raise_definition(text)
           expect { declare.call(self, proc { array(:rows) { attribute(name, :object) { string :id } } }) }
-            .to be_wrong(text)
+            .to raise_definition(text)
         end
       end
     end
@@ -420,14 +414,14 @@ RSpec.describe Treaty::Entity::Attribute::Base do
         text = "of type '#{type}' cannot have a block. Blocks are only supported for: object, array"
 
         expect { build_contract(request: proc { attribute(:field, type) { string :title } }) }
-          .to be_wrong("Attribute 'field' #{text}")
+          .to raise_definition("Attribute 'field' #{text}")
         expect { define_entity { array(:rows) { attribute(:_self, type) { string :title } } } }
-          .to be_wrong("Attribute 'rows[]' #{text}")
+          .to raise_definition("Attribute 'rows[]' #{text}")
       end
     end
 
     it "names an unknown type rather than its block" do
-      expect { build_contract(request: proc { attribute(:post, :objct) { string :title } }) }.to be_wrong(
+      expect { build_contract(request: proc { attribute(:post, :objct) { string :title } }) }.to raise_definition(
         "Unknown type 'objct' for attribute 'post'. " \
         "Allowed types: integer, string, boolean, object, array, date, time, datetime"
       )

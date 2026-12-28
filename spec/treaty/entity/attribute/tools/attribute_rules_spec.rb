@@ -27,34 +27,30 @@ RSpec.describe Treaty::Entity::Attribute::Tools::AttributeRules do
     "Group '#{path}' has no fields. Declare them in a block"
   end
 
-  def be_wrong(text)
-    raise_with_status(Treaty::Exceptions::Definition, 500, text)
-  end
-
   ContractHelper::PLACES.each do |place, declare|
     describe "in #{place}" do
       without_attributes.each do |title, block|
         it "is an error for an object #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { object(:post, &block) }) }.to be_wrong(object_text("post"))
+          expect { declare.call(self, proc { object(:post, &block) }) }.to raise_definition(object_text("post"))
           expect { declare.call(self, proc { array(:posts) { object(:author, &block) } }) }
-            .to be_wrong(object_text("posts[].author", "author"))
+            .to raise_definition(object_text("posts[].author", "author"))
         end
 
         it "is an error for an array #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { array(:tags, &block) }) }.to be_wrong(array_text("tags"))
+          expect { declare.call(self, proc { array(:tags, &block) }) }.to raise_definition(array_text("tags"))
           expect { declare.call(self, proc { object(:post) { array(:tags, &block) } }) }
-            .to be_wrong(array_text("post.tags", "tags"))
+            .to raise_definition(array_text("post.tags", "tags"))
         end
 
         it "is an error for a group #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { object(:_self, &block) }) }.to be_wrong(group_text("_self"))
+          expect { declare.call(self, proc { object(:_self, &block) }) }.to raise_definition(group_text("_self"))
           expect { declare.call(self, proc { object(:post) { object(:_self, &block) } }) }
-            .to be_wrong(group_text("post._self"))
+            .to raise_definition(group_text("post._self"))
         end
 
         it "is an error for an object as an element of an array #{title}" do
           expect { declare.call(self, proc { array(:rows) { object(:_self, &block) } }) }
-            .to be_wrong(object_text("rows[]", "_self"))
+            .to raise_definition(object_text("rows[]", "_self"))
         end
       end
     end
@@ -65,12 +61,12 @@ RSpec.describe Treaty::Entity::Attribute::Tools::AttributeRules do
 
     it "is an error if it names another class than Hash", :aggregate_failures do
       [Account, { is: Account }, Class.new(Hash), { message: "Own text" }].each do |type|
-        expect { build_contract(response: proc { object :post, type: }) }.to be_wrong(object_text("post"))
+        expect { build_contract(response: proc { object :post, type: }) }.to raise_definition(object_text("post"))
       end
     end
 
     it "does not help a group" do
-      expect { build_contract(request: proc { object :_self, type: Hash }) }.to be_wrong(group_text("_self"))
+      expect { build_contract(request: proc { object :_self, type: Hash }) }.to raise_definition(group_text("_self"))
     end
   end
 

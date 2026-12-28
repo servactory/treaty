@@ -91,7 +91,7 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
     it "does not replace an attribute inside of a group of the parent" do
       parent = define_entity("PageEntity") { object(:_self) { integer :page } }
 
-      expect { inherit(parent) { integer :page, :optional } }.to raise_declaration_error(
+      expect { inherit(parent) { integer :page, :optional } }.to raise_definition(
         "Attributes 'page' and 'page' have the same result name 'page'. " \
         "Two attributes can share a name only if each has 'if' or 'unless'"
       )
@@ -153,8 +153,8 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
 
     it "shows the same error again and loads as soon as it is fixed", :aggregate_failures do
       3.times do
-        expect { load_with('string :age, cast: "integer"') }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500, "Option 'cast' for attribute 'age' must be a Symbol. Got: String"
+        expect { load_with('string :age, cast: "integer"') }.to raise_definition(
+          "Option 'cast' for attribute 'age' must be a Symbol. Got: String"
         )
       end
       load_with("string :age, cast: :integer")
@@ -165,8 +165,8 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
 
     it "is an error if a name is declared on another line, every time", :aggregate_failures do
       2.times do
-        expect { load_with("string :title") }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500, "Attribute 'title' is already declared at #{file}:2"
+        expect { load_with("string :title") }.to raise_definition(
+          "Attribute 'title' is already declared at #{file}:2"
         )
       end
     end

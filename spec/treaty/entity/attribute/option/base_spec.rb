@@ -148,18 +148,15 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
   end
 
   describe "a message that raises" do
+    include_context "with the Rails log"
+
     let(:error) { RuntimeError.new("No translation") }
     let(:message) do
       error = self.error
       ->(**) { raise error }
     end
-    let(:log) { StringIO.new }
 
-    before do
-      logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
-      allow(Rails).to receive(:logger).and_return(logger)
-      allow(Rails.error).to receive(:report)
-    end
+    before { allow(Rails.error).to receive(:report) }
 
     it "is replaced with the usual text and recorded once", :aggregate_failures do
       validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: })

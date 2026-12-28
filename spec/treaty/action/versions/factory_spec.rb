@@ -11,10 +11,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
 
   let(:post) { { id: "1", title: "Hello" } }
 
-  def raise_definition(message)
-    raise_with_status(Treaty::Exceptions::Definition, 500, message)
-  end
-
   def define_treaty_with_responses(post, first_status, second_status)
     define_treaty do
       version 1 do
@@ -36,7 +32,7 @@ RSpec.describe Treaty::Action::Versions::Factory do
           instance_eval(&version_body)
         end
       end
-    end.to raise_declaration_error(
+    end.to raise_definition(
       "Version 2 cannot be both default and deprecated. A default version must be active and usable. " \
       "Either remove 'default: true' or remove the 'deprecated' declaration."
     )
@@ -52,7 +48,7 @@ RSpec.describe Treaty::Action::Versions::Factory do
           reqest { string :title }
         end
       end
-    end.to raise_declaration_error(
+    end.to raise_definition(
       "Unknown method 'reqest' in version 1. " \
       "Available methods: summary, deprecated, request, response, delegate_to"
     )
@@ -111,7 +107,10 @@ RSpec.describe Treaty::Action::Versions::Factory do
         proc { [true, false].each { |condition| deprecated condition } }, "Version 1 has more than one deprecated"
       ],
       "deprecated false and a block" => [
-        proc { deprecated(false).then { deprecated { true } } }, "Version 1 has more than one deprecated"
+        proc do
+          deprecated false
+          deprecated { true }
+        end, "Version 1 has more than one deprecated"
       ],
       "deprecated false with a block" => [
         proc { deprecated(false) { true } }, "Version 1 has more than one deprecated"
@@ -362,7 +361,7 @@ RSpec.describe Treaty::Action::Versions::Factory do
         end
       end
     end
-    let(:version) { treaty.send(:collection_of_versions).find(&:itself) }
+    let(:version) { treaty.send(:collection_of_versions).find { |factory| factory.version.to_s == "1" } }
     let(:sides) { [version.request_factory, version.response_factory] }
 
     it "cannot be changed", :aggregate_failures do
@@ -445,7 +444,10 @@ RSpec.describe Treaty::Action::Versions::Factory do
       treaty = define_treaty do
         [1, 2].each do |number|
           version number, default: number == 2 do
-            deprecated { (called << number).empty? }
+            deprecated do
+              called << number
+              false
+            end
             response 204
             delegate_to ->(**) { {} }
           end
@@ -486,8 +488,7 @@ RSpec.describe Treaty::Action::Versions::Factory do
     it "is an error of the contract if the block calls a method that does not exist" do
       treaty = define_treaty_with { deprecated { switched_off? } }
 
-      expect { treaty.call!(version: "1", params: {}) }.to raise_with_status(
-        Treaty::Exceptions::Definition, 500,
+      expect { treaty.call!(version: "1", params: {}) }.to raise_definition(
         "Unknown method 'switched_off?' in version 1. " \
         "Available methods: summary, deprecated, request, response, delegate_to"
       )

@@ -698,12 +698,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
         contract.respond({ age: Class.new { define_method(:==) { |_other| raise error } }.new })
       end
 
-      def raise_breakdown(error)
-        text = "TestTreaty, version 1: Checking the data raised #{error}"
-
-        raise_with_status(Treaty::Exceptions::Execution, 500, text)
-      end
-
       it "is a breakdown if the exception has a status" do
         expect { respond_with(ActiveRecord::RecordNotFound.new("No age")) }
           .to raise_breakdown("ActiveRecord::RecordNotFound (No age)").without_cause.raised_in(__FILE__)
@@ -721,10 +715,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
         contract = build_contract(response: proc { string :age, transform: ->(**) { value }, cast: :integer })
 
         expect { contract.respond({ age: "7" }) }
-          .to raise_with_status(
-            Treaty::Exceptions::Execution, 500,
-            "TestTreaty, version 1: Checking the data raised RuntimeError (No class)"
-          ).caused_by(RuntimeError, "No class").raised_in(__FILE__)
+          .to raise_breakdown("RuntimeError (No class)").caused_by(RuntimeError, "No class").raised_in(__FILE__)
       end
     end
 
@@ -767,12 +758,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
 
       def respond_with(day)
         build_contract(response: proc { date :day, cast: { to: :string, message: "Wrong day" } }).respond({ day: })
-      end
-
-      def raise_breakdown(error)
-        text = "TestTreaty, version 1: Checking the data raised #{error}"
-
-        raise_with_status(Treaty::Exceptions::Execution, 500, text)
       end
 
       describe "in a response" do
@@ -916,9 +901,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::CastModifier do
           request: proc { object(:post, :optional, default: -> { { age: "ten" } }) { string :age, cast: :integer } }
         )
 
-        expect { contract.request({}) }.to raise_with_status(
-          Treaty::Exceptions::Definition,
-          500,
+        expect { contract.request({}) }.to raise_definition(
           "TestTreaty, version 1: Option 'default' does not match its block. " \
           "Cast failed for attribute 'post.age' from 'string' to 'integer'. " \
           "ArgumentError (invalid value for Integer(): \"ten\")"

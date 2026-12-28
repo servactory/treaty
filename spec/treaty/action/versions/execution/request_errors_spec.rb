@@ -2,10 +2,6 @@
 
 RSpec.describe Treaty::Action::Versions::Execution::Request do
   describe "an error of a service" do
-    def raise_definition(message)
-      raise_with_status(Treaty::Exceptions::Definition, 500, message)
-    end
-
     def raise_execution(message)
       raise_with_status(Treaty::Exceptions::Execution, 500, message)
     end

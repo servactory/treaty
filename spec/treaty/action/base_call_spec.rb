@@ -57,9 +57,7 @@ RSpec.describe Treaty::Action::Base, ".call!" do
     it "of a default that does not match its block" do
       contract = build_contract(request: proc { object(:post, :optional, default: -> { "ten" }) { integer :age } })
 
-      expect { after_failure { contract.request({}) } }.to raise_with_status(
-        Treaty::Exceptions::Definition,
-        500,
+      expect { after_failure { contract.request({}) } }.to raise_definition(
         "TestTreaty, version 1: Option 'default' does not match its block. " \
         "Attribute 'post' must be a Hash (object), got String"
       ).without_cause

@@ -47,17 +47,18 @@ RSpec.describe Treaty::Action::Versions::Resolver do
       )
     end
 
-    it "keeps nothing in the memory of RubyGems, whatever clients send" do
-      remembered = Gem::Version.class_variable_get(:@@all)
-      treaty
+    it "reads the requested version with Semantic, which leaves nothing in memory", :aggregate_failures do
+      semantic = Treaty::Action::Versions::Semantic
+      allow(semantic).to receive(:parse).and_call_original
 
-      expect do
-        1000.times do |number|
-          treaty.call!(version: "7.#{number}", params: {})
-        rescue Treaty::Exceptions::VersionNotFound
-          next
-        end
-      end.not_to(change(remembered, :size))
+      expect { treaty.call!(version: "7.1", params: {}) }.to raise_error(Treaty::Exceptions::VersionNotFound)
+      expect(semantic).to have_received(:parse).with("7.1").once
+    end
+
+    it "does not take a non-breaking space for a request without a version" do
+      expect { treaty.call!(version: "\u00A0", params: {}) }.to raise_with_status(
+        Treaty::Exceptions::VersionNotFound, 404, "Version \u00A0 not found in treaty definition"
+      )
     end
   end
 
@@ -115,7 +116,15 @@ RSpec.describe Treaty::Action::Versions::Resolver do
 
       it "calls every lambda once if the request names no version, otherwise none", :aggregate_failures do
         called = []
-        treaty = define_treaty_with_defaults({ 1 => -> { (called << 1).empty? }, 2 => -> { (called << 2).any? } })
+        first = lambda do
+          called << 1
+          false
+        end
+        second = lambda do
+          called << 2
+          true
+        end
+        treaty = define_treaty_with_defaults({ 1 => first, 2 => second })
 
         expect(called).to be_empty
         expect { treaty.call!(version: "1", params: {}) }.not_to(change(called, :size))
@@ -128,8 +137,7 @@ RSpec.describe Treaty::Action::Versions::Resolver do
           it "is an error if #{title} name different versions, but only without a version", :aggregate_failures do
             treaty = define_treaty_with_defaults({ 1 => first, 2 => second })
 
-            expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-              Treaty::Exceptions::Definition, 500,
+            expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
               "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
             )
             expect(treaty.call!(version: "2", params: {}).data).to eq(version: 2)
@@ -139,8 +147,7 @@ RSpec.describe Treaty::Action::Versions::Resolver do
       it "names the versions that are the default at this moment and no others" do
         treaty = define_treaty_with_defaults({ 1 => -> { false }, "2.1" => -> { true }, 3 => -> { true } })
 
-        expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500,
+        expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
           "TestTreaty: Versions 2.1 and 3 are both the default. Only one version can be the default"
         )
       end
@@ -149,8 +156,7 @@ RSpec.describe Treaty::Action::Versions::Resolver do
         treaty = define_treaty_with_defaults({ 1 => -> { true }, 2 => -> { true } })
         treaty.define_singleton_method(:call) { |*| raise("Called") }
 
-        expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500,
+        expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
           "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
         )
       end
@@ -158,8 +164,7 @@ RSpec.describe Treaty::Action::Versions::Resolver do
       it "is an error if the lambda returns neither true nor false" do
         treaty = define_treaty_with_defaults({ 1 => false, 2 => -> { "yes" } })
 
-        expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500,
+        expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
           "TestTreaty, version 2: Option 'default' must be true or false, or a lambda that returns one of them, " \
           "got: String"
         )

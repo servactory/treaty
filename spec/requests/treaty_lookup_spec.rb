@@ -17,10 +17,6 @@ RSpec.describe "Contract of an action" do
     post path, params: { title: "Hello" }, as: :json, headers: version_header("1")
   end
 
-  def raise_definition(message)
-    raise_with_status(Treaty::Exceptions::Definition, 500, message)
-  end
-
   before { define_named_treaty("Notes::CreateTreaty") }
 
   it "is looked up in the namespace of the controller" do

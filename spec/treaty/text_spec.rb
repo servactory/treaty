@@ -36,12 +36,7 @@ RSpec.describe Treaty::Text do
   end
 
   describe "texts of exceptions in different encodings" do
-    let(:log) { StringIO.new }
-
-    before do
-      logger = Logger.new(log, formatter: ->(_severity, _time, _program, text) { text })
-      allow(Rails).to receive(:logger).and_return(logger)
-    end
+    include_context "with the Rails log"
 
     # The body of an answer of `Net::HTTP` is binary, whatever its headers say.
     def refuse_after_binary(exception)
@@ -69,7 +64,8 @@ RSpec.describe Treaty::Text do
 
           expect { define_treaty_with_executor(service).call!(version: "1", params: {}) }
             .to raise_with_status(Treaty::Exceptions::Rejection, status, text).caused_by(exception, "Заказ не найден")
-          expect(log.string).to be_message_with_place("TestTreaty, version 1: Service raised #{chain}", __FILE__)
+          expect(log.string.chomp)
+            .to be_message_with_place("INFO TestTreaty, version 1: Service raised #{chain}", __FILE__)
         end
 
         it "do not change the status #{status} in `computed:`, and the log has them all", :aggregate_failures do
@@ -80,7 +76,8 @@ RSpec.describe Treaty::Text do
 
           expect { contract.request({}) }
             .to raise_with_status(Treaty::Exceptions::Rejection, status, text).caused_by(exception, "Заказ не найден")
-          expect(log.string).to be_message_with_place("Computed failed for attribute 'title'. #{chain}", __FILE__)
+          expect(log.string.chomp)
+            .to be_message_with_place("INFO Computed failed for attribute 'title'. #{chain}", __FILE__)
         end
       end
     end
@@ -95,8 +92,8 @@ RSpec.describe Treaty::Text do
 
       expect { contract.request({ title: "Hello" }) }
         .to raise_with_status(Treaty::Exceptions::Validation, 422, "Неверный заказ")
-      expect(log.string).to be_message_with_place(
-        "Transform failed for attribute 'title'. " \
+      expect(log.string.chomp).to be_message_with_place(
+        "INFO Transform failed for attribute 'title'. " \
         "RuntimeError (HTTP 500: Ошибка) <- ActiveRecord::RecordNotFound (Заказ не найден)",
         __FILE__
       )
@@ -133,10 +130,7 @@ RSpec.describe Treaty::Text do
       end.new(2025, 1, 15)
       contract = build_contract(response: proc { date :day, cast: :string })
 
-      expect { contract.respond({ day: }) }.to raise_with_status(
-        Treaty::Exceptions::Execution,
-        500,
-        "TestTreaty, version 1: Checking the data raised " \
+      expect { contract.respond({ day: }) }.to raise_breakdown(
         "ActiveRecord::RecordNotFound (Заказ не найден) <- RuntimeError (HTTP 500: Ошибка)"
       ).without_cause.raised_in(__FILE__)
     end

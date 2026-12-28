@@ -1,10 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
-  def be_wrong(text)
-    raise_with_status(Treaty::Exceptions::Definition, 500, text)
-  end
-
   describe "a name declared twice" do
     call = ->(**) { true }
 
@@ -30,9 +26,10 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         it "is an error in #{place} #{title}", :aggregate_failures do
           location = "#{__FILE__}:#{fields.source_location.last + 1}"
 
-          expect { declare.call(self, fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+          expect { declare.call(self, fields) }
+            .to raise_definition("Attribute 'title' is already declared at #{location}")
           expect { declare.call(self, proc { array(:rows) { object(:post, &fields) } }) }
-            .to be_wrong("Attribute 'rows[].post.title' is already declared at #{location}")
+            .to raise_definition("Attribute 'rows[].post.title' is already declared at #{location}")
         end
       end
     end
@@ -41,10 +38,12 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
       fields = proc { 2.times { string :title } }
       location = "#{__FILE__}:#{__LINE__ - 1}"
 
-      expect { build_contract(request: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
-      expect { build_contract(response: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+      expect { build_contract(request: fields) }
+        .to raise_definition("Attribute 'title' is already declared at #{location}")
+      expect { build_contract(response: fields) }
+        .to raise_definition("Attribute 'title' is already declared at #{location}")
       expect { define_entity { object(:post, &fields) } }
-        .to be_wrong("Attribute 'post.title' is already declared at #{location}")
+        .to raise_definition("Attribute 'post.title' is already declared at #{location}")
     end
 
     it "is an error at the line of the application if `Kernel#tap` declares the attribute" do
@@ -54,7 +53,8 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
       end
       location = "#{__FILE__}:#{__LINE__ - 2}"
 
-      expect { build_contract(request: fields) }.to be_wrong("Attribute 'title' is already declared at #{location}")
+      expect { build_contract(request: fields) }
+        .to raise_definition("Attribute 'title' is already declared at #{location}")
     end
 
     it "is an error if one of them comes from an entity", :aggregate_failures do
@@ -62,15 +62,15 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
       text = "Attribute 'post' is already declared at #{__FILE__}:#{__LINE__ - 1}"
       own = proc { object(:post) { string :slug } }
 
-      expect { define_treaty { version(1) { request(entity, &own) } } }.to be_wrong(text)
-      expect { define_treaty { version(1) { response(200, entity, &own) } } }.to be_wrong(text)
-      expect { define_treaty { version(1) { 2.times { request entity } } } }.to be_wrong(text)
+      expect { define_treaty { version(1) { request(entity, &own) } } }.to raise_definition(text)
+      expect { define_treaty { version(1) { response(200, entity, &own) } } }.to raise_definition(text)
+      expect { define_treaty { version(1) { 2.times { request entity } } } }.to raise_definition(text)
       expect do
         define_entity do
           use_entity entity
           instance_eval(&own)
         end
-      end.to be_wrong(text)
+      end.to raise_definition(text)
     end
 
     it "is allowed on different levels" do
@@ -169,9 +169,9 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
     }.each do |title, ((other, attribute, name), fields)|
       ContractHelper::PLACES.each do |place, declare|
         it "is an error in #{place} for #{title}", :aggregate_failures do
-          expect { declare.call(self, fields) }.to be_wrong(taken(other, attribute, name))
+          expect { declare.call(self, fields) }.to raise_definition(taken(other, attribute, name))
           expect { declare.call(self, proc { array(:rows) { object(:post, &fields) } }) }
-            .to be_wrong(taken("rows[].post.#{other}", "rows[].post.#{attribute}", name))
+            .to raise_definition(taken("rows[].post.#{other}", "rows[].post.#{attribute}", name))
         end
       end
     end
@@ -226,10 +226,12 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         end)
         text = "must declare either one _self or named fields, not both"
 
-        expect { build_contract(request: proc { array(:tags, &block) }) }.to be_wrong("Attribute 'tags' #{text}")
+        expect { build_contract(request: proc { array(:tags, &block) }) }
+          .to raise_definition("Attribute 'tags' #{text}")
         expect { build_contract(response: proc { object(:post) { array(:tags, &block) } }) }
-          .to be_wrong("Attribute 'post.tags' #{text}")
-        expect { define_entity { array(:rows) { array(:_self, &block) } } }.to be_wrong("Attribute 'rows[]' #{text}")
+          .to raise_definition("Attribute 'post.tags' #{text}")
+        expect { define_entity { array(:rows) { array(:_self, &block) } } }
+          .to raise_definition("Attribute 'rows[]' #{text}")
       end
     end
   end
@@ -250,10 +252,10 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         group = proc { object(:_self, **options) { string :title } }
         text = "#{unsupported}. Supported options: required, if, unless"
 
-        expect { build_contract(request: group) }.to be_wrong("Unsupported options for '_self': #{text}")
+        expect { build_contract(request: group) }.to raise_definition("Unsupported options for '_self': #{text}")
         expect { build_contract(response: proc { object(:post, &group) }) }
-          .to be_wrong("Unsupported options for 'post._self': #{text}")
-        expect { define_entity(&group) }.to be_wrong("Unsupported options for '_self': #{text}")
+          .to raise_definition("Unsupported options for 'post._self': #{text}")
+        expect { define_entity(&group) }.to raise_definition("Unsupported options for '_self': #{text}")
       end
     end
 
@@ -264,9 +266,9 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         group = proc { object(:_self, required: { is: required, message: "Own text" }) { string :title } }
 
         expect { build_contract(request: group) }
-          .to be_wrong("Unknown keys in option 'required' for attribute '_self': #{text}")
+          .to raise_definition("Unknown keys in option 'required' for attribute '_self': #{text}")
         expect { build_contract(response: proc { object(:post, &group) }) }
-          .to be_wrong("Unknown keys in option 'required' for attribute 'post._self': #{text}")
+          .to raise_definition("Unknown keys in option 'required' for attribute 'post._self': #{text}")
       end
     end
 
@@ -292,11 +294,11 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         entity = define_entity("ValueEntity") { string :_self, **options }
 
         expect { build_contract(request: proc { array(:tags) { string :_self, **options } }) }
-          .to be_wrong("Unsupported options for 'tags[]': #{text}")
+          .to raise_definition("Unsupported options for 'tags[]': #{text}")
         expect { build_contract(response: proc { array(:rows) { object(:_self, **options) { string :title } } }) }
-          .to be_wrong("Unsupported options for 'rows[]': #{text}")
+          .to raise_definition("Unsupported options for 'rows[]': #{text}")
         expect { build_contract(request: proc { object(:post) { array(:rows) { use_entity entity } } }) }
-          .to be_wrong("Unsupported options for 'post.rows[]': #{text}")
+          .to raise_definition("Unsupported options for 'post.rows[]': #{text}")
       end
     end
   end
@@ -326,7 +328,7 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
   end
 
   describe "nesting" do
-    let(:too_deep) { raise_declaration_error("Nesting level 6 exceeds maximum allowed level of 5") }
+    let(:too_deep) { raise_definition("Nesting level 6 exceeds maximum allowed level of 5") }
 
     let(:five_objects) do
       proc { object(:a) { object(:b) { object(:c) { object(:d) { object(:e) { string :title } } } } } }
@@ -416,7 +418,7 @@ RSpec.describe Treaty::Entity::Attribute::Tools::CollectionRules do
         limit_to(4)
 
         expect { build_contract(request: five_objects) }
-          .to raise_declaration_error("Nesting level 5 exceeds maximum allowed level of 4")
+          .to raise_definition("Nesting level 5 exceeds maximum allowed level of 4")
       end
     end
   end

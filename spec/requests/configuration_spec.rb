@@ -62,12 +62,7 @@ RSpec.describe "Configuration of an application" do
     end
 
     describe "if it fails" do
-      let(:log) { StringIO.new }
-
-      before do
-        logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
-        allow(Rails).to receive(:logger).and_return(logger)
-      end
+      include_context "with the Rails log"
 
       it "raises Execution with the original error in cause" do
         expect { send_note_with(->(_controller) { raise "No connection" }) }

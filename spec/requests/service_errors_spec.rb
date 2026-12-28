@@ -549,12 +549,7 @@ RSpec.describe "An answer when the application code fails" do
   end
 
   describe "without a controller" do
-    let(:log) { StringIO.new }
-
-    before do
-      logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
-      allow(Rails).to receive(:logger).and_return(logger)
-    end
+    include_context "with the Rails log"
 
     def error_of(service, **)
       define_treaty_with_executor(service).call!(version: "1", params: {}, **)

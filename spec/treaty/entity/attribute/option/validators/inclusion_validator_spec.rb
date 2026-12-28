@@ -304,12 +304,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       contract.respond({ country: })
     end
 
-    def raise_breakdown(error)
-      text = "TestTreaty, version 1: Checking the data raised #{error}"
-
-      raise_with_status(Treaty::Exceptions::Execution, 500, text)
-    end
-
     it "is a breakdown if `to_s` raises an exception with a status" do
       expect { respond_with { def to_s = raise(ActiveRecord::RecordNotFound, "No country") } }
         .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
@@ -377,11 +371,8 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::InclusionValidator
       end
 
       it "is a breakdown if the exception has no status" do
-        text = "TestTreaty, version 1: Checking the data raised RuntimeError (No country)"
-
         expect { request_with(option, RuntimeError.new("No country")) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, text)
-          .caused_by(RuntimeError, "No country").raised_in(__FILE__)
+          .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
       end
     end
   end

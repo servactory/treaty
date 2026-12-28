@@ -28,7 +28,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
     }.each do |option, text|
       it "names the class for #{option} and does not call it" do
         expect { build_contract(request: proc { string :title, option => Slug.new }) }
-          .to raise_with_status(Treaty::Exceptions::Definition, 500, text)
+          .to raise_definition(text)
       end
     end
 
@@ -39,9 +39,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
       it "shows what is written for format and does not call it: #{title}" do
         format = format.call
 
-        expect { build_contract(request: proc { string :title, format: }) }.to raise_with_status(
-          Treaty::Exceptions::Definition,
-          500,
+        expect { build_contract(request: proc { string :title, format: }) }.to raise_definition(
           "Unknown format '#{format}' for attribute 'title'. " \
           "Allowed formats: uuid, email, password, duration, date, datetime, time, boolean"
         )
@@ -306,9 +304,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
           side => proc { array(:posts) { object(:meta, :optional, default: { kind: 5 }) { string :kind } } }
         )
 
-        expect { contract.through(side, { posts: [{}] }) }.to raise_with_status(
-          Treaty::Exceptions::Definition,
-          500,
+        expect { contract.through(side, { posts: [{}] }) }.to raise_definition(
           "TestTreaty, version 1: Option 'default' does not match its block. " \
           "Attribute 'posts[0].meta.kind' must be a String, got Integer"
         )
@@ -327,9 +323,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
         end
       )
 
-      expect { contract.through(side, { post: { title: "Hello", login: "ann" } }) }.to raise_with_status(
-        Treaty::Exceptions::Definition,
-        500,
+      expect { contract.through(side, { post: { title: "Hello", login: "ann" } }) }.to raise_definition(
         "TestTreaty, version 1: Attributes 'post.title' and 'post.login' have the same result name 'name', " \
         "and the conditions of both are met"
       )
@@ -337,7 +331,8 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
   end
 
   describe "in the log and in Rails.error" do
-    let(:log) { StringIO.new }
+    include_context "with the Rails log"
+
     let(:subscriber) do
       Class.new do
         attr_reader :reports
@@ -346,11 +341,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
       end.new
     end
 
-    before do
-      logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
-      allow(Rails).to receive(:logger).and_return(logger)
-      Rails.error.subscribe(subscriber)
-    end
+    before { Rails.error.subscribe(subscriber) }
 
     after { Rails.error.unsubscribe(subscriber) }
 

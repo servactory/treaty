@@ -1,10 +1,6 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Configuration do
-  def raise_definition(message)
-    raise_with_status(Treaty::Exceptions::Definition, 500, message)
-  end
-
   describe "#validate!" do
     def validate(**settings)
       configuration = described_class.new

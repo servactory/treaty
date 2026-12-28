@@ -8,10 +8,6 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
     end
   end
 
-  def be_wrong(text)
-    raise_with_status(Treaty::Exceptions::Definition, 500, text)
-  end
-
   describe "in the root of an entity" do
     let(:post) do
       author = self.author
@@ -61,7 +57,7 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
         end
 
         expect { build_contract(request: proc { attribute(:post, type, &block) }) }
-          .to raise_with_status(Treaty::Exceptions::Definition, 500, after_attributes)
+          .to raise_definition(after_attributes)
       end
 
       it "is an error before an attribute of an #{type}" do
@@ -72,7 +68,7 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
         end
 
         expect { build_contract(response: proc { attribute(:post, type, &block) }) }
-          .to raise_with_status(Treaty::Exceptions::Definition, 500, before_attributes)
+          .to raise_definition(before_attributes)
       end
     end
 
@@ -86,7 +82,7 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
             use_entity author
           end
         end
-      end.to raise_with_status(Treaty::Exceptions::Definition, 500, after_attributes)
+      end.to raise_definition(after_attributes)
     end
   end
 
@@ -104,26 +100,26 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
     describe title do
       it "is an error in use_entity of an object" do
         expect { build_contract(request: proc { object(:post) { use_entity value } }) }
-          .to be_wrong("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
+          .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
       end
 
       it "is an error in use_entity of an entity" do
         expect { define_entity { use_entity value } }
-          .to be_wrong("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
+          .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
       end
 
       it "is an error in a request", :aggregate_failures do
         text = "Request expects a Treaty::Entity::Base subclass, got #{shown}"
 
-        expect { define_treaty { version(1) { request value } } }.to be_wrong(text)
-        expect { build_contract(request: proc { use_entity value }) }.to be_wrong(text)
+        expect { define_treaty { version(1) { request value } } }.to raise_definition(text)
+        expect { build_contract(request: proc { use_entity value }) }.to raise_definition(text)
       end
 
       it "is an error in a response", :aggregate_failures do
         text = "Response expects a Treaty::Entity::Base subclass, got #{shown}"
 
-        expect { define_treaty { version(1) { response 200, value } } }.to be_wrong(text)
-        expect { build_contract(response: proc { use_entity value }) }.to be_wrong(text)
+        expect { define_treaty { version(1) { response 200, value } } }.to raise_definition(text)
+        expect { build_contract(response: proc { use_entity value }) }.to raise_definition(text)
       end
     end
   end
@@ -136,6 +132,6 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
     stub_const("Callable", callable)
 
     expect { define_entity { use_entity callable.new } }
-      .to be_wrong("use_entity expects a Treaty::Entity::Base subclass, got Callable: callable")
+      .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got Callable: callable")
   end
 end

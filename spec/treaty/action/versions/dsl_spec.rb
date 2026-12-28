@@ -17,7 +17,7 @@ RSpec.describe Treaty::Action::Versions::DSL do
         version(1, default: true, &version_body)
         version(2, default: true, &version_body)
       end
-    end.to raise_declaration_error(
+    end.to raise_definition(
       "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
     )
   end
@@ -34,7 +34,7 @@ RSpec.describe Treaty::Action::Versions::DSL do
     end
 
     it "names the contract with two default versions and does not call it" do
-      expect { define_versions({ 1 => true, 2 => true }) }.to raise_declaration_error(
+      expect { define_versions({ 1 => true, 2 => true }) }.to raise_definition(
         "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
       )
     end
@@ -42,7 +42,7 @@ RSpec.describe Treaty::Action::Versions::DSL do
     it "names the contract with an incorrect default and the class of the value, and calls neither" do
       stub_const("Setting", Class.new { def self.call(*) = raise("Called") })
 
-      expect { define_versions({ 1 => Setting.new }) }.to raise_declaration_error(
+      expect { define_versions({ 1 => Setting.new }) }.to raise_definition(
         "TestTreaty, version 1: Option 'default' must be true or false, or a lambda that returns one of them, " \
         "got: Setting"
       )
@@ -57,7 +57,8 @@ RSpec.describe Treaty::Action::Versions::DSL do
 
         expect do
           define_treaty do
-            version(first, &version_body).then { line = __LINE__ }
+            line = __LINE__ + 1
+            version(first, &version_body)
             version(second, &version_body)
           end
         end.to raise_error(Treaty::Exceptions::Definition) { |error|
@@ -118,8 +119,8 @@ RSpec.describe Treaty::Action::Versions::DSL do
 
     it "is an error if a version is declared on another line, every time", :aggregate_failures do
       2.times do
-        expect { load_with('version("1.0.0") { response 204; delegate_to ->(**) {} }') }.to raise_with_status(
-          Treaty::Exceptions::Definition, 500, "Version 1.0.0 is already declared as 1 at #{file}:2"
+        expect { load_with('version("1.0.0") { response 204; delegate_to ->(**) {} }') }.to raise_definition(
+          "Version 1.0.0 is already declared as 1 at #{file}:2"
         )
       end
     end

@@ -307,12 +307,6 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
       Class.new(parent) { define_method(method) { |*| raise error } }.new
     end
 
-    def raise_breakdown(error)
-      text = "TestTreaty, version 1: Checking the data raised #{error}"
-
-      raise_with_status(Treaty::Exceptions::Execution, 500, text)
-    end
-
     failing.except("respond_to? of an object").each do |title, (parent, method, response)|
       describe "in a response, #{title}" do
         let(:contract) { build_contract(response:) }

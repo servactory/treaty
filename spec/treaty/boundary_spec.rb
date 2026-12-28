@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Boundary do
-  let(:log) { StringIO.new }
+  include_context "with the Rails log"
+
   let(:reports) { [] }
   let(:subscriber) do
     reports = self.reports
@@ -17,11 +18,7 @@ RSpec.describe Treaty::Boundary do
     end
   end
 
-  before do
-    logger = Logger.new(log, formatter: ->(severity, _time, _program, text) { "#{severity} #{text}\n" })
-    allow(Rails).to receive(:logger).and_return(logger)
-    Rails.error.subscribe(subscriber)
-  end
+  before { Rails.error.subscribe(subscriber) }
 
   after { Rails.error.unsubscribe(subscriber) }
 

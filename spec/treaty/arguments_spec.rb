@@ -154,9 +154,9 @@ RSpec.describe Treaty::Arguments do
   end
 
   {
-    "a positional argument" => ->(attributes) { attributes.clear && attributes.store(:added, 1) },
-    "*args" => ->(*arguments) { arguments.first.clear && arguments.first.store(:added, 1) },
-    "**" => ->(**attributes) { attributes.clear && attributes.store(:added, 1) }
+    "a positional argument" => ->(attributes) { attributes.replace({ added: 1 }) },
+    "*args" => ->(*arguments) { arguments.first.replace({ added: 1 }) },
+    "**" => ->(**attributes) { attributes.replace({ added: 1 }) }
   }.each do |title, callable|
     it "gives #{title} a hash that can be changed without changing what is known" do
       [known, {}].each do |hash|

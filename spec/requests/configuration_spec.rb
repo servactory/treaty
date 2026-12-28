@@ -9,10 +9,6 @@ RSpec.describe "Configuration of an application" do
     post "/notes", params:, as: :json, headers: version_header("1")
   end
 
-  def raise_definition(message)
-    raise_with_status(Treaty::Exceptions::Definition, 500, message)
-  end
-
   describe "the version" do
     around do |example|
       version = Treaty::Engine.config.treaty.version
@@ -101,36 +97,6 @@ RSpec.describe "Configuration of an application" do
 
         expect(response).to(
           have_http_status(:unprocessable_content) & have_json_body(error: { message: "Unknown client" })
-        )
-      end
-    end
-  end
-
-  describe "the check of values" do
-    def validate(**settings)
-      configuration = Treaty::Configuration.new
-      settings.each { |name, value| configuration.public_send(:"#{name}=", value) }
-      configuration.validate!
-    end
-
-    { 1 => "Integer", "1" => "String", false => "FalseClass" }.each do |value, type|
-      it "raises Definition for config.version = #{value.inspect}" do
-        expect { validate(version: value) }.to raise_definition(
-          "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: #{type}"
-        )
-      end
-    end
-
-    it "accepts an object with the method call as config.version" do
-      reader = Class.new { def call(_controller) = "1" }
-
-      expect { validate(version: reader.new) }.not_to raise_error
-    end
-
-    [nil, 0, -1, 5.0, "5"].each do |value|
-      it "raises Definition for config.attribute_nesting_level = #{value.inspect}" do
-        expect { validate(attribute_nesting_level: value) }.to raise_definition(
-          "Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: #{value.inspect}"
         )
       end
     end

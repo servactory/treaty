@@ -83,6 +83,20 @@ module ContractHelper
     end
   end
 
+  # The places where attributes can be declared. The lambda takes the example and declares the block there.
+  #
+  # @example
+  #   ContractHelper::PLACES.each do |place, declare|
+  #     it "is an error in #{place}" do
+  #       expect { declare.call(self, proc { string "title" }) }.to raise_error(Treaty::Exceptions::Definition)
+  #     end
+  #   end
+  PLACES = {
+    "a request" => ->(example, block) { example.build_contract(request: block) },
+    "a response" => ->(example, block) { example.build_contract(response: block) },
+    "an entity" => ->(example, block) { example.define_entity(&block) }
+  }.freeze
+
   UNUSED_SIDE = proc { string :unused, :optional }
   private_constant :UNUSED_SIDE
 
@@ -138,6 +152,15 @@ module ContractHelper
   # @return [Class] a subclass of {Treaty::Entity::Base}
   def define_entity(name = "TestEntity", &block)
     stub_const(name, Class.new(Treaty::Entity::Base)).tap { |entity| entity.class_eval(&block) }
+  end
+
+  # Builds an object for a service to return. Texts of errors call its class `Account`.
+  #
+  # @param superclass [Class]
+  # @yield runs in the class of the object
+  # @return [Object]
+  def build_account(superclass = Object, &block)
+    stub_const("Account", Class.new(superclass, &block)).new
   end
 
   # Autoloads constants from files, as Rails does, while the block runs.

@@ -10,7 +10,7 @@
 #   text = "TestTreaty, version 1: Service raised KeyError (key not found: :id)"
 #   expect(error.message).to be_message_with_place(text, __FILE__)
 #   # TestTreaty, version 1: Service raised KeyError (key not found: :id),
-#   #   /treaty/spec/execution/errors_spec.rb:7:in 'Hash#fetch'
+#   #   /treaty/spec/treaty/action/versions/execution/request_errors_spec.rb:7:in 'Hash#fetch'
 RSpec::Matchers.define :be_message_with_place do |message, file|
   match do |text|
     start = "#{message}, ".tr("`", "'")

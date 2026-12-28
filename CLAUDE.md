@@ -20,8 +20,8 @@ Nothing else in the code of `lib/` changes. If the option seems to need a change
 
 Then add what the new option makes incomplete:
 
-- a file in `spec/options/` with the shared examples `an option on every level`, and cases of a wrong declaration in `spec/definitions/options_spec.rb`
-- the lists of options in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
+- a test of its class in `spec/treaty/entity/attribute/option/` with the shared examples `an option on every level`, and cases of a wrong declaration in `spec/treaty/entity/attribute/base_declaration_spec.rb`
+- the lists of options in the expected errors of `base_declaration_spec.rb` and `tools/collection_rules_spec.rb` in `spec/treaty/entity/attribute/`
 - the table in "All Options" and an entry in `docs/options.md`
 - in `docs/options.md` also:
   - the section "Order"
@@ -39,14 +39,14 @@ It needs its classes in `TypeValidator::CLASSES`, a method in `dsl/types.rb`, a 
 
 Then add what the new type makes incomplete:
 
-- a file `spec/contract/types/<type>_spec.rb` with the shared examples `a type`
-- the lists after `Allowed types:` in the expected errors of `options_spec.rb` and `containers_spec.rb` in `spec/definitions/`
+- a group with the shared examples `a type` in `spec/treaty/entity/attribute/option/validators/type_validator_spec.rb`
+- the lists after `Allowed types:` in the expected errors of `spec/treaty/entity/attribute/base_declaration_spec.rb`
 - the table in "Types" in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
 
 `cast:` does not know the new type, and a contract that uses both is an error. Whether to convert it is a separate decision. If it is needed, change:
 
 - `ALLOWED_CAST_TYPES`, `CONVERSIONS` and the comment in `cast_modifier.rb`, and its specs
-- `castable` in `spec/definitions/options_spec.rb`
+- `castable` in `spec/treaty/entity/attribute/base_declaration_spec.rb`
 - the two tables in "`cast`" in `docs/options.md`
 
 ## Errors
@@ -70,16 +70,10 @@ Then add what the new type makes incomplete:
 - The code works on every Ruby and Rails that `treaty.gemspec` allows. CI checks them.
 - A test declares a small contract of its own: `build_contract`, `define_treaty` or `define_entity` from `spec/support/contract_helper.rb`. The matchers are in `spec/support/matchers/`.
 - `spec/sandbox` is a test application, not a model: some of its code is wrong on purpose. Take examples from `docs/`, and add no contracts to the sandbox for a new test.
-- A test goes to the directory of its subject:
-  - `options/` - a file for each option
-  - `contract/` - types and nested data
-  - `definitions/` - mistakes in a declaration
-  - `entities/`, `versions/`, `info/`
-  - `execution/` - services, `inventory` and results
-  - `requests/` - whole requests through a controller
-  - `treaty/` - single classes of the gem
-  - `treaties/` and `controllers/` belong to the sandbox
-- `# rubocop:disable RSpec/DescribeClass` stands on the first line of a test of behavior that no single class stands for.
+- A test stands in `spec/treaty/` where its class stands in `lib/treaty/`, and describes this class, not a text: `action/result_spec.rb` has `RSpec.describe Treaty::Action::Result`.
+- Take the class that does the work. If several do it together, take the one that calls them. `Treaty` itself is only for the whole gem.
+- A class has one file with a group for each topic. A topic that outgrows it gets a file next to it, such as `base_lambda_spec.rb`. A file about one method names it: `RSpec.describe Treaty::Action::Base, ".call!"` in `base_call_spec.rb`.
+- `requests/` has whole requests through a controller and describes them in words. `treaties/`, `entities/` and `controllers/` belong to the sandbox.
 - After `rubocop:disable` write only the name of the rule. A reason that is not obvious goes in a comment above.
 - `gemfiles/` is generated: change `Appraisals`, then run `bundle exec appraisal generate` and `bundle exec rubocop -A gemfiles`.
 

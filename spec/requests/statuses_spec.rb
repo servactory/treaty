@@ -180,28 +180,6 @@ RSpec.describe "Status of an answer" do
     end
   end
 
-  describe "in `status` of an exception" do
-    {
-      Treaty::Exceptions::Validation => 422,
-      Treaty::Exceptions::Failure => 422,
-      Treaty::Exceptions::SpecifiedVersionNotFound => 400,
-      Treaty::Exceptions::VersionNotFound => 404,
-      Treaty::Exceptions::Deprecated => 410
-    }.each do |exception, status|
-      it "is #{status} for #{exception}" do
-        expect(exception.new.status).to eq(status)
-      end
-    end
-
-    it "is the status of the cause for a Rejection" do
-      expect do
-        raise ActiveRecord::RecordNotFound
-      rescue ActiveRecord::RecordNotFound
-        raise Treaty::Exceptions::Rejection
-      end.to raise_error(an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(status: 404))
-    end
-  end
-
   it "is 410 for Treaty::Exceptions::Deprecated in `config.action_dispatch.rescue_responses`" do
     expect(Rails.application.config.action_dispatch.rescue_responses)
       .to include("Treaty::Exceptions::Deprecated" => 410)

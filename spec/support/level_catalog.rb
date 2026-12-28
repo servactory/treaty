@@ -14,7 +14,7 @@
 #   level.wrap("a", as: :other)                    # => { posts: [{ note: "Note", other: "a" }] }
 module LevelCatalog
   # Stands for the value of an attribute that is not sent, unlike `nil`, which is sent as `null`.
-  ABSENT = Object.new.tap { |absent| def absent.inspect = "nothing" }.freeze
+  ABSENT = Object.new.tap { |absent| def absent.inspect = "an absent value" }.freeze
 
   # A level whose attribute has a name.
   #

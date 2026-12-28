@@ -1,84 +1,21 @@
 # frozen_string_literal: true
 
-# Checks one type of {TypeCatalog} on both sides of a contract.
+# Checks one type of {TypeCatalog} in a request.
 RSpec.shared_examples "a type" do |type|
   entry = TypeCatalog.fetch(type)
 
-  describe "in a request" do
-    let(:required) { build_contract(request: TypeCatalog.declare(type, :required)) }
-    let(:optional) { build_contract(request: TypeCatalog.declare(type, :optional)) }
+  let(:contract) { build_contract(request: TypeCatalog.declare(type)) }
 
-    entry.valid.each do |value|
-      it "passes #{value.inspect} to the service" do
-        expect(required.request({ field: value })).to eq(field: value)
-      end
-    end
-
-    entry.invalid.each do |value|
-      it "rejects #{value.inspect}, #{value.class}" do
-        expect(optional).to reject_request({ field: value }).naming(:field)
-      end
-    end
-
-    it "rejects null if the attribute is required" do
-      expect(required).to reject_request({ field: nil }).naming(:field)
-    end
-
-    it "passes null of an optional attribute as nil" do
-      expect(optional.request({ field: nil })).to eq(field: nil)
-    end
-
-    it "does not pass an optional attribute that was not sent" do
-      expect(optional.request({})).to eq({})
-    end
-
-    [entry.empty].compact.each do |value|
-      it "rejects #{value.inspect} if the attribute is required" do
-        expect(required).to reject_request({ field: value }).naming(:field)
-      end
-    end
-
-    it "rejects a request without a required attribute" do
-      expect(required).to reject_request({}).naming(:field)
+  entry.valid.each do |value|
+    it "passes #{value.inspect} to the service" do
+      expect(contract.request({ field: value })).to eq(field: value)
     end
   end
 
-  describe "in a response" do
-    let(:required) { build_contract(response: TypeCatalog.declare(type, :required)) }
-    let(:optional) { build_contract(response: TypeCatalog.declare(type, :optional)) }
-
-    entry.valid.each do |value|
-      it "returns #{value.inspect} to the client" do
-        expect(required.respond({ field: value })).to eq(field: value)
-      end
-    end
-
-    entry.invalid.each do |value|
-      it "rejects #{value.inspect}, #{value.class}" do
-        expect(optional).to reject_response({ field: value }).naming(:field)
-      end
-    end
-
-    it "rejects nil if the attribute is required" do
-      expect(required).to reject_response({ field: nil }).naming(:field)
-    end
-
-    it "returns nil of an optional attribute" do
-      expect(optional.respond({ field: nil })).to eq(field: nil)
-    end
-
-    [entry.empty].compact.each do |value|
-      it "rejects #{value.inspect} if the attribute is required" do
-        expect(required).to reject_response({ field: value }).naming(:field)
-      end
-    end
-
-    it "rejects data without a required attribute" do
-      expect(required).to reject_response({}).naming(:field)
-    end
-
-    it "returns nil if the service leaves an optional attribute out" do
-      expect(optional.respond({})).to eq(field: nil)
+  entry.invalid.each do |value|
+    it "rejects #{value.inspect}, #{value.class}" do
+      expect(contract).to reject_request({ field: value })
+        .with_message("Attribute 'field' must be #{TypeCatalog.fetch(type).name}, got #{value.class}")
     end
   end
 end

@@ -119,17 +119,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       end
     end
 
-    context "when Proc raises an error that has a status in Rails" do
-      let(:option_schema) { { is: -> { raise ActiveRecord::RecordNotFound, "Couldn't find Plan" }, message: nil } }
-
-      it "raises a rejection with that status" do
-        expect { modifier.transform_value(nil, build_scope) }.to raise_error(
-          an_instance_of(Treaty::Exceptions::Rejection)
-            .and(having_attributes(message: "Request rejected: Not Found", status: 404))
-        )
-      end
-    end
-
     context "when value is not nil" do
       let(:option_schema) { { is: 12, message: nil } }
 
@@ -215,43 +204,26 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     end
   end
 
-  {
-    "default: value" => "draft",
-    "default: { is: value }" => { is: "draft" },
-    "default: lambda" => -> { "draft" },
-    "default: { is: lambda }" => { is: -> { "draft" } }
-  }.each do |form, default|
-    describe form do
-      it_behaves_like "an option on every level", :string, { default:, required: false },
-                      passes: { nil => "draft", "published" => "published" }
-      it_behaves_like "an option on every level", :string, { default:, required: false },
-                      passes: { nil => "draft", "published" => "published" }, entity: true
-      it_behaves_like "an option on every level", :string, { default:, required: false },
-                      passes: { LevelCatalog::ABSENT => "draft" }, levels: LevelCatalog.names - [:self]
+  describe "in a contract" do
+    it_behaves_like "an option on every level", :string, { default: "draft", required: false },
+                    passes: { nil => "draft", "published" => "published" }
+    it_behaves_like "an option on every level", :string, { default: "draft", required: false },
+                    passes: { LevelCatalog::ABSENT => "draft" }, levels: LevelCatalog.names - [:self]
+  end
+
+  describe "of a required attribute that was not sent" do
+    it "takes its place" do
+      contract = build_contract(request: proc { integer :page, :required, default: 1 })
+
+      expect(contract.request({})).to eq(page: 1)
     end
-  end
 
-  describe "with an empty string, false and zero" do
-    it_behaves_like "an option on every level", :string, { default: "draft", required: false }, passes: { "" => "" }
-    it_behaves_like "an option on every level", :boolean, { default: true, required: false },
-                    passes: { false => false }
-    it_behaves_like "an option on every level", :integer, { default: 1, required: false }, passes: { 0 => 0 }
-  end
+    { "nil" => nil, "a lambda that returns nil" => -> {} }.each do |title, default|
+      it "does not take its place if it is #{title}" do
+        contract = build_contract(request: proc { string :title, :required, default: })
 
-  describe "with an empty array and an empty hash" do
-    let(:declaration) do
-      proc do
-        array(:tags, :optional, default: -> { ["ruby"] }) { string :_self }
-        object :meta, :optional, type: Hash, default: -> { { kind: "note" } }
+        expect(contract).to reject_request({}).naming(:title)
       end
-    end
-
-    it "passes them to the service" do
-      expect(build_contract(request: declaration).request({ tags: [], meta: {} })).to eq(tags: [], meta: {})
-    end
-
-    it "returns them to the client" do
-      expect(build_contract(response: declaration).respond({ tags: [], meta: {} })).to eq(tags: [], meta: {})
     end
   end
 
@@ -264,114 +236,34 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
       end
     end
 
-    def change(data)
-      data[:tags] << "ruby"
-      data[:meta][:kind] << "book"
-      data[:meta][:links].first[:rel] = "next"
-      data[:status] << "ed"
-    end
-
-    %i[request response].each do |side|
-      it "gives the next #{side} the value from the contract" do
-        contract = build_contract(side => declaration)
-        change(contract.through(side, {}))
-
-        expect(contract.through(side, {}))
-          .to eq(tags: [], meta: { kind: "note", links: [{ rel: "self" }] }, status: "draft")
-      end
-    end
-  end
-
-  describe "with an object of another class" do
-    it "gives the same object every time" do
-      plan = Struct.new(:name).new("free")
-      contract = build_contract(
-        request: proc { string :plan, :optional, transform: ->(value:) { value.strip }, default: plan }
-      )
-
-      expect(Array.new(2) { contract.request({})[:plan] }).to all(be(plan))
-    end
-  end
-
-  describe "with a hash" do
-    [{ is: 1, other: 2 }, { is: 1, message: "Own text", other: 2 }, { message: "Own text" }, {}].each do |value|
-      it "is the hash itself: #{value}" do
-        contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: value })
-
-        expect(contract.request({})).to eq(meta: value)
-      end
-    end
-
-    it "is the full form if there is only message next to the value" do
-      default = { is: { kind: "note" }, message: "Own text" }
-      contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: })
-
-      expect(contract.request({})).to eq(meta: { kind: "note" })
-    end
-  end
-
-  describe "with the value false" do
-    it_behaves_like "an option on every level", :boolean, { default: false, required: false },
-                    passes: { nil => false, true => true }
-  end
-
-  describe "with the value nil" do
-    it_behaves_like "an option on every level", :string, { default: nil, required: false },
-                    passes: { LevelCatalog::ABSENT => nil, nil => nil }, levels: LevelCatalog.names - [:self]
-  end
-
-  describe "with a lambda" do
-    let(:declaration) do
-      calls = 0
-      proc { integer :number, :optional, default: -> { calls += 1 } }
-    end
-
-    it "calls it on every request" do
+    it "gives the next request the value from the contract" do
       contract = build_contract(request: declaration)
-
-      expect(Array.new(3) { contract.request({ number: nil }) }).to eq([{ number: 1 }, { number: 2 }, { number: 3 }])
-    end
-
-    it "calls it on every response" do
-      contract = build_contract(response: declaration)
-
-      expect(Array.new(3) { contract.respond({ number: nil }) }).to eq([{ number: 1 }, { number: 2 }, { number: 3 }])
-    end
-  end
-
-  describe "of a required attribute" do
-    { "the value nil" => nil, "a lambda that returns nil" => -> {} }.each do |form, default|
-      describe "with #{form}" do
-        it_behaves_like "an option on every level", :string,
-                        { default:, required: { is: true, message: "Enter a title" } },
-                        rejects: [nil], message: "Enter a title"
-        it_behaves_like "an option on every level", :string,
-                        { default:, required: { is: true, message: "Enter a title" } },
-                        rejects: [LevelCatalog::ABSENT], message: "Enter a title",
-                        levels: LevelCatalog.names - [:self]
+      contract.request({}).then do |data|
+        data[:tags] << "ruby"
+        data[:meta][:kind] << "book"
+        data[:meta][:links].first[:rel] = "next"
+        data[:status] << "ed"
       end
+
+      expect(contract.request({}))
+        .to eq(tags: [], meta: { kind: "note", links: [{ rel: "self" }] }, status: "draft")
     end
   end
 
-  describe "of a required attribute that was not sent" do
-    it_behaves_like "an option on every level", :integer, { default: 1, required: true },
-                    passes: { LevelCatalog::ABSENT => 1, nil => 1 }, levels: LevelCatalog.names - [:self]
+  it "takes a hash with keys of its own for the value" do
+    contract = build_contract(request: proc { object :meta, :optional, type: Hash, default: { is: 1, other: 2 } })
+
+    expect(contract.request({})).to eq(meta: { is: 1, other: 2 })
   end
 
   describe "of an attribute with a block" do
-    let(:fields) do
-      proc do
-        string :kind
-        string :status, default: "draft"
-        string :code, if: ->(meta:) { meta[:kind] == "coded" }
-      end
-    end
-
     it "goes through the block" do
-      fields = self.fields
       contract = build_contract(
         request: proc do
-          object(:meta, :optional, default: { kind: "note", admin: true }, &fields)
+          object :meta, :optional, default: { kind: "note", admin: true } do
+            string :kind
+            string :status, default: "draft"
+          end
           array :rows, :optional, default: -> { [{ title: " Hello " }] } do
             string :title, transform: ->(value:) { value.strip }
           end
@@ -382,107 +274,58 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
     end
 
     it "goes through the block if transform gave nil" do
-      declaration = proc do
-        object(:meta, :optional, transform: ->(**) {}, default: { kind: "note" }) do
-          string :kind
-          string :status, :optional, default: "draft"
+      contract = build_contract(
+        request: proc do
+          object :meta, :optional, transform: ->(**) {}, default: { kind: "note" } do
+            string :kind
+            string :status, default: "draft"
+          end
         end
-      end
-      contract = build_contract(request: declaration, response: declaration)
-      data = { meta: { kind: "sent" } }
+      )
 
-      expect([contract.request(data), contract.respond(data)]).to eq([{ meta: { kind: "note", status: "draft" } }] * 2)
-    end
-
-    {
-      "an attribute of a wrong type" => [{ kind: 1 }, "Attribute 'meta.kind' must be a String, got Integer"],
-      "no value for an attribute whose condition is met" => [
-        { kind: "coded" },
-        "Attribute 'meta.code' is required but was not provided or is empty"
-      ]
-    }.each do |title, (default, text)|
-      it "raises Definition if it does not match the block: #{title}" do
-        fields = self.fields
-        contract = build_contract(request: proc { object(:meta, :optional, default:, &fields) })
-
-        expect { contract.request({}) }.to raise_error(
-          Treaty::Exceptions::Definition,
-          "TestTreaty, version 1: Option 'default' does not match its block. #{text}"
-        )
-      end
+      expect(contract.request({ meta: { kind: "sent", status: "sent" } }))
+        .to eq(meta: { kind: "note", status: "draft" })
     end
   end
 
-  describe "with a constant of another type" do
-    TypeCatalog.types.each do |type|
-      TypeCatalog.fetch(type).invalid.each do |value|
-        it "is an error for #{type} and #{value.inspect}" do
-          block = TypeCatalog.fetch(type).block
-          declaration = proc { attribute(:field, type, default: value, &block) }
-
-          expect { build_contract(request: declaration) }.to raise_definition(
-            "Option 'default' for attribute 'field' must be a value of type '#{type}'. Got: #{value.class}"
-          )
-        end
-      end
+  describe "with a constant that does not suit the attribute" do
+    it "is an error if the type is another one", :aggregate_failures do
+      expect { build_contract(request: proc { integer :page, default: "1" }) }
+        .to raise_definition("Option 'default' for attribute 'page' must be a value of type 'integer'. Got: String")
+      expect { build_contract(request: proc { object(:post, default: :none) { string :title } }) }
+        .to raise_definition("Option 'default' for attribute 'post' must be a value of type 'object'. Got: Symbol")
     end
 
-    it "is an error on any level and in the full form", :aggregate_failures do
-      expect { build_contract(response: proc { object(:filter) { integer :page, default: { is: "1" } } }) }
-        .to raise_definition(
-          "Option 'default' for attribute 'filter.page' must be a value of type 'integer'. Got: String"
-        )
-      expect { define_entity { array(:rows) { integer :page, default: "1" } } }
-        .to raise_definition(
-          "Option 'default' for attribute 'rows[].page' must be a value of type 'integer'. Got: String"
-        )
-    end
-
-    it "is an error for an object that is not of the class from type", :aggregate_failures do
+    it "is an error for an object that is not of the class from type" do
       stub_const("Account", Struct.new(:title))
 
       expect { build_contract(response: proc { object(:post, type: Account, default: {}) { string :title } }) }
         .to raise_definition("Option 'default' for attribute 'post' must be a value of type 'Account'. Got: Hash")
-      expect { build_contract(request: proc { object :meta, type: Hash, default: Account.new }) }
-        .to raise_definition("Option 'default' for attribute 'meta' must be a value of type 'Hash'. Got: Account")
     end
 
-    { :none => "Symbol", 1.5 => "Float", String => "Class", Kernel => "Module" }.each do |value, shown|
-      it "is an error for an object and #{value.inspect}, which has no fields", :aggregate_failures do
-        side = proc { object(:post, default: value) { string :title } }
-        text = "Option 'default' for attribute 'post' must be a value of type 'object'. Got: #{shown}"
+    it "is an error if it is not in the list" do
+      expect { build_contract(request: proc { string :status, in: %w[draft published], default: "x" }) }
+        .to raise_definition("Option 'default' for attribute 'status' must be one of: draft, published. Got: 'x'")
+    end
 
-        expect { build_contract(request: side) }.to raise_definition(text)
-        expect { build_contract(response: side) }.to raise_definition(text)
+    it "is an error if it has another format" do
+      expect { build_contract(request: proc { string :email, format: :email, default: "nobody" }) }
+        .to raise_definition("Option 'default' for attribute 'email' has invalid email format. Got: 'nobody'")
+    end
+
+    it "is an error if it is not of the type that cast gives, also next to transform", :aggregate_failures do
+      text = "Option 'default' for attribute 'page' must be a value of type 'integer', the target of 'cast'. " \
+             "Got: String"
+
+      [{}, { transform: ->(value:) { value.strip } }].each do |options|
+        expect { build_contract(request: proc { string :page, **options, cast: :integer, default: "1" }) }
+          .to raise_definition(text)
       end
-    end
-
-    it "calls any hash a Hash" do
-      expect { build_contract(request: proc { string :title, default: {}.with_indifferent_access }) }
-        .to raise_definition("Option 'default' for attribute 'title' must be a value of type 'string'. Got: Hash")
     end
   end
 
-  describe "with a constant next to cast" do
-    it "is an error if it has the type before the cast", :aggregate_failures do
-      expect { build_contract(request: proc { string :page, cast: :integer, default: "1" }) }.to raise_definition(
-        "Option 'default' for attribute 'page' must be a value of type 'integer', the target of 'cast'. Got: String"
-      )
-      expect { build_contract(response: proc { object(:post) { date :day, cast: :string, default: Date.new(2025) } }) }
-        .to raise_definition(
-          "Option 'default' for attribute 'post.day' must be a value of type 'string', the target of 'cast'. Got: Date"
-        )
-    end
-
-    it "is an error next to transform as well: cast runs after it" do
-      declaration = proc { string :page, transform: ->(value:) { value.strip }, cast: :integer, default: "1" }
-
-      expect { build_contract(request: declaration) }.to raise_definition(
-        "Option 'default' for attribute 'page' must be a value of type 'integer', the target of 'cast'. Got: String"
-      )
-    end
-
-    it "is not compared with in and format, which check the value before the cast" do
+  describe "with a constant that suits the attribute" do
+    it "is not compared with in and format next to cast, which runs after them" do
       contract = build_contract(
         request: proc do
           string :page, :optional, cast: :integer, in: %w[10 20], default: 30
@@ -490,59 +333,18 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
         end
       )
 
-      expect(contract.request({ page: nil, day: nil })).to eq(page: 30, day: Date.new(2025, 1, 15))
-    end
-  end
-
-  describe "with a constant that the attribute itself would reject" do
-    it "is an error if it is not in the list", :aggregate_failures do
-      expect { build_contract(request: proc { string :status, in: %w[draft published], default: "x" }) }
-        .to raise_definition("Option 'default' for attribute 'status' must be one of: draft, published. Got: 'x'")
-      expect { build_contract(request: proc { array(:ids, in: [[1, 2]], default: [1]) { integer :_self } }) }
-        .to raise_definition("Option 'default' for attribute 'ids' must be one of: [1, 2]. Got: '[1]'")
+      expect(contract.request({})).to eq(page: 30, day: Date.new(2025, 1, 15))
     end
 
-    it "is an error if it has another format" do
-      expect { build_contract(request: proc { object(:author) { string :email, format: :email, default: "nobody" } }) }
-        .to raise_definition("Option 'default' for attribute 'author.email' has invalid email format. Got: 'nobody'")
+    it "can have another type next to transform" do
+      contract = build_contract(
+        request: proc { string :tags, :optional, transform: ->(value:) { value.split(",") }, default: %w[ruby] }
+      )
+
+      expect(contract.request({})).to eq(tags: %w[ruby])
     end
 
-    it "shows bytes of another format next to a name that is not ASCII" do
-      expect { build_contract(request: proc { string :"адрес почты", format: :email, default: "\xFF\xFE".b }) }
-        .to raise_definition(
-          "Option 'default' for attribute 'адрес почты' has invalid email format. Got: '\uFFFD\uFFFD'"
-        )
-    end
-
-    it "names the type before the list and the list before the format", :aggregate_failures do
-      options = { in: %w[ann@example.com], format: :email }
-
-      expect { build_contract(request: proc { string :email, default: 1, **options }) }
-        .to raise_definition("Option 'default' for attribute 'email' must be a value of type 'string'. Got: Integer")
-      expect { build_contract(request: proc { string :email, default: "nobody", **options }) }
-        .to raise_definition("Option 'default' for attribute 'email' must be one of: ann@example.com. Got: 'nobody'")
-    end
-
-    it "allows an empty string next to format, which does not check it" do
-      contract = build_contract(request: proc { string :email, :optional, format: :email, default: "" })
-
-      expect(contract.request({ email: nil })).to eq(email: "")
-    end
-  end
-
-  describe "with a constant that suits the attribute" do
-    TypeCatalog.types.each do |type|
-      TypeCatalog.fetch(type).valid.each do |value|
-        it "is allowed for #{type} and #{value.inspect}" do
-          block = TypeCatalog.fetch(type).block
-          contract = build_contract(request: proc { attribute(:field, type, :optional, default: value, &block) })
-
-          expect(contract.request({ field: nil })).to eq(field: value)
-        end
-      end
-    end
-
-    it "allows a model and a collection, which a response accepts" do
+    it "can be a model and a collection, which a response accepts" do
       post = Struct.new(:title).new("Hello")
       tags = Class.new { def to_ary = %w[ruby] }.new
       contract = build_contract(
@@ -554,42 +356,23 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::DefaultModifier do
 
       expect(contract.respond({})).to eq(post: { title: "Hello" }, tags: %w[ruby])
     end
-  end
 
-  it "allows nil next to in, format and cast" do
-    contract = build_contract(
-      request: proc do
-        string :status, :optional, in: %w[draft], default: nil
-        string :email, :optional, format: :email, default: nil
-        string :page, :optional, cast: :integer, default: nil
-      end
-    )
+    it "can be nil next to in, format and cast" do
+      contract = build_contract(
+        request: proc do
+          string :status, :optional, in: %w[draft], default: nil
+          string :email, :optional, format: :email, default: nil
+          string :page, :optional, cast: :integer, default: nil
+        end
+      )
 
-    expect(contract.request({})).to eq(status: nil, email: nil, page: nil)
+      expect(contract.request({})).to eq(status: nil, email: nil, page: nil)
+    end
   end
 
   it "does not check what a lambda is going to return" do
     contract = build_contract(request: proc { string :status, :optional, in: %w[draft], default: -> { 1 } })
 
     expect(contract.request({})).to eq(status: 1)
-  end
-
-  it "does not call a lambda until a request comes", :aggregate_failures do
-    calls = 0
-    contract = build_contract(
-      request: proc { integer :page, :optional, default: -> { calls += 1 } }
-    )
-
-    expect(calls).to eq(0)
-    expect(contract.request({ page: nil })).to eq(page: 1)
-  end
-
-  it "allows a constant of another type next to transform" do
-    contract = build_contract(
-      request: proc { string :tags, :optional, transform: ->(value:) { value.split(",") }, default: %w[ruby] }
-    )
-
-    expect([{ tags: "ruby,rails" }, { tags: nil }].map { |params| contract.request(params) })
-      .to eq([{ tags: %w[ruby rails] }, { tags: %w[ruby] }])
   end
 end

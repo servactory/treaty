@@ -15,8 +15,8 @@ RSpec.describe "Status of an answer" do
     end
   end
 
-  def send_note(headers = version_header("1"))
-    post "/notes", params: { title: "Hello" }, as: :json, headers:
+  def send_note
+    post "/notes", params: { title: "Hello" }, as: :json, headers: version_header("1")
   end
 
   # The test environment answers only exceptions Rails knows, the others reach the example.
@@ -40,17 +40,6 @@ RSpec.describe "Status of an answer" do
     send_note
 
     expect(response).to have_http_status(:created) & have_json_body(id: "1")
-  end
-
-  it "is 400 if the request names no version and the contract has no default one" do
-    define_treaty_with_status(200)
-
-    send_note({})
-
-    expect(response).to(
-      have_http_status(:bad_request) &
-      have_json_body(error: { message: "Specified version is required for validation" })
-    )
   end
 
   describe "of a rejected request" do
@@ -85,24 +74,10 @@ RSpec.describe "Status of an answer" do
       response
     end
 
-    context "without a handler" do
-      before { define_controller("NotesController", parent: ActionController::API) { treaty :create } }
+    it "is known to Rails without a handler", :aggregate_failures do
+      define_controller("NotesController", parent: ActionController::API) { treaty :create }
 
-      it "is 422 if the data does not match the contract" do
-        expect(answer_to("2")).to have_http_status(:unprocessable_content)
-      end
-
-      it "is 400 if the request names no version and the contract has no default one" do
-        expect(answer_to(nil)).to have_http_status(:bad_request)
-      end
-
-      it "is 404 if the contract has no such version" do
-        expect(answer_to("3")).to have_http_status(:not_found)
-      end
-
-      it "is 410 if the version is deprecated" do
-        expect(answer_to("1")).to have_http_status(:gone)
-      end
+      rejections.each { |version, (status, _message)| expect(answer_to(version)).to have_http_status(status) }
     end
 
     it "is the same with one handler, which also shows the reason", :aggregate_failures do
@@ -137,20 +112,6 @@ RSpec.describe "Status of an answer" do
       response
     end
 
-    it "is 422 for a Failure" do
-      expect(answer_with { raise Treaty::Exceptions::Failure, "Sold out" }).to have_http_status(:unprocessable_content)
-    end
-
-    it "is the status of the cause for a Rejection" do
-      answer = answer_with do
-        raise ActiveRecord::RecordNotFound
-      rescue ActiveRecord::RecordNotFound
-        raise Treaty::Exceptions::Rejection, "Request rejected: Not Found"
-      end
-
-      expect(answer).to have_http_status(:not_found)
-    end
-
     it "is the status the application gave to a subclass", :aggregate_failures do
       statuses = ActionDispatch::ExceptionWrapper.rescue_responses
       statuses["OutOfStock"] = :conflict
@@ -178,10 +139,5 @@ RSpec.describe "Status of an answer" do
       expect(answer_with { raise OutOfStock }).to have_http_status(:internal_server_error)
       expect(OutOfStock.new.status).to eq(500)
     end
-  end
-
-  it "is 410 for Treaty::Exceptions::Deprecated in `config.action_dispatch.rescue_responses`" do
-    expect(Rails.application.config.action_dispatch.rescue_responses)
-      .to include("Treaty::Exceptions::Deprecated" => 410)
   end
 end

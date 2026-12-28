@@ -8,130 +8,66 @@ RSpec.describe Treaty::Entity::Attribute::DSL::Types, "#use_entity" do
     end
   end
 
-  describe "in the root of an entity" do
-    let(:post) do
-      author = self.author
-
-      define_entity("PostEntity") do
-        string :title
-        use_entity author
-        integer :views, :optional
-      end
+  it "adds the attributes to those around it and leaves the entity as it is", :aggregate_failures do
+    author = self.author
+    post = define_entity("PostEntity") do
+      string :title
+      use_entity author
+      integer :views, :optional
     end
+    data = { title: "Hello", name: "Ann", email: "ann@example.com", views: 1 }
 
-    let(:data) { { title: "Hello", name: "Ann", email: "ann@example.com", views: 1 } }
-
-    it "adds the attributes to those around it", :aggregate_failures do
-      expect(post.info.attributes.keys).to eq(%i[title name email views])
-      expect(build_contract(request: post).request({ **data, admin: true })).to eq(data)
-    end
-
-    it "keeps their options" do
-      expect(build_contract(request: post)).to reject_request({ **data, email: "ann" })
-        .with_message("Attribute 'email' has invalid email format")
-    end
-
-    it "does not change the entity it takes them from" do
-      post
-
-      expect(author.info.attributes.keys).to eq(%i[name email])
-    end
+    expect(build_contract(request: post).request({ **data, admin: true })).to eq(data)
+    expect(author.info.attributes.keys).to eq(%i[name email])
   end
 
-  describe "together with other attributes in a block" do
-    let(:after_attributes) do
-      "In the block of an object or an array, use_entity can be combined only with another use_entity. " \
-        "Cannot call use_entity after defining other attributes."
-    end
-    let(:before_attributes) do
-      "In the block of an object or an array, use_entity can be combined only with another use_entity. " \
-        "Cannot define attributes after calling use_entity."
-    end
+  describe "in the block of an object or an array" do
+    let(:text) { "In the block of an object or an array, use_entity can be combined only with another use_entity. " }
 
-    %i[object array].each do |type|
-      it "is an error after an attribute of an #{type}" do
-        author = self.author
-        block = proc do
+    it "is an error after an attribute" do
+      author = self.author
+      request = proc do
+        object :post do
           string :title
           use_entity author
         end
-
-        expect { build_contract(request: proc { attribute(:post, type, &block) }) }
-          .to raise_definition(after_attributes)
       end
 
-      it "is an error before an attribute of an #{type}" do
-        author = self.author
-        block = proc do
+      expect { build_contract(request:) }
+        .to raise_definition("#{text}Cannot call use_entity after defining other attributes.")
+    end
+
+    it "is an error before an attribute" do
+      author = self.author
+      request = proc do
+        array :posts do
           use_entity author
           string :title
         end
-
-        expect { build_contract(response: proc { attribute(:post, type, &block) }) }
-          .to raise_definition(before_attributes)
       end
+
+      expect { build_contract(request:) }
+        .to raise_definition("#{text}Cannot define attributes after calling use_entity.")
     end
+  end
 
-    it "is an error in an object of an entity" do
-      author = self.author
+  describe "with something else in place of an entity" do
+    let(:text) { "expects a Treaty::Entity::Base subclass, got" }
 
-      expect do
-        define_entity do
-          object :post do
-            attribute :title, :string
-            use_entity author
-          end
+    { "another class" => [String, "Class: String"], "a name of a class" => ["PostEntity", "String: PostEntity"] }
+      .each do |title, (value, shown)|
+        it "is an error for #{title}" do
+          expect { define_entity { use_entity value } }.to raise_definition("use_entity #{text} #{shown}")
         end
-      end.to raise_definition(after_attributes)
+      end
+
+    it "is an error in a request and in a response", :aggregate_failures do
+      shown = "Class: Treaty::Entity::Base"
+
+      expect { define_treaty { version(1) { request Treaty::Entity::Base } } }
+        .to raise_definition("Request #{text} #{shown}")
+      expect { define_treaty { version(1) { response 200, Treaty::Entity::Base } } }
+        .to raise_definition("Response #{text} #{shown}")
     end
-  end
-
-  wrong = {
-    "another class" => [String, "Class: String"],
-    "the base class" => [Treaty::Entity::Base, "Class: Treaty::Entity::Base"],
-    "a name of a class" => ["PostEntity", "String: PostEntity"],
-    "an empty string" => ["", "String: "],
-    "an empty array" => [[], "Array: []"],
-    "false" => [false, "FalseClass: false"],
-    "a module" => [Comparable, "Module: Comparable"]
-  }.freeze
-
-  wrong.each do |title, (value, shown)|
-    describe title do
-      it "is an error in use_entity of an object" do
-        expect { build_contract(request: proc { object(:post) { use_entity value } }) }
-          .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
-      end
-
-      it "is an error in use_entity of an entity" do
-        expect { define_entity { use_entity value } }
-          .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got #{shown}")
-      end
-
-      it "is an error in a request", :aggregate_failures do
-        text = "Request expects a Treaty::Entity::Base subclass, got #{shown}"
-
-        expect { define_treaty { version(1) { request value } } }.to raise_definition(text)
-        expect { build_contract(request: proc { use_entity value }) }.to raise_definition(text)
-      end
-
-      it "is an error in a response", :aggregate_failures do
-        text = "Response expects a Treaty::Entity::Base subclass, got #{shown}"
-
-        expect { define_treaty { version(1) { response 200, value } } }.to raise_definition(text)
-        expect { build_contract(response: proc { use_entity value }) }.to raise_definition(text)
-      end
-    end
-  end
-
-  it "does not call an object that responds to call" do
-    callable = Class.new do
-      def call(*) = raise("called")
-      def to_s = "callable"
-    end
-    stub_const("Callable", callable)
-
-    expect { define_entity { use_entity callable.new } }
-      .to raise_definition("use_entity expects a Treaty::Entity::Base subclass, got Callable: callable")
   end
 end

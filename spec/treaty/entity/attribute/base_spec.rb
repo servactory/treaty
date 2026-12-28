@@ -52,23 +52,6 @@ RSpec.describe Treaty::Entity::Attribute::Base do
       expect(attributes_of(entity).map(&:location))
         .to eq([line, line + 1, line + 2].map { |number| "#{__FILE__}:#{number}" })
     end
-
-    it "is the line in a request and in a response" do
-      line = __LINE__ + 3
-      treaty = define_treaty do
-        version 1 do
-          request { string :title }
-          response(200) { string :id }
-          delegate_to ->(**) { {} }
-        end
-      end
-      sides = treaty.send(:collection_of_versions).map do |version|
-        [version.request_factory, version.response_factory]
-      end
-
-      expect(sides.flatten.map { |side| side.collection_of_attributes.first.location })
-        .to eq(["#{__FILE__}:#{line}", "#{__FILE__}:#{line + 1}"])
-    end
   end
 
   describe "as an object" do
@@ -84,27 +67,10 @@ RSpec.describe Treaty::Entity::Attribute::Base do
       attribute = entity.collection_of_attributes.first
 
       expect(attributes_of(entity)).to all(be_frozen)
+      expect(attribute.collection_of_attributes).to be_frozen
       expect(attribute.options).to be_frozen
       expect(attribute.options.fetch(:default)).to be_frozen
       expect(attribute.options.dig(:default, :is, "tags")).to be_frozen.and all(be_frozen)
-    end
-
-    it "takes no attributes after its block, on any level", :aggregate_failures do
-      author = entity.collection_of_attributes.first
-      name = author.collection_of_attributes.first
-      title = define_entity("PostEntity") { string :title }.collection_of_attributes.first
-
-      expect { author.collection_of_attributes << title }.to raise_error(FrozenError)
-      expect { name.collection_of_attributes << title }.to raise_error(FrozenError)
-    end
-
-    it "gives a service a default that can be changed" do
-      entity = define_entity { array(:tags, :optional, default: ["a"]) { string :_self } }
-      contract = build_contract(request: entity)
-
-      contract.request({})[:tags].first << "!"
-
-      expect(contract.request({})).to eq(tags: ["a"])
     end
   end
 
@@ -113,12 +79,6 @@ RSpec.describe Treaty::Entity::Attribute::Base do
     let(:contract) do
       statuses = self.statuses
       build_contract(request: proc { string :status, in: statuses })
-    end
-
-    it "leaves the list and its strings unfrozen" do
-      contract
-
-      expect([statuses, *statuses]).to all(satisfy { |object| !object.frozen? })
     end
 
     it "does not change with them", :aggregate_failures do

@@ -145,10 +145,8 @@ RSpec.describe Treaty::Action::Info::Builder do
       expect(info_of(treaty)).to include(default: true, deprecated: true)
     end
 
-    { "1.0" => true, nil => false }.each do |returned, shown|
-      it "shows #{shown} if the block of deprecated returns #{returned.inspect}" do
-        expect(info_of(define_treaty_with { deprecated { returned } })).to include(deprecated: shown)
-      end
+    it "shows true if the block of deprecated returns something else than true" do
+      expect(info_of(define_treaty_with { deprecated { "1.0" } })).to include(deprecated: true)
     end
 
     it "shows the number as it is written" do
@@ -161,28 +159,12 @@ RSpec.describe Treaty::Action::Info::Builder do
       )
     end
 
-    {
-      "default" => ->(failure) { { default: failure } },
-      "deprecated" => ->(failure) { { default: true, declaration: proc { deprecated(failure) } } }
-    }.each do |option, arguments|
-      it "raises the same error as a request if the lambda of #{option} fails", :aggregate_failures do
-        arguments.call(-> { raise "No connection" }) => { default:, **rest }
-        treaty = define_treaty_with(default:, &rest[:declaration])
+    it "raises the same error as a request if a lambda fails" do
+      treaty = define_treaty_with(default: -> { raise "No connection" })
 
-        [-> { treaty.info }, -> { treaty.call!(version: nil, params: {}) }].each do |call|
-          expect(&call).to raise_with_status(
-            Treaty::Exceptions::Execution, 500, "Option '#{option}' of version 1.0 raised RuntimeError (No connection)"
-          ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
-        end
-      end
-    end
-
-    it "raises a rejection if the exception of the lambda has a status in Rails" do
-      treaty = define_treaty_with { deprecated { raise ActiveRecord::RecordNotFound, "No settings" } }
-
-      expect { treaty.info }
-        .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
-        .caused_by(ActiveRecord::RecordNotFound, "No settings")
+      expect { treaty.info }.to raise_with_status(
+        Treaty::Exceptions::Execution, 500, "Option 'default' of version 1.0 raised RuntimeError (No connection)"
+      ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
   end
 end

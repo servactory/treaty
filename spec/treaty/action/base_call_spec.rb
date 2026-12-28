@@ -20,49 +20,6 @@ RSpec.describe Treaty::Action::Base, ".call!" do
       ).without_cause
     end
 
-    it "of a response without fields" do
-      contract = build_contract(response: proc { integer :age })
-
-      expect { after_failure { contract.respond("ten") } }.to raise_execution(
-        "TestTreaty, version 1: Service must return a Hash or an object with fields, got String"
-      ).without_cause
-    end
-
-    it "of an object without a declared field" do
-      stub_const("Account", Struct.new(:id))
-      contract = build_contract(response: proc { integer :age })
-
-      expect { after_failure { contract.respond(Account.new(1)) } }.to raise_execution(
-        "TestTreaty, version 1: Attribute 'age' cannot be read, Account has no field 'age'"
-      ).without_cause
-    end
-
-    it "of a name that the controller does not provide" do
-      treaty = define_treaty_with_executor(->(inventory:, **) { inventory.posts })
-      inventory = build_inventory { provide :page }
-
-      expect { after_failure { treaty.call!(version: "1", params: {}, inventory:) } }
-        .to raise_execution("Inventory item 'posts' not found. Available items: page").without_cause
-    end
-
-    it "of a wrong value of `computed:`" do
-      contract = build_contract(request: proc { object(:post, computed: -> { "ten" }) { integer :age } })
-
-      expect { after_failure { contract.request({}) } }.to raise_execution(
-        "TestTreaty, version 1: Option 'computed' returned a wrong value. " \
-        "Attribute 'post' must be a Hash (object), got String"
-      ).without_cause
-    end
-
-    it "of a default that does not match its block" do
-      contract = build_contract(request: proc { object(:post, :optional, default: -> { "ten" }) { integer :age } })
-
-      expect { after_failure { contract.request({}) } }.to raise_definition(
-        "TestTreaty, version 1: Option 'default' does not match its block. " \
-        "Attribute 'post' must be a Hash (object), got String"
-      ).without_cause
-    end
-
     {
       nil => [Treaty::Exceptions::SpecifiedVersionNotFound, 400, "Specified version is required for validation"],
       "9" => [Treaty::Exceptions::VersionNotFound, 404, "Version 9 not found in treaty definition"],

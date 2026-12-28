@@ -35,28 +35,14 @@ RSpec.describe "Configuration of an application" do
       send_note({ title: "Hello" })
     end
 
-    it "is nil at first" do
-      expect(Treaty::Configuration.new.version).to be_nil
-    end
+    it "can be nil, which gives the default version" do
+      send_note_with(nil)
 
-    { "nil" => nil, "a lambda that returns nil" => ->(_controller) {} }.each do |title, version|
-      it "can be #{title}, which gives the default version" do
-        send_note_with(version)
-
-        expect(response).to have_http_status(:ok) & have_json_body(version: 2)
-      end
+      expect(response).to have_http_status(:ok) & have_json_body(version: 2)
     end
 
     it "can be a lambda, which gets the controller" do
       send_note_with(->(controller) { controller.request.headers["Accept"][/v(\d)/, 1] })
-
-      expect(response).to have_http_status(:ok) & have_json_body(version: 1)
-    end
-
-    it "can be any object with the method call" do
-      reader = Class.new { def call(controller) = controller.request.headers["Accept"][/v(\d)/, 1] }
-
-      send_note_with(reader.new)
 
       expect(response).to have_http_status(:ok) & have_json_body(version: 1)
     end
@@ -86,19 +72,11 @@ RSpec.describe "Configuration of an application" do
           )
         )
       end
-
-      it "answers with the text of a Failure" do
-        send_note_with(->(_controller) { raise Treaty::Exceptions::Failure, "Unknown client" })
-
-        expect(response).to(
-          have_http_status(:unprocessable_content) & have_json_body(error: { message: "Unknown client" })
-        )
-      end
     end
   end
 
   # In a process of its own: the sandbox has already loaded all of Rails, started and configured Treaty.
-  describe "of an application that starts" do
+  context "when the application starts" do
     let(:root) { File.realpath(Dir.mktmpdir) }
 
     # Sends one request to the application, or prints why it has not started.

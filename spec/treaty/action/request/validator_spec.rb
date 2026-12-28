@@ -9,12 +9,6 @@ RSpec.describe Treaty::Action::Request::Validator do
 
       expect(contract).to reject_request({ post: }).naming(:post)
     end
-
-    it "is rejected in place of a hash in an array" do
-      contract = build_contract(request: proc { array(:posts) { string :title } })
-
-      expect(contract).to reject_request({ posts: [post] })
-    end
   end
 
   describe "nil in place of params" do

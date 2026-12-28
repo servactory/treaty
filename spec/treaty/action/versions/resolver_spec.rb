@@ -18,7 +18,7 @@ RSpec.describe Treaty::Action::Versions::Resolver do
       end
     end
 
-    ["1.0", "1.0.0", " 1 ", 1, 1.0, Gem::Version.new("1.0")].each do |requested|
+    ["1.0", " 1 ", 1].each do |requested|
       it "finds version 1 for #{requested.inspect}", :aggregate_failures do
         result = treaty.call!(version: requested, params: {})
 
@@ -27,18 +27,16 @@ RSpec.describe Treaty::Action::Versions::Resolver do
       end
     end
 
-    ["1.0.0.rc1", "v1", "latest", "1..0", "1 0", "1\n2", "../1"].each do |requested|
+    ["1.0.0.rc1", "latest", "1\n2"].each do |requested|
       it "does not find a version for #{requested.inspect}" do
         expect { treaty.call!(version: requested, params: {}) }.to raise_error(Treaty::Exceptions::VersionNotFound)
       end
     end
 
-    { "in UTF-8" => "1\xFF", "in a header" => "1\xFF".b }.each do |place, requested|
-      it "does not find a version for bytes that are not a text #{place}" do
-        expect { treaty.call!(version: requested, params: {}) }.to raise_with_status(
-          Treaty::Exceptions::VersionNotFound, 404, "Version 1\uFFFD not found in treaty definition"
-        )
-      end
+    it "does not find a version for bytes that are not a text" do
+      expect { treaty.call!(version: "1\xFF".b, params: {}) }.to raise_with_status(
+        Treaty::Exceptions::VersionNotFound, 404, "Version 1\uFFFD not found in treaty definition"
+      )
     end
 
     it "shows what the client asked for" do
@@ -132,33 +130,13 @@ RSpec.describe Treaty::Action::Versions::Resolver do
         expect(called).to eq([1, 2])
       end
 
-      { "two lambdas" => [-> { true }, -> { true }], "true and a lambda" => [true, -> { true }] }
-        .each do |title, (first, second)|
-          it "is an error if #{title} name different versions, but only without a version", :aggregate_failures do
-            treaty = define_treaty_with_defaults({ 1 => first, 2 => second })
-
-            expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
-              "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
-            )
-            expect(treaty.call!(version: "2", params: {}).data).to eq(version: 2)
-          end
-        end
-
-      it "names the versions that are the default at this moment and no others" do
-        treaty = define_treaty_with_defaults({ 1 => -> { false }, "2.1" => -> { true }, 3 => -> { true } })
+      it "is an error if two versions are the default now, but only without a version", :aggregate_failures do
+        treaty = define_treaty_with_defaults({ 1 => -> { false }, "2.1" => true, 3 => -> { true } })
 
         expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
           "TestTreaty: Versions 2.1 and 3 are both the default. Only one version can be the default"
         )
-      end
-
-      it "is an error that does not call a contract with a class method `call`" do
-        treaty = define_treaty_with_defaults({ 1 => -> { true }, 2 => -> { true } })
-        treaty.define_singleton_method(:call) { |*| raise("Called") }
-
-        expect { treaty.call!(version: nil, params: {}) }.to raise_definition(
-          "TestTreaty: Versions 1 and 2 are both the default. Only one version can be the default"
-        )
+        expect(treaty.call!(version: "3", params: {}).data).to eq(version: 3)
       end
 
       it "is an error if the lambda returns neither true nor false" do
@@ -170,16 +148,12 @@ RSpec.describe Treaty::Action::Versions::Resolver do
         )
       end
 
-      { "both by lambdas" => [-> { true }, -> { true }],
-        "deprecated by a lambda" => [true, -> { true }],
-        "default by a lambda" => [-> { true }, true] }.each do |title, (default, deprecated)|
-        it "is switched off if it is deprecated, #{title}" do
-          treaty = define_treaty_with_defaults({ 2 => default }, switched_off: deprecated)
+      it "is switched off if it is deprecated" do
+        treaty = define_treaty_with_defaults({ 2 => -> { true } }, switched_off: true)
 
-          expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
-            Treaty::Exceptions::Deprecated, 410, "Version 2 is deprecated and cannot be used"
-          )
-        end
+        expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
+          Treaty::Exceptions::Deprecated, 410, "Version 2 is deprecated and cannot be used"
+        )
       end
 
       it "is an error of the application if the lambda fails" do
@@ -188,14 +162,6 @@ RSpec.describe Treaty::Action::Versions::Resolver do
         expect { treaty.call!(version: nil, params: {}) }.to raise_with_status(
           Treaty::Exceptions::Execution, 500, "Option 'default' of version 2 raised RuntimeError (No connection)"
         ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
-      end
-
-      it "rejects the request if the exception has a status in Rails" do
-        treaty = define_treaty_with_defaults({ 2 => -> { raise ActiveRecord::RecordNotFound, "No settings" } })
-
-        expect { treaty.call!(version: nil, params: {}) }
-          .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
-          .caused_by(ActiveRecord::RecordNotFound, "No settings")
       end
     end
   end

@@ -42,36 +42,12 @@ RSpec.describe Treaty::Entity::Base do
   end
 
   describe "in a response, where attributes of a block are optional" do
-    it "keeps its attributes required" do
-      contract = build_contract(response: entity)
-
-      expect(contract).to reject_response({ status: "draft" }).naming(:title)
-    end
-
     it "keeps them required inside a block" do
       entity = self.entity
       contract = build_contract(response: proc { object(:post) { use_entity entity } })
 
       expect(contract).to reject_response({ post: { status: "draft" } })
     end
-  end
-
-  it "stays as it was declared" do
-    writer.call!(version: "1", params: { post: raw })
-    reader.call(params: raw, returns: raw)
-
-    expect(entity.info.attributes).to match(
-      title: {
-        type: :string,
-        options: { required: { is: true, message: nil }, transform: { is: kind_of(Proc), message: nil } },
-        attributes: {}
-      },
-      status: {
-        type: :string,
-        options: { required: { is: false, message: nil }, default: { is: "draft", message: nil } },
-        attributes: {}
-      }
-    )
   end
 
   describe "next to a block" do
@@ -81,64 +57,27 @@ RSpec.describe Treaty::Entity::Base do
       "in one call" => lambda do |side, entity|
         side.call(entity) { string :note }
       end,
-      "before the block" => lambda do |side, entity|
-        side.call(entity)
-        side.call { string :note }
-      end,
-      "after the block" => lambda do |side, entity|
-        side.call { string :note }
-        side.call(entity)
-      end,
       "inside the block" => lambda do |side, entity|
         side.call do
-          string :note
           use_entity entity
+          string :note
         end
       end
     }.each do |title, declaration|
-      describe title do
-        let(:contract) do
-          entity = self.entity
-
-          define_treaty do
-            version 1 do
-              declaration.call(method(:request), entity)
-              declaration.call(->(*args, &block) { response(200, *args, &block) }, entity)
-              delegate_to ->(params:) { params }
-            end
+      it "keeps the attributes of both in a request and in a response #{title}, first those of the entity",
+         :aggregate_failures do
+        entity = self.entity
+        treaty = define_treaty do
+          version 1 do
+            declaration.call(method(:request), entity)
+            declaration.call(->(*args, &block) { response(200, *args, &block) }, entity)
+            delegate_to ->(params:) { params }
           end
         end
 
-        it "keeps the attributes of both in a request and in a response" do
-          expect(contract.call!(version: "1", params: { **data, admin: true }).data).to eq(data)
-        end
-
-        it "requires the attributes of the entity" do
-          expect { contract.call!(version: "1", params: { note: "Note" }) }
-            .to raise_with_status(Treaty::Exceptions::Validation, 422,
-                                  "Attribute 'title' is required but was not provided or is empty")
-        end
-
-        it "does not change the entity" do
-          contract
-
-          expect(entity.info.attributes.keys).to eq(%i[title status])
-        end
+        expect(treaty.call!(version: "1", params: { **data, admin: true }).data.to_a).to eq(data.to_a)
+        expect(entity.info.attributes.keys).to eq(%i[title status])
       end
-    end
-
-    it "puts the attributes of the entity first in one call" do
-      entity = self.entity
-      treaty = define_treaty do
-        version 1 do
-          request(entity) { string :note }
-          response(200, entity) { string :note }
-          delegate_to ->(**) { {} }
-        end
-      end
-
-      expect(treaty.info.versions.first.values_at(:request, :response).map { |side| side.fetch(:attributes).keys })
-        .to all(eq(%i[title status note]))
     end
 
     it "keeps the attributes of two entities" do

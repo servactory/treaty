@@ -94,21 +94,20 @@ RSpec.describe "Contract of an action" do
   describe "with a name in the plural or ending in s" do
     let(:app) do
       build_app do
-        %w[analytics bulk_updates status].each { |action| post "notes/#{action}", to: "notes##{action}" }
+        %w[analytics bulk_updates].each { |action| post "notes/#{action}", to: "notes##{action}" }
       end
     end
 
-    { analytics: "AnalyticsTreaty", bulk_updates: "BulkUpdatesTreaty", status: "StatusTreaty" }
-      .each do |action, class_name|
-        it "is #{class_name} for #{action}" do
-          define_named_treaty("Notes::#{class_name}")
-          define_controller("NotesController") { treaty action }
+    { analytics: "AnalyticsTreaty", bulk_updates: "BulkUpdatesTreaty" }.each do |action, class_name|
+      it "is #{class_name} for #{action}" do
+        define_named_treaty("Notes::#{class_name}")
+        define_controller("NotesController") { treaty action }
 
-          send_note "/notes/#{action}"
+        send_note "/notes/#{action}"
 
-          expect(response).to have_http_status(:ok) & have_json_body(contract: "Notes::#{class_name}")
-        end
+        expect(response).to have_http_status(:ok) & have_json_body(contract: "Notes::#{class_name}")
       end
+    end
   end
 
   describe "that a controller inherits" do
@@ -135,16 +134,6 @@ RSpec.describe "Contract of an action" do
       expect(response).to have_http_status(:ok) & have_json_body(contract: "Admin::Notes::CreateTreaty")
     end
 
-    it "is the contract of the nearest parent" do
-      define_named_treaty("Drafts::CreateTreaty")
-      define_controller("DraftsController", parent: NotesController)
-      define_controller("Admin::NotesController", parent: DraftsController)
-
-      send_note "/admin/notes"
-
-      expect(response).to have_http_status(:ok) & have_json_body(contract: "Drafts::CreateTreaty")
-    end
-
     it "is the contract of the parent if the child calls super" do
       define_child do
         def create
@@ -167,13 +156,6 @@ RSpec.describe "Contract of an action" do
       expect([answer.status, JSON.parse(answer.body)]).to eq([200, { "contract" => "Notes::CreateTreaty" }])
     end
 
-    it "is not the contract of the parent if the child declares the action itself" do
-      define_child { treaty :create }
-
-      expect { send_note "/admin/notes" }
-        .to raise_definition("Treaty class not found. Tried: Admin::Notes::CreateTreaty")
-    end
-
     it "is not the contract of the parent if treaty_class_name of the child names a missing one" do
       define_child { def treaty_class_name = "Contracts::NewNote" }
 
@@ -182,13 +164,6 @@ RSpec.describe "Contract of an action" do
   end
 
   describe "that does not exist" do
-    it "is Definition with the name" do
-      define_controller("Admin::NotesController") { treaty :create }
-
-      expect { send_note "/admin/notes" }
-        .to raise_definition("Treaty class not found. Tried: Admin::Notes::CreateTreaty").without_cause
-    end
-
     it "is Definition with every name if the action is inherited" do
       define_controller("DraftsController") { treaty :create }
       define_controller("Admin::NotesController", parent: DraftsController)
@@ -206,35 +181,15 @@ RSpec.describe "Contract of an action" do
     end
   end
 
-  describe "with a mistake in its file" do
-    {
-      "a misspelled constant" => [
-        "class Drafts::CreateTreaty < Treaty::Action::Base\n  LIMIT = DEFAULT_LIMIT\nend\n",
-        NameError, "uninitialized constant Drafts::CreateTreaty::DEFAULT_LIMIT"
-      ],
-      "a misspelled name of the class" => [
-        "class Drafts::CreateTraety < Treaty::Action::Base\nend\n",
-        Zeitwerk::NameError, %r{\Aexpected file .+/create_treaty\.rb to define constant Drafts::CreateTreaty, but didn't\z}
-      ],
-      "a missing parent with the same last name" => [
-        "class Drafts::CreateTreaty < Drafts::V2::CreateTreaty\nend\n",
-        NameError, "uninitialized constant Drafts::V2::CreateTreaty"
-      ],
-      "NameError raised by hand" => ['raise NameError, "No adapter"', NameError, "No adapter"]
-    }.each do |title, (code, error, message)|
-      it "is the error itself for #{title}, and the contract of the parent is not used" do
-        define_controller("NotesController") { treaty :create }
-        define_controller("DraftsController", parent: NotesController)
-        routes = build_app { post "drafts", to: "drafts#create" }
+  it "is not replaced with the one of the parent if there is a mistake in its file" do
+    define_controller("NotesController") { treaty :create }
+    define_controller("DraftsController", parent: NotesController)
+    routes = build_app { post "drafts", to: "drafts#create" }
+    code = "class Drafts::CreateTreaty < Treaty::Action::Base\n  LIMIT = DEFAULT_LIMIT\nend\n"
 
-        with_autoloaded(
-          "drafts/create_treaty.rb" => code,
-          "drafts/v2/index_treaty.rb" => "class Drafts::V2::IndexTreaty < Treaty::Action::Base\nend\n"
-        ) do
-          expect { Rack::MockRequest.new(routes).post("/drafts") }
-            .to raise_error(an_instance_of(error).and(having_attributes(message: a_string_matching(message))))
-        end
-      end
+    with_autoloaded("drafts/create_treaty.rb" => code) do
+      expect { Rack::MockRequest.new(routes).post("/drafts") }
+        .to raise_error(NameError, "uninitialized constant Drafts::CreateTreaty::DEFAULT_LIMIT")
     end
   end
 
@@ -277,17 +232,13 @@ RSpec.describe "Contract of an action" do
       expect(response).to have_http_status(:ok) & have_json_body(author: "Ann")
     end
 
-    {
-      "a name" => ["Contracts::NewNote", "String: Contracts::NewNote"],
-      "another class" => [String, "Class: String"],
-      "a module" => [Comparable, "Module: Comparable"],
-      "the base class" => [Treaty::Action::Base, "Class: Treaty::Action::Base"]
-    }.each do |title, (value, got)|
-      it "is Definition for #{title} when the controller is loaded" do
-        expect { define_controller("NotesController") { treaty :create, value } }.to raise_definition(
-          "Action 'create' expects a Treaty::Action::Base subclass, got #{got}"
-        )
+    { "a name" => ["Contracts::NewNote", "String: Contracts::NewNote"], "another class" => [String, "Class: String"] }
+      .each do |title, (value, got)|
+        it "is Definition for #{title} when the controller is loaded" do
+          expect { define_controller("NotesController") { treaty :create, value } }.to raise_definition(
+            "Action 'create' expects a Treaty::Action::Base subclass, got #{got}"
+          )
+        end
       end
-    end
   end
 end

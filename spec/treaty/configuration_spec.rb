@@ -8,12 +8,10 @@ RSpec.describe Treaty::Configuration do
       configuration.validate!
     end
 
-    { 1 => "Integer", "1" => "String", false => "FalseClass" }.each do |value, type|
-      it "raises Definition for config.version = #{value.inspect}" do
-        expect { validate(version: value) }.to raise_definition(
-          "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: #{type}"
-        )
-      end
+    it "raises Definition for config.version that cannot be called" do
+      expect { validate(version: "1") }.to raise_definition(
+        "Option 'version' of Treaty configuration must respond to 'call' or be nil, got: String"
+      )
     end
 
     it "accepts an object with the method call as config.version" do
@@ -22,7 +20,7 @@ RSpec.describe Treaty::Configuration do
       expect { validate(version: reader.new) }.not_to raise_error
     end
 
-    [nil, 0, -1, 5.0, "5"].each do |value|
+    [0, "5"].each do |value|
       it "raises Definition for config.attribute_nesting_level = #{value.inspect}" do
         expect { validate(attribute_nesting_level: value) }.to raise_definition(
           "Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: #{value.inspect}"

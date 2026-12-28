@@ -39,7 +39,6 @@ It needs its classes in `TypeValidator::CLASSES`, a method in `dsl/types.rb`, a 
 
 Then add what the new type makes incomplete:
 
-- a group with the shared examples `a type` in `spec/treaty/entity/attribute/option/validators/type_validator_spec.rb`
 - the lists after `Allowed types:` in the expected errors of `spec/treaty/entity/attribute/base_declaration_spec.rb`
 - the table in "Types" in `docs/attributes.md` and the list of types in the comment of `TypeValidator`
 

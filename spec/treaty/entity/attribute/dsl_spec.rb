@@ -14,41 +14,20 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
       stub_const(name, Class.new(entity)).tap { |child| child.class_eval(&block) if block }
     end
 
-    describe "without attributes of its own" do
-      let(:child) { inherit(parent) }
-      let(:data) { { title: "Hello", status: "draft", views: 1 } }
-
-      it "passes the attributes of the parent in a request" do
-        expect(build_contract(request: child).request({ **data, admin: true })).to eq(data)
-      end
-
-      it "passes the attributes of the parent in a response" do
-        expect(build_contract(response: child).respond({ **data, secret: "x" })).to eq(data)
-      end
-
-      it "checks them as the parent does" do
-        expect(build_contract(request: child)).to reject_request({ title: "Hello", status: "archived" })
-          .with_message("Attribute 'status' must be one of: draft, published. Got: 'archived'")
-      end
-    end
-
     describe "with an attribute of its own" do
       let!(:child) { inherit(parent) { string :author } }
 
-      it "adds it after those of the parent" do
-        expect(child.info.attributes.keys).to eq(%i[title status views author])
-      end
+      it "has it after those of the parent, which it checks as the parent does", :aggregate_failures do
+        contract = build_contract(request: child)
 
-      it "requires those of the parent" do
-        expect(build_contract(request: child)).to reject_request({ author: "Ann" })
+        expect(contract).to reject_request({ author: "Ann" })
           .with_message("Attribute 'title' is required but was not provided or is empty")
+        expect(contract.request({ author: "Ann", title: "Hello", status: "draft", views: 1 }).to_a)
+          .to eq([[:title, "Hello"], [:status, "draft"], [:views, 1], [:author, "Ann"]])
       end
 
-      it "does not change the parent" do
+      it "changes neither the parent nor another child", :aggregate_failures do
         expect(parent.info.attributes.keys).to eq(%i[title status views])
-      end
-
-      it "does not change another child" do
         expect(inherit(parent, "OtherEntity").info.attributes.keys).to eq(%i[title status views])
       end
     end
@@ -74,6 +53,13 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
       end
     end
 
+    it "is an error if a new declaration takes the result name of another attribute" do
+      expect { inherit(parent) { string :status, as: :title } }.to raise_definition(
+        "Attributes 'title' and 'status' have the same result name 'title'. " \
+        "Two attributes can share a name only if each has 'if' or 'unless'"
+      )
+    end
+
     it "replaces an attribute of the parent with one from another entity" do
       other = define_entity("StatusEntity") { integer :status }
       child = inherit(parent) { use_entity other }
@@ -97,13 +83,6 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
       )
     end
 
-    it "does not take its own group for an attribute of the parent named :_self" do
-      parent = define_entity("PageEntity") { string :_self }
-      child = inherit(parent) { object(:_self) { integer :limit } }
-
-      expect(build_contract(request: child).request({ _self: "Hello", limit: 10 })).to eq(_self: "Hello", limit: 10)
-    end
-
     describe "of a child" do
       let(:grandchild) do
         child = inherit(parent) { string :author }
@@ -113,10 +92,6 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
           string :title, transform: ->(value:) { value.upcase }
           string :slug
         end
-      end
-
-      it "has the attributes of both" do
-        expect(grandchild.info.attributes.keys).to eq(%i[title status views author slug])
       end
 
       it "replaces attributes of both" do

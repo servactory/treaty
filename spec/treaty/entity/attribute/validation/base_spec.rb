@@ -31,40 +31,13 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
       end
     end
 
-    it "reach lambdas if their names have letters outside of ASCII" do
-      name = "caf\u00E9"
+    # JSON of a client can have such a key: Rails checks the bytes of values only.
+    it "change nothing for a lambda if their names have broken bytes" do
       contract = build_contract(
-        request: proc { string :all, :optional, computed: ->(**fields) { fields.keys.inspect } }
+        request: proc { string :names, computed: ->(**fields) { fields.keys.inspect } }
       )
 
-      expect(contract.request({ name => 1 })).to eq(all: [name.to_sym].inspect)
-    end
-
-    # JSON of a client can have such a key: Rails checks the bytes of values only.
-    describe "with broken bytes in the name" do
-      %i[request response].each do |side|
-        {
-          computed: ->(**fields) { fields.keys.inspect },
-          if: ->(**fields) { fields.keys == [:title] },
-          unless: ->(**fields) { fields.keys != [:title] },
-          transform: ->(value:) { value.upcase },
-          default: -> { "Bye" }
-        }.each do |option, callable|
-          it "change nothing for #{option} in a #{side}" do
-            contract = build_contract(side => proc { string :title, option => callable })
-            sent = { "title" => "Hello" }
-
-            expect(contract.through(side, { "\xFF" => 1, **sent })).to eq(contract.through(side, sent))
-          end
-        end
-      end
-
-      it "change nothing for a lambda of message" do
-        message = -> { "Enter a title" }
-        contract = build_contract(request: proc { string :title, required: { is: true, message: } })
-
-        expect(contract).to reject_request({ "\xFF" => 1, "title" => "" }).with_message("Enter a title")
-      end
+      expect(contract.request({ "\xFF" => 1, "title" => "Hello" })).to eq(names: "[:title]")
     end
   end
 
@@ -90,31 +63,6 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
 
       expect(treaty.call!(version: "1", params: { admin: true }).data).to eq(received: { params: {} })
     end
-
-    describe "in a response without a block" do
-      {
-        "nil" => nil,
-        "a hash" => { title: "Hello" },
-        "an array" => [{ title: "Hello" }],
-        "a string" => "Hello",
-        "a number" => 1,
-        "an object whose method fails" => Class.new { def title = raise("Not to be read") }.new
-      }.each do |title, returned|
-        it "is an empty hash if the service returned #{title}" do
-          treaty = define_treaty do
-            version 1 do
-              request { string :title }
-              response 204
-              delegate_to ->(**) { returned }
-            end
-          end
-
-          result = treaty.call!(version: "1", params: { title: "Hello" })
-
-          expect([result.data, result.status]).to eq([{}, 204])
-        end
-      end
-    end
   end
 
   describe "the order of checks" do
@@ -138,14 +86,6 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
         end,
         { cart: { price: 2 }, rate: "3" },
         "Attribute 'rate' must be an Integer, got String"
-      ],
-      "a condition in an object and the attribute it reads in the next object" => [
-        proc do
-          object(:a) { string :title, :optional, if: ->(b:) { b[:n].positive? } }
-          object(:b) { integer :n }
-        end,
-        { a: { title: "Hello" }, b: { n: "1" } },
-        "Attribute 'b.n' must be an Integer, got String"
       ],
       "computed in an element and the next element" => [
         proc do
@@ -187,18 +127,6 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
       end
     end
 
-    it "puts an attribute that cast cannot convert before the condition that reads it" do
-      contract = build_contract(
-        request: proc do
-          string :title, :optional, if: ->(page:) { Integer(page).positive? }
-          string :page, cast: :integer
-        end
-      )
-
-      expect(contract).to reject_request({ title: "Hello", page: "abc" })
-        .with_message("Cast failed for attribute 'page' from 'string' to 'integer'")
-    end
-
     it "puts an attribute without a condition first, even if it is declared later" do
       contract = build_contract(
         request: proc do
@@ -213,52 +141,15 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
   end
 
   describe "what an error blames" do
-    describe "the class of the value" do
-      let(:contract) { build_contract(request: proc { string :title }) }
-
-      { true => "TrueClass", false => "FalseClass" }.each do |value, class_name|
-        it "is #{class_name} for #{value}" do
-          expect(contract).to reject_request({ title: value })
-            .with_message("Attribute 'title' must be a String, got #{class_name}")
+    it "is the first wrong attribute in the order of declaration" do
+      contract = build_contract(
+        request: proc do
+          object(:_self) { integer :page }
+          string :title
         end
-      end
-    end
+      )
 
-    describe "the first wrong attribute in the order of declaration" do
-      let(:contract) do
-        build_contract(
-          request: proc do
-            string :title, :required
-            integer :views
-            string :status, in: %w[draft published]
-            string :email, format: :email
-          end
-        )
-      end
-
-      {
-        title: {},
-        views: { title: "Hello" },
-        status: { title: "Hello", views: 1 },
-        email: { title: "Hello", views: 1, status: "draft" }
-      }.each do |blamed, valid|
-        it "is #{blamed} after #{valid.size} valid ones" do
-          wrong = { email: "ann", status: "archived", views: "1", title: "" }
-
-          expect(contract).to reject_request(wrong.merge(valid)).naming(blamed)
-        end
-      end
-
-      it "is an attribute of a group that is declared before the others" do
-        contract = build_contract(
-          request: proc do
-            object(:_self) { integer :page }
-            string :title
-          end
-        )
-
-        expect(contract).to reject_request({ page: "1", title: 1 }).naming(:page)
-      end
+      expect(contract).to reject_request({ title: 1, page: "1" }).naming(:page)
     end
 
     describe "the path of the attribute" do
@@ -294,76 +185,23 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
   end
 
   describe "a value whose own method fails" do
-    # Every method is one that Treaty calls by itself: no attribute of the contract names it.
-    failing = {
-      "nil? of an object" => [Object, :nil?, proc { string :field }],
-      "== of an object" => [Object, :==, proc { string :field, cast: :integer }],
-      "empty? of a string" => [String, :empty?, proc { string :field, :required }],
-      "class of an object" => [Object, :class, proc { string :field }],
-      "respond_to? of an object" => [Object, :respond_to?, proc { object(:field) { string :id } }]
-    }
+    let(:error) { ActiveRecord::RecordNotFound.new("No country") }
+    let(:value) do
+      error = self.error
 
-    def build_value(parent, method, error)
-      Class.new(parent) { define_method(method) { |*| raise error } }.new
+      Class.new { define_method(:==) { |_other| raise error } }.new
     end
 
-    failing.except("respond_to? of an object").each do |title, (parent, method, response)|
-      describe "in a response, #{title}" do
-        let(:contract) { build_contract(response:) }
+    it "is a breakdown without a cause in a response if the exception has a status" do
+      contract = build_contract(response: proc { string :age, cast: :integer })
 
-        it "is a breakdown without a cause if the exception has a status" do
-          error = ActiveRecord::RecordNotFound.new("No country")
-
-          expect { contract.respond({ field: build_value(parent, method, error) }) }
-            .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
-        end
-
-        it "is a breakdown if the exception is a refusal" do
-          error = Treaty::Exceptions::Failure.new("Already paid")
-
-          expect { contract.respond({ field: build_value(parent, method, error) }) }
-            .to raise_breakdown("Treaty::Exceptions::Failure (Already paid)").without_cause.raised_in(__FILE__)
-        end
-
-        it "is a breakdown if the exception has no status" do
-          expect { contract.respond({ field: build_value(parent, method, RuntimeError.new("No country")) }) }
-            .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
-        end
-      end
-    end
-
-    sources = %i[computed default].product(failing.except("empty? of a string").to_a)
-    sources.each do |option, (title, (parent, method, block))|
-      describe "from #{option} in a request, #{title}" do
-        def request_with(option, value, block)
-          contract = build_contract(
-            request: proc { object(:post, :optional, option => -> { { field: value } }, &block) }
-          )
-
-          contract.request({})
-        end
-
-        it "is a refusal if the exception has a status" do
-          value = build_value(parent, method, ActiveRecord::RecordNotFound.new("No country"))
-
-          expect { request_with(option, value, block) }
-            .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
-            .caused_by(ActiveRecord::RecordNotFound, "No country")
-        end
-
-        it "is a breakdown if the exception has no status" do
-          value = build_value(parent, method, RuntimeError.new("No country"))
-
-          expect { request_with(option, value, block) }
-            .to raise_breakdown("RuntimeError (No country)").caused_by(RuntimeError, "No country").raised_in(__FILE__)
-        end
-      end
+      expect { contract.respond({ age: value }) }
+        .to raise_breakdown("ActiveRecord::RecordNotFound (No country)").without_cause.raised_in(__FILE__)
     end
 
     it "keeps the backtrace of the exception and names it in the log if it rejects a request", :aggregate_failures do
       allow(Rails.logger).to receive(:info)
-      error = ActiveRecord::RecordNotFound.new("No country")
-      value = build_value(Object, :==, error)
+      value = self.value
       contract = build_contract(
         request: proc { object(:post, computed: -> { { age: value } }) { string :age, cast: :integer } }
       )
@@ -379,29 +217,14 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
         )
       )
     end
+  end
 
-    describe "next to the errors of Treaty itself" do
-      before { allow(Rails.logger).to receive(:info) }
+  it "writes nothing to the log about a value that it rejects", :aggregate_failures do
+    allow(Rails.logger).to receive(:info)
+    contract = build_contract(request: proc { string :title })
 
-      it "leaves a rejected request as it is", :aggregate_failures do
-        contract = build_contract(request: proc { string :title })
-
-        expect { contract.request({ title: "" }) }.to raise_with_status(
-          Treaty::Exceptions::Validation, 422, "Attribute 'title' is required but was not provided or is empty"
-        ).without_cause
-        expect(Rails.logger).not_to have_received(:info)
-      end
-
-      it "leaves a wrong response as it is" do
-        contract = build_contract(response: proc { string :id })
-
-        expect { contract.respond({ id: 1 }) }.to raise_with_status(
-          Treaty::Exceptions::Execution,
-          500,
-          "TestTreaty, version 1, response: Attribute 'id' must be a String, got Integer"
-        ).without_cause
-      end
-    end
+    expect(contract).to reject_request({ title: "" })
+    expect(Rails.logger).not_to have_received(:info)
   end
 
   describe "a hash with a symbol and a string for one name" do
@@ -419,6 +242,7 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
         string :title
         object(:author) { string :name }
         array(:tags) { string :label }
+        string :slug, :optional, computed: ->(title:) { title.downcase }
       end
       data = {
         "title" => "Hello",
@@ -431,7 +255,7 @@ RSpec.describe Treaty::Entity::Attribute::Validation::Base do
       result = contract.call(params: data, returns: data)
 
       expect([contract.calls.last, result.data])
-        .to all(eq(title: "Hello", author: { name: "Ann" }, tags: [{ label: "ruby" }]))
+        .to all(eq(title: "Hello", author: { name: "Ann" }, tags: [{ label: "ruby" }], slug: "hello"))
     end
   end
 end

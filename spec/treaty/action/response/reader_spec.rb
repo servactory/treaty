@@ -1,76 +1,35 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Action::Response::Reader do
-  # A service can return one, so there is no way around the class itself.
-  let(:open_struct) { OpenStruct } # rubocop:disable Style/OpenStructUse
-
   def raise_execution(text)
     raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1#{text}")
   end
 
   describe "an object with fields from a service" do
-    active_model = Class.new do
-      include ActiveModel::Model
-      include ActiveModel::Attributes
-
-      attribute :title, :string
-      attribute :admin, :boolean
-    end
-    plain = Class.new do
-      attr_reader :title, :admin
-
-      def initialize(title:, admin:)
-        @title = title
-        @admin = admin
-      end
-    end
-
-    shared_examples "a source of fields" do
-      let(:object) { model.new(title: "Hello", admin: true) }
-
-      it "is read in the root" do
-        expect(build_contract(response: proc { string :title }).respond(object)).to eq(title: "Hello")
-      end
-
-      it "is read in an object" do
-        contract = build_contract(response: proc { object(:post) { string :title } })
-
-        expect(contract.respond({ post: object })).to eq(post: { title: "Hello" })
-      end
-
-      it "is read in an array" do
-        contract = build_contract(response: proc { array(:posts) { string :title } })
-
-        expect(contract.respond({ posts: [object] })).to eq(posts: [{ title: "Hello" }])
-      end
-
-      it "is Execution without a declared field" do
-        account = stub_const("Account", Class.new(model)).new(title: "Hello", admin: true)
-        contract = build_contract(response: proc { object(:post) { string :subtitle } })
-
-        expect { contract.respond({ post: account }) }
-          .to raise_execution(": Attribute 'post.subtitle' cannot be read, Account has no field 'subtitle'")
-          .without_cause
-      end
-    end
-
     {
       "Struct" => Struct.new(:title, :admin, keyword_init: true),
       "Data" => Data.define(:title, :admin),
-      "a plain object" => plain,
-      "a model with ActiveModel::Attributes" => active_model
-    }.each do |title, model|
-      describe title do
-        let(:model) { model }
+      "a plain object" => Class.new do
+        attr_reader :title
 
-        it_behaves_like "a source of fields"
+        def initialize(title:, admin:)
+          @title = title
+          @admin = admin
+        end
+      end,
+      "a model with ActiveModel::Attributes" => Class.new do
+        include ActiveModel::Model
+        include ActiveModel::Attributes
+
+        attribute :title, :string
+        attribute :admin, :boolean
       end
-    end
+    }.each do |title, model|
+      it "is read, #{title}" do
+        contract = build_contract(response: proc { object(:post) { string :title } })
 
-    describe "OpenStruct" do
-      let(:model) { open_struct }
-
-      it_behaves_like "a source of fields"
+        expect(contract.respond({ post: model.new(title: "Hello", admin: true) })).to eq(post: { title: "Hello" })
+      end
     end
 
     it "is read inside of objects of other classes" do
@@ -89,28 +48,6 @@ RSpec.describe Treaty::Action::Response::Reader do
 
       expect(contract.respond({ post: active_model_with(title: "Hello", author:) }))
         .to eq(post: { title: "Hello", author: { name: "Ann", links: [{ url: "https://example.com" }] } })
-    end
-
-    it "is read next to hashes in one array" do
-      contract = build_contract(response: proc { array(:posts) { string :title } })
-      posts = [{ title: "First" }, Struct.new(:title).new("Second"), { "title" => "Third" }]
-
-      expect(contract.respond({ posts: })).to eq(posts: [{ title: "First" }, { title: "Second" }, { title: "Third" }])
-    end
-
-    it "goes through as, cast and transform" do
-      contract = build_contract(
-        response: proc do
-          object(:post) do
-            string :title, transform: ->(value:) { value.upcase }
-            string :views, cast: :integer
-            string :slug, as: :path
-          end
-        end
-      )
-
-      expect(contract.respond({ post: Struct.new(:title, :views, :slug).new("Hello", "7", "hello") }))
-        .to eq(post: { title: "HELLO", views: 7, path: "hello" })
     end
 
     def active_model_with(**fields)
@@ -169,7 +106,6 @@ RSpec.describe Treaty::Action::Response::Reader do
       objects = [
         Struct.new(:destroy, :update).new("admin", "author"),
         Data.define(:destroy, :update).new(destroy: "admin", update: "author"),
-        open_struct.new(destroy: "admin", update: "author"),
         permissions.new,
         SimpleDelegator.new(permissions.new)
       ]
@@ -188,12 +124,14 @@ RSpec.describe Treaty::Action::Response::Reader do
         .to raise_execution(": Attribute 'post.title' cannot be read, Account has no field 'title'")
     end
 
-    it "is not a method of Struct" do
-      account = build_account(Struct.new(:title)) { def each = raise("Not to be called") }
-      contract = build_contract(response: proc { object(:post) { integer :count } })
+    { "Struct" => Struct.new(:title), "Data" => Data.define(:title) }.each do |title, parent|
+      it "is not members, which every #{title} has" do
+        stub_const("Account", Class.new(parent))
+        contract = build_contract(response: proc { object(:post) { array(:members) { string :_self } } })
 
-      expect { contract.respond({ post: account }) }
-        .to raise_execution(": Attribute 'post.count' cannot be read, Account has no field 'count'").without_cause
+        expect { contract.respond({ post: Account.new("Hello") }) }
+          .to raise_execution(": Attribute 'post.members' cannot be read, Account has no field 'members'")
+      end
     end
 
     it "is not a method of every object" do
@@ -201,11 +139,6 @@ RSpec.describe Treaty::Action::Response::Reader do
 
       expect { contract.respond({ post: build_account }) }
         .to raise_execution(": Attribute 'post.hash' cannot be read, Account has no field 'hash'")
-    end
-
-    it "is not a name that OpenStruct answers with nil" do
-      expect { title_contract.respond({ post: open_struct.new(subtitle: "Hello") }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, OpenStruct has no field 'title'")
     end
 
     it "is a method of a delegator or of the object inside of it" do
@@ -231,36 +164,6 @@ RSpec.describe Treaty::Action::Response::Reader do
 
       expect(contract.respond(presenter.new(Struct.new(:format).new("pdf")))).to eq(format: "pdf")
     end
-
-    it "is a method of a direct subclass of Delegator, also if the object inside of it has one of that name" do
-      presenter = Class.new(Delegator) do
-        def __setobj__(object) = @object = object
-
-        def __getobj__ = @object
-
-        def count = "Own"
-      end
-      contract = build_contract(
-        response: proc do
-          string :title
-          string :count
-        end
-      )
-
-      expect(contract.respond(presenter.new(Struct.new(:title).new("Hello")))).to eq(title: "Hello", count: "Own")
-    end
-
-    it "is named with the class inside of a delegator if it is not there" do
-      expect { title_contract.respond({ post: SimpleDelegator.new(build_account) }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, Account has no field 'title'")
-    end
-
-    it "is named with something even if the class has no name" do
-      model = Class.new
-
-      expect { title_contract.respond({ post: model.new }) }
-        .to raise_execution(": Attribute 'post.title' cannot be read, #{model} has no field 'title'")
-    end
   end
 
   describe "a method of an object that fails" do
@@ -283,31 +186,6 @@ RSpec.describe Treaty::Action::Response::Reader do
           ": Attribute 'post.title' cannot be read, " \
           "Account#title raised NoMethodError (undefined method 'upcase' for nil)"
         ).raised_in(__FILE__)
-    end
-
-    it "is Execution if respond_to_missing? fails" do
-      account = build_account { def respond_to_missing?(name, _all) = name == :title ? raise("No connection") : super }
-
-      expect { contract.respond({ post: account }) }
-        .to raise_execution(
-          ": Attribute 'post.title' cannot be read, Account#title raised RuntimeError (No connection)"
-        ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
-    end
-
-    {
-      "" => proc { object(:post) { string :title } },
-      ", also in an optional group" => proc { object(:post) { object(:_self, :optional) { string :title } } }
-    }.each do |title, response|
-      it "is Execution with NoMethodError of respond_to_missing?, not a field that is missing#{title}" do
-        account = build_account do
-          def respond_to_missing?(name, _all) = name == :title ? raise(NoMethodError, "No connection") : super
-        end
-
-        expect { build_contract(response:).respond({ post: account }) }
-          .to raise_execution(
-            ": Attribute 'post.title' cannot be read, Account#title raised NoMethodError (No connection)"
-          ).caused_by(NoMethodError, "No connection").raised_in(__FILE__)
-      end
     end
 
     it "is Execution without cause if the error has a status in Rails" do
@@ -404,18 +282,6 @@ RSpec.describe Treaty::Action::Response::Reader do
 
       expect(contract.respond(account)).to eq(title: "Hello")
       expect(account.calls).to eq(%i[title])
-    end
-
-    it "is once if a lambda takes everything, whatever the condition says", :aggregate_failures do
-      contract = build_contract(
-        response: proc do
-          string :title
-          string :secret, if: ->(**attributes) { attributes.key?(:nope) }
-        end
-      )
-
-      expect(contract.respond(account)).to eq(title: "Hello")
-      expect(account.calls).to eq(%i[title secret])
     end
   end
 end

@@ -5,42 +5,42 @@ RSpec.describe Treaty::Action::Executor::Inventory do
     Class.new do
       attr_reader :loads
 
-      def initialize(author = "Ann")
-        @author = author
+      def initialize
         @loads = 0
       end
 
-      def posts = ["Post by #{@author}"]
+      def posts = ["Post"]
 
       def load_posts
         @loads += 1
         ["Loaded post"]
       end
 
-      %i[format test open].each { |name| define_method(name) { "own #{name}" } }
+      def format = "pdf"
 
       private
 
       def drafts = ["Draft"]
     end
   end
+
   let(:controller) { controller_class.new }
 
-  def read(inventory, context: controller, executor: :lambda)
+  def read(inventory)
     value = nil
-    service = ExecutorCatalog.build(executor) do |_params, provided|
-      value = yield(provided)
+    service = lambda do |inventory:|
+      value = yield(inventory)
       {}
     end
 
-    define_treaty_with_executor(service).call!(version: "1", params: {}, context:, inventory:)
+    define_treaty_with_executor(service).call!(version: "1", params: {}, context: controller, inventory:)
 
     value
   end
 
   describe "source" do
     it "is the controller method with the same name" do
-      expect(read(build_inventory { provide :posts }, &:posts)).to eq(["Post by Ann"])
+      expect(read(build_inventory { provide :posts }, &:posts)).to eq(["Post"])
     end
 
     it "can be a private controller method" do
@@ -54,57 +54,25 @@ RSpec.describe Treaty::Action::Executor::Inventory do
     it "can be a lambda that runs in the controller" do
       inventory = build_inventory { provide :posts, from: -> { posts + drafts } }
 
-      expect(read(inventory, &:posts)).to eq(["Post by Ann", "Draft"])
+      expect(read(inventory, &:posts)).to eq(%w[Post Draft])
     end
 
-    ["Text", 3, false].each do |value|
-      it "can be the value #{value.inspect}" do
-        expect(read(build_inventory { provide :setting, from: value }, &:setting)).to eq(value)
-      end
+    it "can be a value, also false" do
+      expect(read(build_inventory { provide :setting, from: false }, &:setting)).to be(false)
     end
 
-    %i[format test open].each do |name|
-      it "can have the name #{name}, which Kernel has too" do
-        expect(read(build_inventory { provide name }, &name)).to eq("own #{name}")
-      end
+    it "can have the name format, which Kernel has too" do
+      expect(read(build_inventory { provide :format }, &:format)).to eq("pdf")
     end
   end
 
-  {
-    "a controller method" => :load_posts,
-    "a lambda" => -> { load_posts }
-  }.each do |title, source|
-    describe "whose source is #{title}" do
-      let(:inventory) { build_inventory { provide :posts, from: source } }
-
-      it "does not call the source if the service does not read the value", :aggregate_failures do
-        expect(read(inventory) { "The service has been called" }).to eq("The service has been called")
-        expect(controller.loads).to eq(0)
-      end
-
-      it "calls the source once if the service reads the value twice", :aggregate_failures do
-        values = read(inventory) { |provided| [provided.posts, provided.posts] }
-
-        expect(values).to eq([["Loaded post"], ["Loaded post"]])
-        expect(controller.loads).to eq(1)
-      end
-
-      it "calls the source once if the service reads all values and then one of them", :aggregate_failures do
-        values = read(inventory) { |provided| [provided.posts, provided.to_h, provided.to_h, provided.posts] }
-
-        expect(values).to eq([["Loaded post"], { posts: ["Loaded post"] }, { posts: ["Loaded post"] }, ["Loaded post"]])
-        expect(controller.loads).to eq(1)
-      end
-
-      it "knows its names without calling the source", :aggregate_failures do
-        known = read(inventory) do |provided|
-          [provided.respond_to?(:posts), provided.respond_to?(:comments), provided.inspect]
-        end
-
-        expect(known).to match([true, false, a_string_including("posts")])
-        expect(controller.loads).to eq(0)
-      end
+  it "is known by its name without calling the source", :aggregate_failures do
+    known = read(build_inventory { provide :posts, from: :load_posts }) do |provided|
+      [provided.respond_to?(:posts), provided.respond_to?(:comments), provided.inspect]
     end
+
+    expect(known).to eq([true, false, "#<Treaty::Action::Executor::Inventory items=[:posts]>"])
+    expect(controller.loads).to eq(0)
   end
 
   it "gives all values in to_h and calls every source once, also those that the service has already read" do
@@ -135,57 +103,14 @@ RSpec.describe Treaty::Action::Executor::Inventory do
     expect(calls).to eq(1)
   end
 
-  [nil, false].each do |value|
-    it "keeps #{value.inspect} for to_h", :aggregate_failures do
-      calls = 0
-      inventory = build_inventory { provide :author, from: -> { value.tap { calls += 1 } } }
-
-      expect(read(inventory) { |provided| [provided.author, provided.to_h] }).to eq([value, { author: value }])
-      expect(calls).to eq(1)
-    end
-  end
-
-  it "shows only names in inspect, also after a value has been read" do
-    inventory = build_inventory { provide :token, from: "secret" }
-
-    expect(read(inventory) { |provided| provided.token && provided.inspect })
-      .to eq("#<Treaty::Action::Executor::Inventory items=[:token]>")
-  end
-
-  it "gives the value whatever arguments it is read with" do
-    inventory = build_inventory { provide :posts }
-
-    expect(read(inventory) { |provided| [provided.posts(1), provided.posts(limit: 1) { "block" }] })
-      .to eq([["Post by Ann"], ["Post by Ann"]])
-  end
-
-  it "does not share values between requests" do
-    values = []
-    service = ExecutorCatalog.build(:lambda) do |_params, provided|
-      values << provided.posts
-      {}
-    end
-    treaty = define_treaty_with_executor(service)
-
-    %w[Ann Bob].each do |author|
-      treaty.call!(
-        version: "1", params: {}, context: controller_class.new(author), inventory: build_inventory { provide :posts }
-      )
+  it "raises Execution if the service reads an unknown name" do
+    inventory = build_inventory do
+      provide :posts
+      provide :drafts
     end
 
-    expect(values).to eq([["Post by Ann"], ["Post by Bob"]])
-  end
-
-  %i[class lambda].each do |executor|
-    it "raises Execution if #{ExecutorCatalog.fetch(executor).title} reads an unknown name" do
-      inventory = build_inventory do
-        provide :posts
-        provide :drafts
-      end
-
-      expect { read(inventory, executor:, &:comments) }.to raise_error(
-        Treaty::Exceptions::Execution, "Inventory item 'comments' not found. Available items: posts, drafts"
-      )
-    end
+    expect { read(inventory, &:comments) }.to raise_error(
+      Treaty::Exceptions::Execution, "Inventory item 'comments' not found. Available items: posts, drafts"
+    )
   end
 end

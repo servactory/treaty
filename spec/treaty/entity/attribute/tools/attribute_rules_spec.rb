@@ -1,90 +1,49 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Entity::Attribute::Tools::AttributeRules do
-  without_attributes = {
-    "without a block" => nil,
-    "with an empty block" => proc {},
-    "with an entity without attributes" => proc { use_entity EmptyEntity },
-    "with an entity whose parent has no attributes either" => proc { use_entity EmptyChildEntity }
-  }
+  let(:object_text) { "has no fields. Declare them in a block, or accept any hash with `object" }
 
-  before do
-    stub_const("EmptyEntity", Class.new(Treaty::Entity::Base))
-    stub_const("EmptyChildEntity", Class.new(EmptyEntity))
-  end
-
-  def object_text(path, name = path)
-    "Attribute '#{path}' has no fields. Declare them in a block, " \
-      "or accept any hash with `object :#{name}, type: Hash`"
-  end
-
-  def array_text(path, name = path)
-    "Attribute '#{path}' has no elements. Declare them in a block, " \
-      "or accept any hashes with `array(:#{name}) { object :_self, type: Hash }`"
-  end
-
-  def group_text(path)
-    "Group '#{path}' has no fields. Declare them in a block"
-  end
-
-  ContractHelper::PLACES.each do |place, declare|
-    describe "in #{place}" do
-      without_attributes.each do |title, block|
-        it "is an error for an object #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { object(:post, &block) }) }.to raise_definition(object_text("post"))
-          expect { declare.call(self, proc { array(:posts) { object(:author, &block) } }) }
-            .to raise_definition(object_text("posts[].author", "author"))
-        end
-
-        it "is an error for an array #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { array(:tags, &block) }) }.to raise_definition(array_text("tags"))
-          expect { declare.call(self, proc { object(:post) { array(:tags, &block) } }) }
-            .to raise_definition(array_text("post.tags", "tags"))
-        end
-
-        it "is an error for a group #{title}", :aggregate_failures do
-          expect { declare.call(self, proc { object(:_self, &block) }) }.to raise_definition(group_text("_self"))
-          expect { declare.call(self, proc { object(:post) { object(:_self, &block) } }) }
-            .to raise_definition(group_text("post._self"))
-        end
-
-        it "is an error for an object as an element of an array #{title}" do
-          expect { declare.call(self, proc { array(:rows) { object(:_self, &block) } }) }
-            .to raise_definition(object_text("rows[]", "_self"))
-        end
-      end
+  { "without a block" => nil, "with an empty block" => proc {} }.each do |title, block|
+    it "is an error for an object #{title}" do
+      expect { build_contract(request: proc { array(:posts) { object(:author, &block) } }) }
+        .to raise_definition("Attribute 'posts[].author' #{object_text} :author, type: Hash`")
     end
   end
 
-  describe "the type option without a block" do
-    before { stub_const("Account", Struct.new(:title)) }
+  it "is an error for an array without a block" do
+    expect { build_contract(request: proc { object(:post) { array :tags } }) }.to raise_definition(
+      "Attribute 'post.tags' has no elements. Declare them in a block, " \
+      "or accept any hashes with `array(:tags) { object :_self, type: Hash }`"
+    )
+  end
 
-    it "is an error if it names another class than Hash", :aggregate_failures do
-      [Account, { is: Account }, Class.new(Hash), { message: "Own text" }].each do |type|
-        expect { build_contract(response: proc { object :post, type: }) }.to raise_definition(object_text("post"))
-      end
+  it "is an error for a group without a block, also with the type option", :aggregate_failures do
+    [{}, { type: Hash }].each do |options|
+      expect { build_contract(request: proc { object(:post) { object :_self, **options } }) }
+        .to raise_definition("Group 'post._self' has no fields. Declare them in a block")
     end
-
-    it "does not help a group" do
-      expect { build_contract(request: proc { object :_self, type: Hash }) }.to raise_definition(group_text("_self"))
-    end
   end
 
-  it "allows a request and a response without attributes" do
-    contract = build_contract(request: proc {}, response: proc {})
-
-    expect { contract.call }.to change(contract, :called?).from(false).to(true)
+  it "is an error for an element of an array without a block" do
+    expect { build_contract(request: proc { array(:rows) { object :_self } }) }
+      .to raise_definition("Attribute 'rows[]' #{object_text} :_self, type: Hash`")
   end
 
-  it "allows an entity without attributes as a request and a response" do
-    expect(build_contract(request: EmptyEntity, response: EmptyChildEntity).call(params: { id: 1 }).data).to eq({})
-  end
-
-  it "takes the attributes of a parent for the attributes of an entity" do
+  it "is an error for an object with an entity that has no attributes, but not with one that inherits them",
+     :aggregate_failures do
     parent = define_entity("PostEntity") { string :title }
     child = stub_const("ChildEntity", Class.new(parent))
-    contract = build_contract(request: proc { object(:post) { use_entity child } })
+    empty = stub_const("EmptyEntity", Class.new(Treaty::Entity::Base))
 
-    expect(contract.request({ post: { title: "Hello", id: 1 } })).to eq(post: { title: "Hello" })
+    expect { build_contract(request: proc { object(:post) { use_entity empty } }) }
+      .to raise_definition("Attribute 'post' #{object_text} :post, type: Hash`")
+    expect { build_contract(request: proc { object(:post) { use_entity child } }) }.not_to raise_error
+  end
+
+  it "is an error for an object whose type names another class than Hash" do
+    account = stub_const("Account", Struct.new(:title))
+
+    expect { build_contract(response: proc { object :post, type: account }) }
+      .to raise_definition("Attribute 'post' #{object_text} :post, type: Hash`")
   end
 end

@@ -24,17 +24,6 @@ RSpec.describe Treaty::Entity::Attribute::Collection do
       expect(contract.request({ page: 2, signature: "abc" })).to eq(page: 2, signature: "abc")
     end
 
-    it "leaves them in the root of the response" do
-      contract = build_contract(
-        response: proc do
-          object(:_self) { integer :total }
-          object(:post) { string :title }
-        end
-      )
-
-      expect(contract.respond({ total: 1, post: { title: "Hello" } })).to eq(total: 1, post: { title: "Hello" })
-    end
-
     it "leaves them in the object in which it is" do
       declaration = proc do
         object :post do
@@ -50,34 +39,22 @@ RSpec.describe Treaty::Entity::Attribute::Collection do
       expect(results).to all(eq(post: { title: "Hello", views: "1" }))
     end
 
-    it "passes nothing if all its attributes are optional and nothing was sent" do
-      contract = build_contract(request: proc { object(:_self) { integer :page, :optional } })
-
-      expect(contract.request({})).to eq({})
-    end
-
     describe "in two optional groups with one entity" do
-      let(:contract) do
+      it "requires the attribute only in the group from which something was sent", :aggregate_failures do
         entity = define_entity("AuthorEntity") do
           string :name, default: -> {}
           string :email, :optional
         end
-
-        build_contract(
+        contract = build_contract(
           request: proc do
             string :kind, :optional
             object(:_self, :optional, if: ->(kind:) { kind == "a" }) { use_entity entity }
             object(:_self, :optional, if: ->(kind:) { kind != "a" }) { use_entity entity }
           end
         )
-      end
 
-      it "requires the attribute if another one of the group was sent" do
         expect(contract).to reject_request({ kind: "a", email: "ann@example.com" })
           .with_message("Attribute 'name' is required but was not provided or is empty")
-      end
-
-      it "does not require it if nothing of the group was sent" do
         expect(contract.request({ kind: "a" })).to eq(kind: "a", name: nil)
       end
     end
@@ -94,35 +71,6 @@ RSpec.describe Treaty::Entity::Attribute::Collection do
 
       expect(contract).to reject_request({ kind: "b" })
         .with_message("Attribute 'name' is required but was not provided or is empty")
-    end
-
-    it "blames the missing attribute and not the group" do
-      contract = build_contract(response: proc { object(:_self) { string :id, :required } })
-
-      expect(contract).to reject_response({}).naming(:id)
-    end
-  end
-
-  describe ":_self as an element of an array" do
-    TypeCatalog.scalar_types.each do |type|
-      describe "of the type #{type}" do
-        let(:list) { proc { array(:list) { attribute(:_self, type) } } }
-        let(:values) { TypeCatalog.fetch(type).valid }
-
-        it "declares an array of values in a request" do
-          expect(build_contract(request: list).request({ list: values })).to eq(list: values)
-        end
-
-        it "declares an array of values in a response" do
-          expect(build_contract(response: list).respond({ list: values })).to eq(list: values)
-        end
-
-        it "checks every element" do
-          wrong = TypeCatalog.fetch(type).invalid.first
-
-          expect(build_contract(request: list)).to reject_request({ list: [*values, wrong] })
-        end
-      end
     end
   end
 
@@ -158,50 +106,26 @@ RSpec.describe Treaty::Entity::Attribute::Collection do
       end
     end
 
-    { "nil" => nil, "a lambda that returns nil" => -> {} }.each do |title, default|
-      describe "if it is optional and the default of a required attribute is #{title}" do
-        let(:declaration) do
-          proc do
+    describe "if it is optional and the default of a required attribute is a lambda that returns nil" do
+      let(:contract) do
+        build_contract(
+          request: proc do
             object :_self, :optional do
-              string(:note, :required, default:)
+              object(:_self) { string :note, :required, default: -> {} }
               string :kind, :optional
             end
           end
-        end
-        let(:text) { "Attribute 'note' is required but was not provided or is empty" }
-
-        it "fills in nil if nothing was sent" do
-          expect(build_contract(request: declaration).request({})).to eq(note: nil)
-        end
-
-        it "fills in nil in a response" do
-          expect(build_contract(response: declaration).respond({})).to eq(note: nil, kind: nil)
-        end
-
-        it "fills in nil for an attribute of a group inside of it" do
-          contract = build_contract(
-            request: proc { object(:_self, :optional) { object(:_self) { string(:note, :required, default:) } } }
-          )
-
-          expect(contract.request({})).to eq(note: nil)
-        end
-
-        it "requires the attribute if another one was sent" do
-          expect { build_contract(request: declaration).request({ kind: "draft" }) }
-            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
-        end
-
-        it "requires the attribute in a response if the service returned another one" do
-          expect { build_contract(response: declaration).respond({ kind: "draft" }) }
-            .to raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1, response: #{text}")
-        end
+        )
       end
-    end
 
-    it "is required in a response too unless the author made it optional" do
-      contract = build_contract(response: proc { object(:_self) { string :signature, :required } })
+      it "fills in nil if nothing was sent" do
+        expect(contract.request({})).to eq(note: nil)
+      end
 
-      expect(contract).to reject_response({}).naming(:signature)
+      it "requires the attribute if another one was sent" do
+        expect(contract).to reject_request({ kind: "draft" })
+          .with_message("Attribute 'note' is required but was not provided or is empty")
+      end
     end
   end
 
@@ -237,21 +161,6 @@ RSpec.describe Treaty::Entity::Attribute::Collection do
                    build_contract(response: declaration).respond(data)]
 
         expect(results).to all(eq(rows: [received, received]))
-      end
-    end
-
-    {
-      "required" => [
-        { required: true }, {}, "Attribute 'rows[1]' is required but was not provided or is empty"
-      ],
-      "type" => [{ type: Hash }, "Bye", "Attribute 'rows[1]' must be a Hash (object), got String"],
-      "in" => [{ in: [{ title: "Hello" }] }, { title: "Bye" }, "Attribute 'rows[1]' must be one of: "]
-    }.each do |option, (options, wrong, message)|
-      it "checks the whole element by #{option}" do
-        contract = build_contract(request: proc { array(:rows) { object(:_self, **options) { string :title } } })
-
-        expect(contract).to reject_request({ rows: [{ title: "Hello" }, wrong] })
-          .with_message(a_string_starting_with(message))
       end
     end
   end

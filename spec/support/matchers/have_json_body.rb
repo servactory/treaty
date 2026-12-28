@@ -16,5 +16,3 @@ RSpec::Matchers.define :have_json_body do |expected|
     "response #{expected.inspect}"
   end
 end
-
-RSpec::Matchers.alias_matcher :include_json, :have_json_body

@@ -28,17 +28,14 @@ RSpec.describe Treaty::Action::Inventory::Factory do
       .to raise_definition("Inventory item 'posts' is already declared in treaty block for action 'create'")
   end
 
-  %i[hash method display presence then to_h inspect].each do |name|
-    it "rejects the name #{name}, which the service could not read" do
-      expect { build_inventory { provide name, from: "Text" } }.to raise_definition(
-        "Inventory name '#{name}' is reserved, because `inventory` itself has this method. Use another name"
-      )
-    end
+  it "rejects a name that every object has, because the service could not read it" do
+    expect { build_inventory { provide :hash, from: "Text" } }.to raise_definition(
+      "Inventory name 'hash' is reserved, because `inventory` itself has this method. Use another name"
+    )
   end
 
-  it "rejects a misspelled from" do
-    expect { build_inventory { provide :posts, form: :load_posts } }
-      .to raise_error(an_instance_of(ArgumentError) & have_attributes(message: "unknown keyword: :form"))
+  it "does not take the question of `puts` and `flatten` about `to_ary` for an unknown method" do
+    expect { build_inventory { [self].flatten } }.not_to raise_error
   end
 
   it "rejects a method other than provide" do

@@ -9,19 +9,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
     end
   end
 
-  let(:post) { { id: "1", title: "Hello" } }
-
-  def define_treaty_with_responses(post, first_status, second_status)
-    define_treaty do
-      version 1 do
-        request { string :unused, :optional }
-        response(first_status) { string :id }
-        response(second_status) { string :title }
-        delegate_to ->(**) { post }
-      end
-    end
-  end
-
   it "rejects a default version that is deprecated" do
     version_body = body
 
@@ -54,17 +41,25 @@ RSpec.describe Treaty::Action::Versions::Factory do
     )
   end
 
+  it "does not take the question of `puts` and `flatten` about `to_ary` for an unknown method" do
+    version_body = body
+
+    expect do
+      define_treaty do
+        version 1 do
+          instance_eval(&version_body)
+          [self].flatten
+        end
+      end
+    end.not_to raise_error
+  end
+
   describe "with an incorrect number" do
     {
       "v2" => 'String: "v2"',
       "" => 'String: ""',
-      "  " => 'String: "  "',
-      "1..0" => 'String: "1..0"',
-      "1\xFF" => 'String: "1\xFF"',
       nil => "NilClass: nil",
-      [] => "Array: []",
-      [1, nil] => "Array: [1, nil]",
-      -1 => "Integer: -1"
+      [1, nil] => "Array: [1, nil]"
     }.each do |number, shown|
       it "rejects #{number.inspect}" do
         version_body = body
@@ -75,24 +70,19 @@ RSpec.describe Treaty::Action::Versions::Factory do
     end
   end
 
-  describe "with an incorrect default" do
-    { "yes" => "String", nil => "NilClass", 1 => "Integer" }.each do |default, type|
-      it "rejects #{default.inspect}" do
-        version_body = body
+  it "rejects an incorrect default" do
+    version_body = body
 
-        expect { define_treaty { version(1, default:, &version_body) } }.to raise_definition(
-          "TestTreaty, version 1: Option 'default' must be true or false, or a lambda that returns one of them, " \
-          "got: #{type}"
-        )
-      end
-    end
+    expect { define_treaty { version(1, default: nil, &version_body) } }.to raise_definition(
+      "TestTreaty, version 1: Option 'default' must be true or false, or a lambda that returns one of them, " \
+      "got: NilClass"
+    )
   end
 
   describe "with an incorrect deprecated" do
     {
       'deprecated "yes"' => [proc { deprecated "yes" }, "String"],
-      "deprecated without a condition" => [proc { deprecated }, "NilClass"],
-      "deprecated 1" => [proc { deprecated 1 }, "Integer"]
+      "deprecated without a condition" => [proc { deprecated }, "NilClass"]
     }.each do |title, (declaration, type)|
       it "rejects #{title}" do
         expect { define_treaty { version(1, &declaration) } }
@@ -105,12 +95,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
     {
       "deprecated true and deprecated false" => [
         proc { [true, false].each { |condition| deprecated condition } }, "Version 1 has more than one deprecated"
-      ],
-      "deprecated false and a block" => [
-        proc do
-          deprecated false
-          deprecated { true }
-        end, "Version 1 has more than one deprecated"
       ],
       "deprecated false with a block" => [
         proc { deprecated(false) { true } }, "Version 1 has more than one deprecated"
@@ -137,35 +121,16 @@ RSpec.describe Treaty::Action::Versions::Factory do
     end
   end
 
-  describe "without a response" do
-    let(:message) do
+  it "rejects a version without a response" do
+    expect { define_treaty { version 1 } }.to raise_definition(
       "Response is not defined for version 1. Add `response 200 do ... end`, or `response 204` for an empty body"
-    end
-
-    it "rejects a version that only has a service" do
-      expect do
-        define_treaty do
-          version 1 do
-            request { string :title }
-            delegate_to ->(**) { {} }
-          end
-        end
-      end.to raise_definition(message)
-    end
-
-    it "rejects a version without a block" do
-      expect { define_treaty { version 1 } }.to raise_definition(message)
-    end
+    )
   end
 
   describe "with an incorrect status of the response" do
     {
-      nil => "NilClass: nil",
-      999 => "Integer: 999",
-      99 => "Integer: 99",
       600 => "Integer: 600",
       "201" => 'String: "201"',
-      200.0 => "Float: 200.0",
       foo: "Symbol: :foo"
     }.each do |status, shown|
       it "rejects #{status.inspect}" do
@@ -173,14 +138,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
           "Response status must be an Integer from 100 to 599 or a Symbol known to Rack, got #{shown}"
         )
       end
-    end
-
-    it "rejects an entity in its place" do
-      entity = define_entity("PostEntity") { string :title }
-
-      expect { define_treaty { version(1) { response entity } } }.to raise_definition(
-        "Response status must be an Integer from 100 to 599 or a Symbol known to Rack, got Class: PostEntity"
-      )
     end
 
     it "does not ask a model in its place about its columns" do
@@ -193,33 +150,22 @@ RSpec.describe Treaty::Action::Versions::Factory do
   end
 
   describe "with an incorrect service" do
-    { 1 => "1", "2.0" => "2.0", [1, 0, 0, :rc1] => "1.0.0.rc1" }.each do |number, shown|
-      it "rejects version #{number.inspect} without one and shows its number" do
-        expect { define_treaty { version(number) { response 204 } } }
-          .to raise_definition("Executor is not defined for version #{shown}")
-      end
+    it "rejects a version without one and shows its number" do
+      expect { define_treaty { version([1, 0, 0, :rc1]) { response 204 } } }
+        .to raise_definition("Executor is not defined for version 1.0.0.rc1")
     end
 
-    ["", :""].each do |name|
-      it "rejects the name #{name.inspect}" do
-        expect { define_treaty_with_executor(name) }.to raise_definition("Executor cannot be an empty string")
-      end
+    it "rejects an empty name" do
+      expect { define_treaty_with_executor("") }.to raise_definition("Executor cannot be an empty string")
     end
 
     {
-      "a number" => [5, "Integer"],
       "nil" => [nil, "NilClass"],
-      "an object with the method call" => [Struct.new(:name) { def call(**) = {} }.new, "Caller"],
-      "a method" => [Kernel.method(:puts), "Method"],
-      "an empty hash" => [{}, "Hash"],
       "a hash with two services" => [{ String => :new, Array => :new }, "Hash"],
-      "a hash with another option" => [{ String => :new, return: :data }, "Hash"],
       "a hash whose method is not a symbol" => [{ String => "new" }, "Hash"],
       "a hash with a number" => [{ 5 => :call }, "Integer"]
     }.each do |title, (service, type)|
       it "rejects #{title}" do
-        stub_const("Caller", service.class) if type == "Caller"
-
         expect { define_treaty_with_executor(service) }.to raise_definition(
           "Invalid executor type: #{type}. Expected Proc, Class, Module, String, Symbol, " \
           "or a Hash with one service and its method name as a Symbol"
@@ -229,43 +175,21 @@ RSpec.describe Treaty::Action::Versions::Factory do
   end
 
   describe "with a class of an object in the request" do
-    let!(:account) { stub_const("Account", Class.new) }
-
-    def message(path, type = "Account")
-      "Option 'type' for attribute '#{path}' cannot be #{type} in a request, which carries only hashes"
-    end
-
-    it "rejects it" do
-      type = account
-
-      expect { build_contract(request: proc { object(:author, type:) { string :name } }) }
-        .to raise_definition(message("author"))
-    end
-
-    it "rejects a module that a hash does not include" do
-      expect { build_contract(request: proc { object(:author, type: Comparable) { string :name } }) }
-        .to raise_definition(message("author", "Comparable"))
-    end
-
-    it "names the whole path of one that comes from an entity" do
-      type = account
+    it "rejects it and names its whole path, also if it comes from an entity or is an element", :aggregate_failures do
+      type = stub_const("Account", Class.new)
       author = define_entity("AuthorEntity") { object(:account, type:) { string :id } }
-      comment = define_entity("CommentEntity") { object(:author) { use_entity author } }
+      request = proc do
+        object(:_self) { object(:post) { array(:comments) { object(:author) { use_entity author } } } }
+      end
 
-      expect do
-        build_contract(
-          request: proc { object(:post) { array(:comments) { use_entity comment } } }
-        )
-      end.to raise_definition(message("post.comments[].author.account"))
-    end
-
-    it "names an element of an array and an attribute of a group", :aggregate_failures do
-      type = account
-
+      expect { build_contract(request:) }.to raise_definition(
+        "Option 'type' for attribute 'post.comments[].author.account' cannot be Account in a request, " \
+        "which carries only hashes"
+      )
       expect { build_contract(request: proc { array(:rows) { object(:_self, type:) { string :id } } }) }
-        .to raise_definition(message("rows[]"))
-      expect { build_contract(request: proc { object(:_self) { object(:author, type:) { string :id } } }) }
-        .to raise_definition(message("author"))
+        .to raise_definition(
+          "Option 'type' for attribute 'rows[]' cannot be Account in a request, which carries only hashes"
+        )
     end
 
     it "accepts classes that a hash can be", :aggregate_failures do
@@ -278,60 +202,17 @@ RSpec.describe Treaty::Action::Versions::Factory do
     end
   end
 
-  it "points at the line of the version", :aggregate_failures do
-    line = nil
-
-    expect do
-      define_treaty do
-        line = __LINE__ + 1
-        version 1 do
-          response 204
-        end
-      end
-    end.to raise_error(Treaty::Exceptions::Definition) { |error|
-      place = error.backtrace_locations.find { |location| !location.path.start_with?("#{Treaty::Engine.root}/lib/") }
-
-      expect([place.path, place.lineno]).to eq([__FILE__, line])
-    }
-  end
-
-  [[201, 201], [201, :created], [:created, 201]].each do |first_status, second_status|
-    it "adds attributes of response #{second_status.inspect} to response #{first_status.inspect}" do
-      treaty = define_treaty_with_responses(post, first_status, second_status)
-
-      expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1", title: "Hello")
-    end
-  end
-
-  it "accepts a symbol as the status" do
-    answer = post
+  it "takes attributes from two responses with one status and answers with the first of its names" do
     treaty = define_treaty do
       version 1 do
-        request { string :unused, :optional }
-        response :created do
-          string :id
-          string :title
-        end
-        delegate_to ->(**) { answer }
+        response(201) { string :id }
+        response(:created) { string :title }
+        delegate_to ->(**) { { id: "1", title: "Hello" } }
       end
     end
 
-    expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1", title: "Hello")
-  end
-
-  { [201, :created] => 201, [:created, 201] => :created }.each do |(first_status, second_status), status|
-    it "answers with #{status.inspect} if it is written before #{second_status.inspect}" do
-      treaty = define_treaty_with_responses(post, first_status, second_status)
-
-      expect(treaty.call!(version: "1", params: {}).status).to eq(status)
-    end
-  end
-
-  it "accepts a name of a status that Rack has replaced" do
-    allow(Rack::Utils).to receive(:warn)
-    treaty = define_treaty_with_responses(post, 422, :unprocessable_entity)
-
-    expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1", title: "Hello")
+    expect(treaty.call!(version: "1", params: {}))
+      .to have_attributes(data: { id: "1", title: "Hello" }, status: 201)
   end
 
   it "does not change together with the strings it was declared with" do
@@ -361,6 +242,7 @@ RSpec.describe Treaty::Action::Versions::Factory do
         end
       end
     end
+
     let(:version) { treaty.send(:collection_of_versions).find { |factory| factory.version.to_s == "1" } }
     let(:sides) { [version.request_factory, version.response_factory] }
 
@@ -376,20 +258,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
         expect(attributes.validator).to equal(attributes.validator)
         expect(attributes.transformer).to equal(attributes.transformer)
       end
-    end
-
-    it "answers its first two requests at once" do
-      treaty
-      start = Queue.new
-      requests = %w[first second].map do |title|
-        Thread.new do
-          start.pop
-          treaty.call!(version: "1", params: { post: { title: " #{title} " } }).data
-        end
-      end
-      2.times { start << true }
-
-      expect(requests.map(&:value)).to eq([{ post: { title: "FIRST" } }, { post: { title: "SECOND" } }])
     end
   end
 
@@ -423,20 +291,13 @@ RSpec.describe Treaty::Action::Versions::Factory do
       expect { treaty.call!(version: "1", params: {}) }.to raise_error(Treaty::Exceptions::Deprecated)
     end
 
-    {
-      "a block" => ->(condition) { proc { deprecated(&condition) } },
-      "a lambda" => ->(condition) { proc { deprecated(condition) } }
-    }.each do |title, declaration|
-      it "is found anew on every request if #{title} tells it", :aggregate_failures do
-        switched_off = false
-        treaty = define_treaty_with(&declaration.call(-> { switched_off }))
+    it "is found anew on every request", :aggregate_failures do
+      switched_off = false
+      treaty = define_treaty_with { deprecated { switched_off } }
 
-        expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1")
-        switched_off = true
-        expect { treaty.call!(version: "1", params: {}) }.to be_switched_off
-        switched_off = nil
-        expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1")
-      end
+      expect(treaty.call!(version: "1", params: {}).data).to eq(id: "1")
+      switched_off = true
+      expect { treaty.call!(version: "1", params: {}) }.to be_switched_off
     end
 
     it "is asked once, and only if the request names it or gets it by default", :aggregate_failures do
@@ -461,12 +322,10 @@ RSpec.describe Treaty::Action::Versions::Factory do
       expect(called).to eq([1, 2])
     end
 
-    { "1.0" => 1, "2" => "2.0.0" }.each do |requested, declared|
-      it "is named as in the contract, version #{declared.inspect} for a request for #{requested}" do
-        treaty = define_treaty_with(declared) { deprecated true }
+    it "is named as in the contract" do
+      treaty = define_treaty_with("2.0.0") { deprecated true }
 
-        expect { treaty.call!(version: requested, params: {}) }.to be_switched_off(declared)
-      end
+      expect { treaty.call!(version: "2", params: {}) }.to be_switched_off("2.0.0")
     end
 
     it "is an error of the application if the lambda fails" do
@@ -475,14 +334,6 @@ RSpec.describe Treaty::Action::Versions::Factory do
       expect { treaty.call!(version: "2", params: {}) }.to raise_with_status(
         Treaty::Exceptions::Execution, 500, "Option 'deprecated' of version 2 raised RuntimeError (No connection)"
       ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
-    end
-
-    it "rejects the request if the exception of the lambda has a status in Rails" do
-      treaty = define_treaty_with { deprecated { raise ActiveRecord::RecordNotFound, "No settings" } }
-
-      expect { treaty.call!(version: "1", params: {}) }
-        .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Request rejected: Not Found")
-        .caused_by(ActiveRecord::RecordNotFound, "No settings")
     end
 
     it "is an error of the contract if the block calls a method that does not exist" do

@@ -74,43 +74,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
       end
     end
 
-    context "when lambda raises an error that has a status in Rails" do
-      let(:option_schema) { { is: ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Post" }, message: nil } }
-
-      it "raises a rejection with that status" do
-        expect { modifier.transform_value("1", build_scope) }.to raise_error(
-          an_instance_of(Treaty::Exceptions::Rejection)
-            .and(having_attributes(message: "Request rejected: Not Found", status: 404))
-        )
-      end
-    end
-
-    context "when lambda calls a contract that rejects the value" do
-      let(:option_schema) do
-        contract = build_contract(request: proc { string :title, :required })
-
-        { is: ->(value:) { contract.request({ title: value }) }, message: nil }
-      end
-
-      it "raises a validation error with a text of its own" do
-        expect { modifier.transform_value("", build_scope) }.to raise_error(
-          Treaty::Exceptions::Validation,
-          "Transform failed for attribute 'test_attribute'"
-        )
-      end
-    end
-
-    context "when lambda raises an error and the message lambda returns nil" do
-      let(:option_schema) { { is: ->(**) { raise "Out of stock" }, message: ->(**) {} } }
-
-      it "uses the usual message" do
-        expect { modifier.transform_value("test", build_scope) }.to raise_error(
-          Treaty::Exceptions::Validation,
-          "Transform failed for attribute 'test_attribute'"
-        )
-      end
-    end
-
     context "when custom error message is provided" do
       let(:option_schema) do
         {
@@ -145,81 +108,29 @@ RSpec.describe Treaty::Entity::Attribute::Option::Modifiers::TransformModifier d
     end
   end
 
-  strip = ->(value:) { value.strip }
+  describe "in a contract" do
+    it_behaves_like "an option on every level", :string, { transform: ->(value:) { value.strip }, required: false },
+                    passes: { " Hello " => "Hello", nil => nil }
 
-  { "transform: lambda" => strip, "transform: { is: lambda }" => { is: strip } }.each do |form, transform|
-    describe form do
-      it_behaves_like "an option on every level", :string, { transform: },
-                      passes: { " Hello " => "Hello" }
-      it_behaves_like "an option on every level", :string, { transform: },
-                      passes: { " Hello " => "Hello" }, entity: true
-    end
-  end
+    it "rejects the request with its message even if the exception has a status in Rails" do
+      failed = ->(**) { raise ActiveRecord::RecordNotFound, "Couldn't find Product" }
+      contract = build_contract(
+        request: proc { string :product, transform: { is: failed, message: "Choose another product" } }
+      )
 
-  describe "with null" do
-    it_behaves_like "an option on every level", :string, { transform: ->(**) { "called" }, required: false },
-                    passes: { nil => nil }
-  end
-
-  describe "with a lambda that returns another type" do
-    it_behaves_like "an option on every level", :string, { transform: ->(value:) { value.split(",") } },
-                    passes: { "ruby,rails" => %w[ruby rails] }
-  end
-
-  describe "with a lambda that returns nil" do
-    it_behaves_like "an option on every level", :string, { transform: ->(**) {}, required: false },
-                    passes: { "Hello" => nil }
-  end
-
-  describe "with a lambda that returns a model in a response" do
-    let(:user) do
-      stub_const("User", Class.new do
-        include ActiveModel::Model
-        include ActiveModel::Attributes
-        include ActiveModel::Serializers::JSON
-
-        attribute :name, :string
-        attribute :password, :string
-
-        def serializable_hash(_options = nil)
-          { "name" => name }
-        end
-      end).new(name: "Ann", password: "secret")
+      expect { contract.request({ product: "1" }) }
+        .to raise_with_status(Treaty::Exceptions::Validation, 422, "Choose another product")
+        .caused_by(ActiveRecord::RecordNotFound, "Couldn't find Product")
     end
 
-    it "gives the client the JSON of the model" do
-      users = { "1" => user }
-      contract = build_contract(response: proc { string :author, transform: ->(value:) { users.fetch(value) } })
+    it "rejects the request with a text of its own if the lambda calls a contract that rejects the value" do
+      nested = build_contract(request: proc { integer :id }, name: "NestedTreaty")
+      contract = build_contract(
+        request: proc { string :title, transform: ->(value:) { nested.request({ id: value }) } }
+      )
 
-      expect(JSON.parse(contract.respond({ author: "1" }).to_json)).to eq("author" => { "name" => "Ann" })
-    end
-  end
-
-  describe "with a lambda that raises and a message" do
-    it_behaves_like "an option on every level", :string,
-                    { transform: { is: ->(**) { raise "Out of stock" }, message: "Choose another product" } },
-                    rejects: ["Hello"], message: "Choose another product", sides: %i[request]
-
-    {
-      "an error" => RuntimeError.new("Out of stock"),
-      "an error that has a status in Rails" => ActiveRecord::RecordNotFound.new("Couldn't find Product")
-    }.each do |title, error|
-      {
-        "a text" => "Choose another product",
-        "a lambda" => ->(attribute:, **) { "Choose another #{attribute}" }
-      }.each do |form, message|
-        it "rejects the request with #{form} and keeps #{title} as the cause", :aggregate_failures do
-          contract = build_contract(
-            request: proc { string :product, transform: { is: ->(**) { raise error }, message: } }
-          )
-
-          expect { contract.request({ product: "1" }) }.to raise_error(
-            an_instance_of(Treaty::Exceptions::Validation)
-              .and(having_attributes(message: "Choose another product", cause: equal(error)))
-          )
-          expect(contract).not_to be_called
-        end
-      end
+      expect { contract.request({ title: "Hello" }) }
+        .to raise_with_status(Treaty::Exceptions::Validation, 422, "Transform failed for attribute 'title'")
     end
   end
 

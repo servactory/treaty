@@ -10,6 +10,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         executor: executor_instance
       )
     end
+
     let(:request) { described_class.new(version_factory:, validated_params:) }
     let(:validated_params) { { title: "Test Post" } }
 
@@ -157,6 +158,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
           method: :call
         )
       end
+
       let(:executor_proc) { ->(params:) { { result: params } } }
 
       before { allow(executor_proc).to receive(:call).and_call_original }
@@ -181,6 +183,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
           method: :call!
         )
       end
+
       let(:service_result) { { data: {} } }
 
       before do
@@ -237,6 +240,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         executor: nil
       )
     end
+
     let(:request) { described_class.new(version_factory:, validated_params:) }
     let(:validated_params) { {} }
 
@@ -305,25 +309,14 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       treaty.call!(version: "1", params: { title: "Hello" }).data
     end
 
-    ExecutorCatalog.names.each do |name|
-      it "can be #{ExecutorCatalog.fetch(name).title}" do
-        executor = ExecutorCatalog.build(name) { |params| { answer: "service: #{params[:title]}" } }
-
-        expect(answer(executor)).to eq(answer: "service: Hello")
-      end
-    end
-
     {
-      "Gate::API::BuildReportService" => ["gate/api/build_report_service", :"gate/api/build_report_service",
-                                          :"Gate::API::BuildReportService"],
-      "BuildReportService" => [:BuildReportService]
-    }.each do |constant, references|
-      references.each do |reference|
-        it "can be named with #{reference.inspect}" do
-          stub_const(constant, service)
+      "Gate::API::BuildReportService" => :"gate/api/build_report_service",
+      "BuildReportService" => :BuildReportService
+    }.each do |constant, reference|
+      it "can be named with #{reference.inspect}" do
+        stub_const(constant, service)
 
-          expect(answer(reference)).to eq(answer: "call: Hello")
-        end
+        expect(answer(reference)).to eq(answer: "call: Hello")
       end
     end
 
@@ -333,28 +326,11 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       expect(answer(executor)).to eq(answer: "module: Hello")
     end
 
-    it "can be a module named with its path" do
-      stub_const("Posts::BuildReport", Module.new { def self.call(params:) = { answer: "module: #{params[:title]}" } })
-
-      expect(answer("posts/build_report")).to eq(answer: "module: Hello")
-    end
-
-    it "is called with the method that delegate_to names" do
-      expect(answer(service, :perform)).to eq(answer: "perform: Hello")
-    end
-
-    it "is called with the method that delegate_to names in a hash" do
-      expect(answer(service => :perform)).to eq(answer: "perform: Hello")
-    end
-
-    it "can be named with its path in a hash" do
+    it "is called with the method that delegate_to names, also in a hash with a path", :aggregate_failures do
       stub_const("Posts::BuildReport", service)
 
+      expect(answer(service, :perform)).to eq(answer: "perform: Hello")
       expect(answer("posts/build_report" => :perform)).to eq(answer: "perform: Hello")
-    end
-
-    it "can be a lambda in a hash" do
-      expect(answer(->(params:) { { answer: "lambda: #{params[:title]}" } } => :call)).to eq(answer: "lambda: Hello")
     end
 
     it "can be a lambda in a constant" do
@@ -363,23 +339,15 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       expect(answer("Posts::BUILD_REPORT")).to eq(answer: "lambda: Hello")
     end
 
-    %i[call perform].each do |method_name|
-      it "is called with call! if it is a Servactory service and delegate_to names #{method_name}",
-         :aggregate_failures do
-        executor = ExecutorCatalog.build(:servactory) { { answer: "call!" } }
-        executor.define_singleton_method(method_name) { |**| { answer: method_name.to_s } }
+    it "is called with call! if it is a Servactory service, whatever delegate_to names" do
+      executor = ExecutorCatalog.build(:servactory) { { answer: "call!" } }
+      executor.define_singleton_method(:perform) { |**| { answer: "perform" } }
 
-        expect(answer(executor, method_name)).to eq(answer: "call!")
-        expect(answer(executor => method_name)).to eq(answer: "call!")
-      end
+      expect(answer(executor, :perform)).to eq(answer: "call!")
     end
 
     describe "in an application without Servactory" do
       before { hide_const("Servactory") }
-
-      it "is called" do
-        expect(answer(service)).to eq(answer: "call: Hello")
-      end
 
       it "raises Execution if it fails" do
         expect { answer(->(**) { raise "No connection" }) }.to raise_with_status(

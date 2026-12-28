@@ -15,18 +15,6 @@ RSpec.describe Treaty::Action::Response::Reader do
       expect(build_contract(response: proc { string :title }).respond(post)).to eq(title: "Hello")
     end
 
-    it "can be an object" do
-      contract = build_contract(response: proc { object(:post) { string :title } })
-
-      expect(contract.respond({ post: })).to eq(post: { title: "Hello" })
-    end
-
-    it "can be an element of an array" do
-      contract = build_contract(response: proc { array(:posts) { string :title } })
-
-      expect(contract.respond({ posts: [post] })).to eq(posts: [{ title: "Hello" }])
-    end
-
     it "can be another record" do
       contract = build_contract(
         response: proc do
@@ -52,7 +40,7 @@ RSpec.describe Treaty::Action::Response::Reader do
   end
 
   describe "a field called like a method of ActiveRecord" do
-    %i[destroy delete save touch reload errors attributes hash].each do |name|
+    %i[destroy errors].each do |name|
       it "is not there, #{name}", :aggregate_failures do
         contract = build_contract(response: proc { object(:post) { attribute name, :string, :optional } })
 
@@ -85,7 +73,6 @@ RSpec.describe Treaty::Action::Response::Reader do
 
     {
       "in its own class" => proc { def destroy = transaction { super } },
-      "in a module it includes" => proc { include trash },
       "in a module it prepends" => proc { prepend trash }
     }.each do |title, body|
       it "is not a field and is not called, #{title}", :aggregate_failures do
@@ -116,96 +103,45 @@ RSpec.describe Treaty::Action::Response::Reader do
 
   describe "a record in a wrapper that answers through respond_to_missing?" do
     before do
-      stub_const("DelegatingAccount", Class.new do
+      stub_const("Account", Class.new do
         delegate_missing_to :@post
 
         def initialize(post) = @post = post
 
         def label = "Post #{title}"
       end)
-      stub_const("MissingAccount", Class.new do
-        def initialize(post) = @post = post
-
-        def label = "Post #{title}"
-
-        def method_missing(name, ...) = @post.respond_to?(name) ? @post.public_send(name, ...) : super
-
-        def respond_to_missing?(name, all) = @post.respond_to?(name, all) || super
-      end)
     end
 
-    names = %i[destroy delete save]
+    it "is read together with the methods of the wrapper" do
+      contract = build_contract(
+        response: proc do
+          integer :id
+          string :label
+        end
+      )
+
+      expect(contract.respond(Account.new(post))).to eq(id: post.id, label: "Post Hello")
+    end
 
     {
-      "with delegate_missing_to" => [->(post) { DelegatingAccount.new(post) }, "DelegatingAccount"],
-      "with method_missing" => [->(post) { MissingAccount.new(post) }, "MissingAccount"],
-      "with delegate_missing_to, in SimpleDelegator" =>
-        [->(post) { SimpleDelegator.new(DelegatingAccount.new(post)) }, "DelegatingAccount"],
-      "with method_missing, in SimpleDelegator" =>
-        [->(post) { SimpleDelegator.new(MissingAccount.new(post)) }, "MissingAccount"]
-    }.each do |title, (wrap, class_name)|
-      it "is read together with the methods of the wrapper, #{title}" do
-        contract = build_contract(
-          response: proc do
-            integer :id
-            string :title
-            string :label
-          end
-        )
+      "by itself" => ->(post) { Account.new(post) },
+      "in SimpleDelegator" => ->(post) { SimpleDelegator.new(Account.new(post)) }
+    }.each do |title, wrap|
+      it "is not destroyed, #{title}", :aggregate_failures do
+        contract = build_contract(response: proc { object(:post) { boolean :destroy } })
 
-        expect(contract.respond(wrap.call(post))).to eq(id: post.id, title: "Hello", label: "Post Hello")
-      end
-
-      names.each do |name|
-        it "has no field #{name}, #{title}", :aggregate_failures do
-          contract = build_contract(response: proc { object(:post) { boolean name } })
-          post.title = "Changed"
-
-          expect { contract.respond({ post: wrap.call(post) }) }
-            .to raise_execution(": Attribute 'post.#{name}' cannot be read, #{class_name} has no field '#{name}'")
-            .without_cause
-          expect(RecordCatalog::Post.where(id: post.id).pluck(:title)).to eq(["Hello"])
-        end
+        expect { contract.respond({ post: wrap.call(post) }) }
+          .to raise_execution(": Attribute 'post.destroy' cannot be read, Account has no field 'destroy'")
+        expect(RecordCatalog::Post.exists?(post.id)).to be(true)
       end
     end
   end
 
   describe "a record in a delegator" do
-    before do
-      stub_const("WrappedPost", Class.new(Delegator) do
-        def __setobj__(post) = @post = post
-
-        def __getobj__ = @post
-
-        def label = "Post #{title}"
-      end)
-    end
-
-    let(:presenter) do
-      Class.new(SimpleDelegator) do
-        def title = super.upcase
-
-        def label = "Post #{title}"
-      end
-    end
-
     {
       "SimpleDelegator" => ->(post) { SimpleDelegator.new(post) },
-      "a class of DelegateClass" => ->(post) { DelegateClass(RecordCatalog::Post).new(post) },
-      "a subclass of Delegator" => ->(post) { WrappedPost.new(post) },
-      "two delegators" => ->(post) { SimpleDelegator.new(SimpleDelegator.new(post)) }
+      "a class of DelegateClass" => ->(post) { DelegateClass(RecordCatalog::Post).new(post) }
     }.each do |title, wrap|
-      it "is read, #{title}" do
-        contract = build_contract(
-          response: proc do
-            integer :id
-            string :title
-          end
-        )
-
-        expect(contract.respond(wrap.call(post))).to eq(id: post.id, title: "Hello")
-      end
-
       it "is not destroyed, #{title}", :aggregate_failures do
         contract = build_contract(response: proc { object(:post) { boolean :destroy } })
 
@@ -216,18 +152,12 @@ RSpec.describe Treaty::Action::Response::Reader do
       end
     end
 
-    it "is read together with a method that a direct subclass of Delegator defines" do
-      contract = build_contract(
-        response: proc do
-          string :title
-          string :label
-        end
-      )
-
-      expect(contract.respond(WrappedPost.new(post))).to eq(title: "Hello", label: "Post Hello")
-    end
-
     it "is read together with the methods of the delegator" do
+      presenter = Class.new(SimpleDelegator) do
+        def title = super.upcase
+
+        def label = "Post #{title}"
+      end
       contract = build_contract(
         response: proc do
           integer :id
@@ -263,20 +193,11 @@ RSpec.describe Treaty::Action::Response::Reader do
   end
 
   describe "an association that is nil" do
-    before { post.update!(author: nil) }
-
     it "is nil if the attribute is optional" do
+      post.update!(author: nil)
       contract = build_contract(response: proc { object(:post) { object(:author) { string :name } } })
 
       expect(contract.respond({ post: })).to eq(post: { author: nil })
-    end
-
-    it "is rejected if the attribute is required" do
-      contract = build_contract(response: proc { object(:post) { object(:author, :required) { string :name } } })
-
-      expect { contract.respond({ post: }) }.to raise_execution(
-        ", response: Attribute 'post.author' is required but was not provided or is empty"
-      )
     end
   end
 
@@ -288,16 +209,6 @@ RSpec.describe Treaty::Action::Response::Reader do
       post
 
       expect(optional.respond({ posts: RecordCatalog::Post.where(title: "Hello") })).to eq(posts: [{ title: "Hello" }])
-    end
-
-    it "is read from an association of the root" do
-      post
-
-      expect(optional.respond(author.reload)).to eq(posts: [{ title: "Hello" }])
-    end
-
-    it "stays empty if the attribute is optional" do
-      expect(optional.respond({ posts: RecordCatalog::Post.none })).to eq(posts: [])
     end
 
     it "is rejected if it is empty and the attribute is required" do

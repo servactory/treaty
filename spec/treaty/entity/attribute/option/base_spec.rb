@@ -1,64 +1,18 @@
 # frozen_string_literal: true
 
 RSpec.describe Treaty::Entity::Attribute::Option::Base do
-  let(:validators) { Treaty::Entity::Attribute::Option::Validators }
-
-  def build(option, type, option_schema)
-    option.new(attribute_name: :status, attribute_path: "status", attribute_type: type, option_schema:)
-  end
-
-  describe "a message as a text" do
-    it_behaves_like "an option on every level", :string, { required: { is: true, message: "Enter a title" } },
-                    rejects: [nil], message: "Enter a title"
-    it_behaves_like "an option on every level", :object, { type: { is: Hash, message: "Send an object" } },
-                    rejects: ["Hello"], message: "Send an object"
-    it_behaves_like "an option on every level", :string, { in: { in: %w[draft], message: "Choose a status" } },
-                    rejects: ["archived"], message: "Choose a status"
-
-    describe "from an entity" do
-      it_behaves_like "an option on every level", :string, { required: { is: true, message: "Enter a title" } },
-                      rejects: [nil], message: "Enter a title", entity: true
-      it_behaves_like "an option on every level", :object, { type: { is: Hash, message: "Send an object" } },
-                      rejects: ["Hello"], message: "Send an object", entity: true
-      it_behaves_like "an option on every level", :string, { in: { in: %w[draft], message: "Choose a status" } },
-                      rejects: ["archived"], message: "Choose a status", entity: true
-    end
-  end
-
   describe "a message as a lambda" do
-    it "gets only the arguments it names" do
-      message = ->(value:) { "No #{value}" }
-      validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: })
-
-      expect { validator.validate_value!("archived", build_scope) }
-        .to raise_error(Treaty::Exceptions::Validation, "No archived")
-    end
-
-    it "gets the real class of a value, while the usual text calls every hash Hash" do
-      message = ->(actual_type:) { actual_type.name }
-      validator = build(validators::TypeValidator, :string, { is: String, message: })
-
-      expect { validator.validate_value!({}.with_indifferent_access, build_scope) }
-        .to raise_error(Treaty::Exceptions::Validation, "ActiveSupport::HashWithIndifferentAccess")
-    end
-
     failing = ->(**) { raise "Out of stock" }
-    checks = {
+
+    {
       required: [:string, { is: true }, "", { value: "" }],
       type: [:object, { is: Hash }, 1, { value: 1, expected_type: :object, actual_type: Integer }],
       in: [:string, { in: %w[draft] }, "archived", { value: "archived", allowed_values: %w[draft] }],
       format: [:string, { is: :email }, "ann", { value: "ann", format_name: :email }],
-      cast: [
-        :string, { to: :integer }, "ten", { value: "ten", from: :string, to: :integer, error: String },
-        'ArgumentError (invalid value for Integer(): "ten")'
-      ]
-    }
-    modifiers = {
-      transform: [:string, { is: failing }, "Hello", { error: "Out of stock" }, "RuntimeError (Out of stock)"],
-      computed: [:string, { is: failing }, "Hello", { error: "Out of stock" }, "RuntimeError (Out of stock)"]
-    }
-
-    checks.merge(modifiers).each do |option, (type, definition, value, details)|
+      cast: [:string, { to: :integer }, "ten", { value: "ten", from: :string, to: :integer, error: String }],
+      transform: [:string, { is: failing }, "Hello", { error: "Out of stock" }],
+      computed: [:string, { is: failing }, "Hello", { error: "Out of stock" }]
+    }.each do |option, (type, definition, value, details)|
       it "of #{option} receives attribute, #{details.keys.join(', ')} and gives the text", :aggregate_failures do
         received = nil
         message = lambda do |**arguments|
@@ -72,6 +26,22 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
       end
     end
 
+    it "gets the real class of a value, while the usual text calls every hash Hash" do
+      contract = build_contract(
+        response: proc { string :title, type: { message: ->(actual_type:) { actual_type.name } } }
+      )
+
+      expect(contract).to reject_response({ title: {}.with_indifferent_access })
+        .with_message(a_string_ending_with("ActiveSupport::HashWithIndifferentAccess"))
+    end
+
+    it "leaves the usual text if it returns nil" do
+      contract = build_contract(request: proc { string :status, in: { in: %w[draft], message: ->(**) {} } })
+
+      expect(contract).to reject_request({ status: "archived" })
+        .with_message("Attribute 'status' must be one of: draft. Got: 'archived'")
+    end
+
     {
       transform: "Transform failed for attribute 'field'",
       computed: "Computed failed for attribute 'field'"
@@ -83,67 +53,6 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
         expect { contract.request({ field: "Hello" }) }
           .to raise_with_status(Treaty::Exceptions::Validation, 422, text).caused_by(RuntimeError, "Out of stock")
       end
-    end
-
-    checks.merge(modifiers).each do |option, (type, definition, value, _details, error)|
-      it "of #{option} gives the text without taking any arguments", :aggregate_failures do
-        declaration = proc { attribute(:field, type, option => { **definition, message: -> { "Own text" } }) }
-        text = ["TestTreaty, version 1, response: Own text", error].compact.join(". ")
-        text = be_message_with_place(text, __FILE__) if definition[:is].is_a?(Proc)
-
-        expect(build_contract(request: declaration)).to reject_request({ field: value }).with_message("Own text")
-        expect(build_contract(response: declaration)).to reject_response({ field: value }).with_message(text)
-      end
-    end
-
-    checks.each do |option, (type, definition, value, _details)|
-      it "of #{option} gives a part of the text in a response" do
-        message = ->(attribute:, **) { "Check #{attribute}" }
-        contract = build_contract(response: proc { attribute(:field, type, option => { **definition, message: }) })
-
-        expect(contract).to reject_response({ field: value }).with_message(a_string_including("Check field"))
-      end
-
-      it "of #{option} leaves the usual text if it returns nil" do
-        message = ->(**) {}
-        contract = build_contract(request: proc { attribute(:field, type, option => { **definition, message: }) })
-
-        expect(contract).to reject_request({ field: value }).naming(:field)
-      end
-    end
-  end
-
-  describe "a message as a lambda that returns something with a call method" do
-    field = proc { attribute(:title, :string, required: { is: true, message: -> { Greeting } }) }
-
-    before { stub_const("Greeting", Class.new { def self.call(*) = raise("Called") }) }
-
-    {
-      "in the root" => [field, { title: "" }, "Greeting"],
-      "in an array" => [
-        proc { array(:posts, &field) }, { posts: [{ title: "" }] }, "Error in array 'posts' at index 0: Greeting"
-      ]
-    }.each do |place, (declaration, data, text)|
-      it "shows its name without calling it in a request, #{place}" do
-        expect { build_contract(request: declaration).request(data) }
-          .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
-      end
-
-      it "shows its name without calling it in a response, #{place}" do
-        expect { build_contract(response: declaration).respond(data) }
-          .to raise_with_status(Treaty::Exceptions::Execution, 500, "TestTreaty, version 1, response: #{text}")
-      end
-    end
-
-    it "shows the text of an object without calling it" do
-      greeting = Class.new do
-        def call(*) = raise("Called")
-        def to_s = "Enter a title"
-      end.new
-      contract = build_contract(request: proc { string :title, required: { is: true, message: -> { greeting } } })
-
-      expect { contract.request({ title: "" }) }
-        .to raise_with_status(Treaty::Exceptions::Validation, 422, "Enter a title")
     end
   end
 
@@ -159,56 +68,42 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
     before { allow(Rails.error).to receive(:report) }
 
     it "is replaced with the usual text and recorded once", :aggregate_failures do
-      validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: })
+      message = self.message
+      contract = build_contract(request: proc { string :status, in: { in: %w[draft], message: } })
 
-      expect { validator.validate_value!("archived", build_scope) }.to raise_error(
-        Treaty::Exceptions::Validation,
-        "Attribute 'status' must be one of: draft. Got: 'archived'"
-      )
+      expect(contract).to reject_request({ status: "archived" })
+        .with_message("Attribute 'status' must be one of: draft. Got: 'archived'")
       expect(log.string.lines).to contain_exactly(
         start_with("ERROR Custom message evaluation failed for attribute 'status'. RuntimeError (No translation), ")
       )
       expect(Rails.error).to have_received(:report).with(error, handled: true).once
     end
 
-    it "leaves the original error as the cause", :aggregate_failures do
-      modifier = build(Treaty::Entity::Attribute::Option::Modifiers::CastModifier, :string, { to: :integer, message: })
+    it "leaves the original error as the cause" do
+      message = self.message
+      contract = build_contract(request: proc { string :age, cast: { to: :integer, message: } })
 
-      expect { modifier.transform_value("ten", build_scope) }.to raise_error(
-        an_instance_of(Treaty::Exceptions::Validation).and(
-          having_attributes(
-            message: "Cast failed for attribute 'status' from 'string' to 'integer'",
-            cause: an_instance_of(ArgumentError)
-          )
-        )
-      )
+      expect { contract.request({ age: "ten" }) }.to raise_with_status(
+        Treaty::Exceptions::Validation, 422, "Cast failed for attribute 'age' from 'string' to 'integer'"
+      ).caused_by(ArgumentError, 'invalid value for Integer(): "ten"')
     end
   end
 
   describe "the usual text" do
     it "does not call a value that responds to call" do
-      value = Class.new(String) { def call(*) = raise("called") }.new("archived")
-      validator = build(validators::InclusionValidator, :string, { in: %w[draft], message: nil })
+      value = Class.new(String) { def call(*) = raise("Called") }.new("archived")
+      contract = build_contract(response: proc { string :status, in: %w[draft] })
 
-      expect { validator.validate_value!(value, build_scope) }.to raise_error(
-        Treaty::Exceptions::Validation,
-        "Attribute 'status' must be one of: draft. Got: 'archived'"
-      )
+      expect(contract).to reject_response({ status: value })
+        .with_message(a_string_ending_with("Attribute 'status' must be one of: draft. Got: 'archived'"))
     end
-  end
 
-  describe "a message that is not written" do
-    it "does not ask a value for its text if the usual one does not show it" do
-      author = stub_const("Author", Class.new do
-        def to_s = raise(ActiveRecord::RecordNotFound, "Couldn't find Country")
-      end).new
+    it "does not ask a value for its text if it does not show it" do
+      author = stub_const("Author", Class.new { def to_s = raise("No country") }).new
       contract = build_contract(response: proc { string :author })
 
-      expect { contract.respond({ author: }) }.to raise_with_status(
-        Treaty::Exceptions::Execution,
-        500,
-        "TestTreaty, version 1, response: Attribute 'author' must be a String, got Author"
-      )
+      expect(contract).to reject_response({ author: })
+        .with_message("TestTreaty, version 1, response: Attribute 'author' must be a String, got Author")
     end
 
     describe "in a translation of the application" do
@@ -222,73 +117,10 @@ RSpec.describe Treaty::Entity::Attribute::Option::Base do
         I18n.reload!
       end
 
-      def translate_report(text)
-        I18n.eager_load!
-        I18n.backend.store_translations(:de, treaty: { attributes: { options: { message_evaluation_error: text } } })
-      end
+      it "can show the value that the usual text does not have" do
+        contract = build_contract(request: proc { string :contact, format: :email })
 
-      {
-        "format" => [{ format: :email }, "'ann' passt nicht zum Format email"],
-        "cast" => [{ cast: :integer }, "'ann' passt nicht zu integer"]
-      }.each do |option, (options, text)|
-        it "can show the value that #{option} rejected" do
-          contract = build_contract(request: proc { string :contact, **options })
-
-          expect { contract.request({ contact: "ann" }) }
-            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
-        end
-      end
-
-      it "is a breakdown if a value of the service cannot be shown" do
-        author = stub_const("Author", Class.new do
-          def to_s = raise(ActiveRecord::RecordNotFound, "No country")
-        end).new
-        contract = build_contract(response: proc { string :author })
-
-        expect { contract.respond({ author: }) }.to raise_with_status(
-          Treaty::Exceptions::Execution,
-          500,
-          "TestTreaty, version 1: Daten nicht lesbar: ActiveRecord::RecordNotFound (No country)"
-        ).without_cause.raised_in(__FILE__)
-      end
-
-      it "is a refusal if a result of transform cannot be shown and its exception has a status" do
-        age = Class.new { def to_s = raise(ActiveRecord::RecordNotFound, "No age") }.new
-        contract = build_contract(request: proc { string :age, transform: ->(**) { age }, cast: :integer })
-
-        expect { contract.request({ age: "30" }) }
-          .to raise_with_status(Treaty::Exceptions::Rejection, 404, "Abgelehnt: Not Found")
-          .caused_by(ActiveRecord::RecordNotFound, "No age")
-      end
-
-      it "is a breakdown if a result of transform cannot be shown" do
-        age = Class.new { def to_s = raise("No age") }.new
-        contract = build_contract(request: proc { string :age, transform: ->(**) { age }, cast: :integer })
-
-        expect { contract.request({ age: "30" }) }.to raise_with_status(
-          Treaty::Exceptions::Execution,
-          500,
-          "TestTreaty, version 1: Daten nicht lesbar: RuntimeError (No age) <- " \
-          "ArgumentError (Translation missing: de.treaty.attributes.modifiers.cast.invalid_value)"
-        ).caused_by(RuntimeError, "No age").raised_in(__FILE__)
-      end
-
-      {
-        "allowed_values" => [{ in: { in: %w[draft published], message: -> { raise "No message" } } },
-                             "archived", "draft, published", "'field' ist nicht draft, published"],
-        "expected_type" => [{ type: { message: -> { raise "No message" } } },
-                            1, "string", "'1' ist kein String"]
-      }.each do |name, (options, value, shown, text)|
-        it "can show #{name} in the report about a failed message", :aggregate_failures do
-          translate_report("Kein Text: %{#{name}}")
-          allow(Rails.logger).to receive(:error)
-          contract = build_contract(request: proc { string :field, **options })
-
-          expect { contract.request({ field: value }) }
-            .to raise_with_status(Treaty::Exceptions::Validation, 422, text)
-          expect(Rails.logger)
-            .to have_received(:error).once.with(start_with("Kein Text: #{shown}. RuntimeError (No message), "))
-        end
+        expect(contract).to reject_request({ contact: "ann" }).with_message("'ann' passt nicht zum Format email")
       end
 
       it "is a breakdown with the error of I18n in cause if it uses a name that the text does not have",

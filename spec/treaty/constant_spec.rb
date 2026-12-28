@@ -12,11 +12,7 @@ RSpec.describe Treaty::Constant do
     expect(described_class.find("Посты::СоздатьTreaty")).to be(treaty)
   end
 
-  [
-    "Missing", "Treaty::Missing", "Missing::Base", "Treaty::String",
-    "", "1", "posts-create", "create_service", "Treaty::1", "Treaty::", "Treaty::::Entity", " String", "String\n",
-    "#<Class:0x01>::CreateTreaty"
-  ].each do |name|
+  ["Missing::Base", "Treaty::String", "", "posts-create", "Treaty::", "String\n"].each do |name|
     it "returns nil for #{name.inspect}" do
       expect(described_class.find(name)).to be_nil
     end

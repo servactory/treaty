@@ -62,7 +62,7 @@ end
 | [`response`](#response) | The status and what the client gets. Required |
 | [`delegate_to`](#delegate_to) | The service that does the work. Required |
 
-A mistake in a contract raises `Treaty::Exceptions::Definition` when the class is loaded. In production the application does not start. With a mistake in `provide`, a missing service method or a wrong class name in a string the client gets 500.
+A mistake in a contract raises `Treaty::Exceptions::Definition` when the class is loaded. In production the application does not start. If the message is about a second declaration that is not in the file, see [A File That Failed to Load](./attributes.md#a-file-that-failed-to-load). With a mistake in `provide`, a missing service method or a wrong class name in a string the client gets 500.
 
 ## Files and Class Names
 

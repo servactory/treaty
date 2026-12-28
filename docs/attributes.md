@@ -418,11 +418,30 @@ A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
 | `Attribute name must be a Symbol, got String: "title"` | Write `string :title` |
 | `undefined method 'strng'` | Correct the type. This one is a `NoMethodError` |
 | `Unknown helpers for attribute 'title': :requird. …` | Write `:required` or `:optional` |
-| `Attribute 'title' is already declared at …` | Remove one of the two. If there is only one, the file failed to load earlier with another error: correct that one |
+| `Attribute 'title' is already declared at …` | Remove one of the two. If there is only one, the file [failed to load](#a-file-that-failed-to-load) earlier |
 | `Attribute 'title' of type 'string' cannot have a block. …` | Remove the block, or declare an `object` |
 | `Attribute 'settings' has no fields. …` | Add a block, or accept [any hash](#any-hash) |
 | `Attribute 'rows' has no elements. …` | Describe the [element](#arrays) in a block |
 | `Nesting level 6 exceeds maximum allowed level of 5` | Remove a level, or change the [limit](#nesting) |
+
+### A File That Failed to Load
+
+When a file fails to load, Ruby loads it into the same class again on the next use. What the first load declared is still there, and an error about it hides the first one:
+
+```ruby
+# app/entities/posts/post_entity.rb
+class Posts::PostEntity < ApplicationEntity
+  string :title
+  strng :body
+end
+
+# First request => 500: undefined method 'strng' for class Posts::PostEntity
+# Next requests => 500: Attribute 'title' is already declared at …/post_entity.rb:2
+```
+
+For `title` in `object :_self` the message is `Attributes 'title' and 'title' have the same result name 'title'. …`, for a contract `Version 1 is already declared as 1 at …`.
+
+Correct the first error, it is in the log. If there is nothing to correct, for example after a lost connection, restart the application.
 
 ## See Also
 

@@ -20,10 +20,10 @@ module Treaty
       # @example An input of a Servactory service
       #   input :inventory, type: Treaty::Action::Executor::Inventory
       class Inventory
-        # @param inventory [Action::Inventory::Collection, nil]
+        # @param inventory [Action::Inventory::Collection]
         # @param context [Object, nil] the controller
         def initialize(inventory, context)
-          @inventory = inventory || Treaty::Action::Inventory::Collection.new
+          @inventory = inventory
           @context = context
           @values = {}
         end

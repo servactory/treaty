@@ -27,7 +27,7 @@ module Treaty
     #     config.version = ->(controller) { controller.request.headers["X-Api-Version"] }
     #   end
     def self.configure
-      yield(config.treaty) if block_given?
+      yield config.treaty
     end
 
     initializer "treaty.exceptions" do

@@ -100,14 +100,10 @@ module Treaty
             value
           end
 
-          # @return [Boolean] whether {#target_name} differs from the name in the contract
+          # @return [Boolean] whether the option gives the attribute another name in the result. Then it also has
+          #   the method `target_name`, which returns this name.
           def transforms_name?
             false
-          end
-
-          # @return [Symbol] the name of the attribute in the result
-          def target_name
-            @attribute_name
           end
 
           protected

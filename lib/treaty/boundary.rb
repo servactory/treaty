@@ -98,7 +98,7 @@ module Treaty
       # @param error [Exception]
       # @return [void]
       def report(text, error)
-        Rails.logger&.error(line_for(error, ->(exception:, **) { append(text, exception) }))
+        Rails.logger.error(line_for(error, ->(exception:, **) { append(text, exception) }))
         Rails.error.report(error, handled: true)
       end
 
@@ -152,7 +152,7 @@ module Treaty
 
         # The answer does not name the exception, so it goes to the log. The text of `fail!` is the answer.
         origin = origin_of(error)
-        Rails.logger&.info(line_for(origin, message)) unless servactory_failure?(origin)
+        Rails.logger.info(line_for(origin, message)) unless servactory_failure?(origin)
         raise rejection, cause: error
       end
 

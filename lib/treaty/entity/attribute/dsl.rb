@@ -52,7 +52,7 @@ module Treaty
             collection_of_attributes.find do |declared|
               declared.name == attribute.name &&
                 !collection_of_attributes.group?(declared) &&
-                @inherited_attributes&.include?(declared)
+                @inherited_attributes.include?(declared)
             end
           end
         end

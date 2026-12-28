@@ -40,8 +40,8 @@ module Treaty
       #
       # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution} and of the line
       #   in the log about a refusal. `exception` is the whole chain with its texts: `KeyError (key not found: :id)`.
-      #   A text that does not show it gets it at the end. `error` is the text of the error as it is, in any encoding.
-      #   Called only if the block fails.
+      #   `error` is the text of the error as it is, in any encoding. Called only if the block fails. The text is used
+      #   as it is: without `exception` the log does not show why the code failed, see {.append}.
       # @param refusal [Boolean] `false` once the service has answered: the client cannot fix anything any more,
       #   so every rejection becomes {Exceptions::Execution}
       # @param refuse [Proc, nil] `->(error, status)` returns the text of {Exceptions::Validation} if the client has
@@ -94,8 +94,17 @@ module Treaty
       # @param error [Exception]
       # @return [void]
       def report(text, error)
-        Rails.logger&.error(line_for(error, ->(**) { text }))
+        Rails.logger&.error(line_for(error, ->(exception:, **) { append(text, exception) }))
         Rails.error.report(error, handled: true)
+      end
+
+      # Adds the exception to a text that does not name it: one that the client gets too or one from `message:`.
+      #
+      # @param text [String]
+      # @param exception [String] what `message` of {.call} gets under this name
+      # @return [String]
+      def append(text, exception)
+        text.end_with?(".", "!", "?", ":", "…") ? "#{text} #{exception}" : "#{text}. #{exception}"
       end
 
       private
@@ -171,33 +180,24 @@ module Treaty
         I18n.t("treaty.execution.request_rejected", reason:)
       end
 
-      # Adds the chain of exceptions at the end, unless the text already shows it. The usual text of an option does not:
-      # the client gets the same one. A text in `message:` and a translation may leave it out too.
-      def full_text_for(error, message)
-        exception = chain_of(error)
-        text = message.call(exception:, error: error.message)
-
-        return text if text.include?(exception)
-
-        text.end_with?(".", "!", "?", ":", "…") ? "#{text} #{exception}" : "#{text}. #{exception}"
-      end
-
       # The error and its causes: `RuntimeError (No post) <- KeyError (key not found: :id)`.
       def chain_of(error)
-        text = Text.utf8(error.message)
-        exception = "#{Text.utf8(error.class)} (#{text})"
-        return exception if error.cause.nil?
+        exception = "#{Text.utf8(error.class)} (#{Text.utf8(error.message)})"
 
-        rest = chain_of(error.cause)
-        # The text of a nested {Exceptions::Execution} already names its own chain, but its class does not prove it:
-        # an application can raise this class with any text. The class is left out of the comparison:
-        # `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
-        text.include?(rest) ? exception : "#{exception} <- #{rest}"
+        error.cause.nil? || names_chain?(error) ? exception : "#{exception} <- #{chain_of(error.cause)}"
       end
 
-      # The full text and, if the backtrace has one, the line that failed.
+      # Whether the message of the error already names its causes, as {.break!} writes it. A subclass comes only from
+      # the application, so its message does not.
+      def names_chain?(error)
+        error.instance_of?(Exceptions::Execution) || error.instance_of?(Exceptions::Definition)
+      end
+
+      # The text from `message` and, if the backtrace has one, the line that failed.
       def line_for(error, message)
-        [full_text_for(error, message), place_of(error)].compact.join(", ")
+        text = message.call(exception: chain_of(error), error: error.message)
+
+        [text, place_of(error)].compact.join(", ")
       end
 
       # By default the cleaner of Rails knows only `app`, `config`, `lib` and `test`. For code elsewhere, such as

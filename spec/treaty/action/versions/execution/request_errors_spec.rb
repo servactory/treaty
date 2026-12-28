@@ -135,17 +135,16 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       ).without_cause.raised_in(__FILE__)
     end
 
-    it "names the whole chain in a language that has no texts of Treaty" do
+    it "does not name the exception in a language that has no texts of Treaty" do
       service = lambda do |**|
         raise ActiveRecord::RecordNotFound, "No calendar"
       rescue ActiveRecord::RecordNotFound
         raise "closed"
       end
 
-      expect { I18n.with_locale(:de) { call(service) } }.to raise_execution(
-        "Translation missing: de.treaty.execution.service_error. " \
-        "RuntimeError (closed) <- ActiveRecord::RecordNotFound (No calendar)"
-      ).without_cause.raised_in(__FILE__)
+      expect { I18n.with_locale(:de) { call(service) } }
+        .to raise_execution("Translation missing: de.treaty.execution.service_error")
+        .without_cause.raised_in(__FILE__)
     end
 
     it "is Execution if the controller has no method for provide" do

@@ -195,11 +195,12 @@ module Treaty
           private
 
           # The log gets this text too. If the client is refused, it is the usual one: it names the attribute.
+          # No text of an option names the exception, because the client can get the same text. It is added here.
           def failure_text(scope, key, custom:)
-            lambda do |error:, **|
+            lambda do |exception:, error:|
               text = custom ? rejection_text(scope, key, { error: }) : usual_text_for(scope, key, { error: })
 
-              scope.fault.text(text)
+              Treaty::Boundary.append(scope.fault.text(text), exception)
             end
           end
 

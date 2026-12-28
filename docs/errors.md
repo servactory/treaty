@@ -223,6 +223,8 @@ de:
 
 The same key under `en:` changes the English text.
 
+Keep `%{exception}` in a text that has it: without it the log does not show why the code failed.
+
 A text about an option can also use the arguments from [Your Own Messages](./options.md#your-own-messages), such as `%{value}`. With any other name the client gets 500.
 
 Treaty has only English texts. Use them as the fallback, or a text you have not translated is `Translation missing: de.treaty.…`:

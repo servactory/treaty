@@ -171,6 +171,59 @@ RSpec.describe Treaty::Boundary do
         )
         expect(message.scan("No rate").size).to eq(1)
       end
+
+      it "names every error once if a `default:` of a nested contract is wrong", :aggregate_failures do
+        nested = define_treaty_with_executor(
+          -> {},
+          request: proc { object(:filter, default: -> { { age: "ten" } }) { string :age, cast: :integer } },
+          name: "NestedTreaty"
+        )
+        service = lambda do |**|
+          call(nested)
+        rescue Treaty::Exceptions::Definition
+          raise IOError, "No filter"
+        end
+        message = message_of(define_treaty_with_executor(service))
+
+        expect(message).to start_with(
+          "TestTreaty, version 1: Service raised IOError (No filter) <- " \
+          "Treaty::Exceptions::Definition (NestedTreaty, version 1: Option 'default' does not match its block. "
+        )
+        expect(message.scan("ArgumentError").size).to eq(1)
+      end
+    end
+
+    describe "of a service that raises a breakdown itself" do
+      def message_after(breakdown)
+        service = lambda do |**|
+          raise KeyError, "key not found: :id"
+        rescue KeyError
+          begin
+            raise breakdown, "Sync is broken"
+          rescue Treaty::Exceptions::Execution
+            raise IOError, "closed"
+          end
+        end
+
+        execution_of { define_treaty_with_executor(service).call!(version: "1", params: {}) }.message
+      end
+
+      it "leaves out what an Execution was caused by: its text has to name it" do
+        expect(message_after(Treaty::Exceptions::Execution)).to be_message_with_place(
+          "TestTreaty, version 1: Service raised IOError (closed) <- Treaty::Exceptions::Execution (Sync is broken)",
+          __FILE__
+        )
+      end
+
+      it "names what a subclass of Execution was caused by" do
+        broken = stub_const("SyncBroken", Class.new(Treaty::Exceptions::Execution))
+
+        expect(message_after(broken)).to be_message_with_place(
+          "TestTreaty, version 1: Service raised IOError (closed) <- SyncBroken (Sync is broken) <- " \
+          "KeyError (key not found: :id)",
+          __FILE__
+        )
+      end
     end
   end
 end

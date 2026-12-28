@@ -352,41 +352,9 @@ RSpec.describe Treaty::Boundary do
       )
     end
 
-    it "adds the exception to a text that does not name it" do
-      result = begin
-        described_class.call(->(**) { "Computed failed for attribute 'author'" }, refusal: false) { raise missing }
-      rescue Treaty::Exceptions::Execution => e
-        e
-      end
-
-      expect(result.message).to be_message_with_place(
-        "Computed failed for attribute 'author'. ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)",
-        __FILE__
-      )
-    end
-
-    it "adds the exception to a text that names only its class" do
-      expect { described_class.break!(missing) { "Nobody expected ActiveRecord::RecordNotFound" } }.to raise_error(
-        Treaty::Exceptions::Execution,
-        "Nobody expected ActiveRecord::RecordNotFound. " \
-        "ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
-      )
-    end
-
-    {
-      "Cannot compute the price" => "Cannot compute the price. ",
-      "Cannot compute the price." => "Cannot compute the price. ",
-      "Cannot compute the price!" => "Cannot compute the price! ",
-      "Is there a price?" => "Is there a price? ",
-      "Cannot compute the price:" => "Cannot compute the price: ",
-      "Cannot compute the price…" => "Cannot compute the price… "
-    }.each do |text, start|
-      it "adds the exception as a new sentence after #{text.inspect}" do
-        expect { described_class.break!(missing) { text } }.to raise_error(
-          Treaty::Exceptions::Execution,
-          "#{start}ActiveRecord::RecordNotFound (Couldn't find Post with 'id'=7)"
-        )
-      end
+    it "takes a text that does not name the exception as it is" do
+      expect { described_class.break!(missing) { "Service failed" } }
+        .to raise_error(Treaty::Exceptions::Execution, "Service failed")
     end
 
     it "is found by the status the application gave it" do
@@ -532,8 +500,7 @@ RSpec.describe Treaty::Boundary do
 
     it "becomes a Definition with the error in cause if the declaration is wrong" do
       expect { described_class.break!(error, as: Treaty::Exceptions::Definition) { "Wrong default" } }.to raise_error(
-        an_instance_of(Treaty::Exceptions::Definition) &
-          having_attributes(message: "Wrong default. KeyError (key not found: :secret)", cause: error)
+        an_instance_of(Treaty::Exceptions::Definition) & having_attributes(message: "Wrong default", cause: error)
       )
     end
 
@@ -709,6 +676,21 @@ RSpec.describe Treaty::Boundary do
     it "is not asked once the service has answered", :aggregate_failures do
       expect(outcome(refusal: false, refuse:) { raise KeyError }).to be_an_instance_of(Treaty::Exceptions::Execution)
       expect(asked).to be_empty
+    end
+  end
+
+  describe ".append" do
+    {
+      "Cannot compute the price" => "Cannot compute the price. KeyError (key not found: :id)",
+      "Cannot compute the price." => "Cannot compute the price. KeyError (key not found: :id)",
+      "Cannot compute the price!" => "Cannot compute the price! KeyError (key not found: :id)",
+      "Is there a price?" => "Is there a price? KeyError (key not found: :id)",
+      "Cannot compute the price:" => "Cannot compute the price: KeyError (key not found: :id)",
+      "Cannot compute the price…" => "Cannot compute the price… KeyError (key not found: :id)"
+    }.each do |text, result|
+      it "adds the exception as a new sentence after #{text.inspect}" do
+        expect(described_class.append(text, "KeyError (key not found: :id)")).to eq(result)
+      end
     end
   end
 

@@ -52,9 +52,12 @@ module Treaty
           # @return [void] never returns
           # @raise [Exceptions::Base] always
           def reject!(message, error = nil)
-            raise @exception, text(message), cause: error if client?
+            text = text(message)
+            raise @exception, text, cause: error if client?
 
-            Treaty::Boundary.break!(error, as: @exception) { text(message) }
+            Treaty::Boundary.break!(error, as: @exception) do |exception: nil, **|
+              exception ? Treaty::Boundary.append(text, exception) : text
+            end
           end
         end
       end

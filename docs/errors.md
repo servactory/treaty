@@ -93,7 +93,7 @@ Do not raise `Rejection` itself: without another exception in its `cause` the cl
 
 ### Failures of Servactory
 
-Whatever Servactory turns into its `Failure` is a refusal: `fail!`, an exception listed in `fail_on!` and, inside `wrap_in` without `rollback`, any error. The client gets 422 with its text:
+Whatever Servactory turns into its `Failure` is a refusal: `fail!`, an exception listed in `fail_on!` and, inside `wrap_in` without `rollback`, any error but the three named below. The client gets 422 with its text:
 
 ```ruby
 # app/services/orders/pay_service.rb
@@ -145,7 +145,7 @@ end
 # { "id": 7 } => 404: Request rejected: Not Found
 ```
 
-Two kinds of errors are always answered as if Servactory had not wrapped them: a `NameError`, such as `undefined method 'title' for nil`, with 500, and exceptions of Treaty.
+Three exceptions are always answered as if Servactory had not wrapped them: a `NameError`, such as `undefined method 'title' for nil`, an exception of Treaty and the one of `success!`, which Servactory takes for an error inside `wrap_in`. Call `success!` outside of it.
 
 ### A Status for Your Own Exception
 
@@ -282,7 +282,7 @@ de:
 
 The same key under `en:` changes the English text.
 
-Keep `%{exception}` in a text that has it: without it the log does not show why the code failed.
+Keep `%{exception}` in a text that has it: without it the log may not show why the code failed.
 
 A text about an option can also use the arguments from [Your Own Messages](./options.md#your-own-messages), such as `%{value}`. With any other name the client gets 500.
 

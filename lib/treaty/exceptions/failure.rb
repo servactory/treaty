@@ -6,8 +6,8 @@ module Treaty
     # Rails answers 422. {Rejection} shows how to send the message to the client.
     #
     # Raise it from the code a contract runs. `Failure` of a Servactory service becomes this one with the same text:
-    # from `fail!`, `fail_on!` or any error inside `wrap_in` without `rollback`. Only a `NameError`, answered
-    # with 500, and an exception of Treaty are treated as if Servactory had not wrapped them.
+    # from `fail!`, `fail_on!` or any error inside `wrap_in` without `rollback`. A `NameError`, an exception
+    # of Treaty and the one of `success!` are treated as if Servactory had not wrapped them.
     #
     # Rails looks up a status by the exact name of a class. Add a subclass to
     # `config.action_dispatch.rescue_responses`, otherwise it is answered with 500.

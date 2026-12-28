@@ -6,11 +6,14 @@ module Treaty
   # Only exceptions of Treaty come out, and which one does not depend on how that code is written:
   #
   # - {Exceptions::Failure} for `Failure` of Servactory, with its text, and for the same exception raised by hand.
-  #   Servactory raises it for `fail!`, for `fail_on!` and for any error inside `wrap_in` without `rollback`. Only
-  #   a `NameError` and an exception of Treaty are treated as if Servactory had not wrapped them
+  #   Servactory raises it for `fail!`, for `fail_on!` and for any error inside `wrap_in` without `rollback`.
+  #   A `NameError`, an exception of Treaty and the one of `success!` are treated as if Servactory had not wrapped them
   # - {Exceptions::Rejection} for an exception that has a status in Rails, such as `ActiveRecord::RecordNotFound`
   # - {Exceptions::Execution} for any other `StandardError` and for a request rejected by a nested contract:
   #   what the client sent to the outer contract was correct
+  #
+  # Once the service has answered, nothing is a refusal, and an {Exceptions::Execution} names the exception that
+  # Servactory has wrapped, not its `Failure`.
   #
   # The message of an {Exceptions::Execution} names the whole chain of `cause` and the line that failed, because
   # Rails 7.1 writes no `cause` to the log.
@@ -43,7 +46,7 @@ module Treaty
       # @param message [Proc] `->(exception:, error:)` returns the text of {Exceptions::Execution} and of the line
       #   in the log about a refusal. `exception` is the whole chain with its texts: `KeyError (key not found: :id)`.
       #   `error` is the text of the error as it is, in any encoding. Called only if the block fails. The text is used
-      #   as it is: without `exception` the log does not show why the code failed, see {.append}.
+      #   as it is: without `exception` the log may not show why the code failed, see {.append}.
       # @param refusal [Boolean] `false` once the service has answered: the client cannot fix anything any more,
       #   so every rejection becomes {Exceptions::Execution}
       # @param refuse [Proc, nil] `->(error, status)` returns the text of {Exceptions::Validation} if the client has
@@ -64,9 +67,8 @@ module Treaty
       # @return [void] never returns
       # @raise [Exceptions::Base] always
       def handle(error, message, refusal: true, refuse: nil)
-        origin = origin_of(error)
-        # A mistake in the code is not a refusal, and an exception of Treaty already says what to answer.
-        error = origin if origin.is_a?(NameError) || origin.is_a?(Exceptions::Base)
+        origin = ServactoryError.origin_of(error)
+        error = origin unless refusal && refusal_if_wrapped?(origin)
         raise error if passes?(error, refusal)
 
         reject_if_refusal!(error, message, refuse) if refusal
@@ -117,20 +119,14 @@ module Treaty
       def refusal_in_chain?(error)
         return false if error.nil?
 
-        error.is_a?(Exceptions::Rejection) || servactory_failure?(error) || status?(error) ||
+        error.is_a?(Exceptions::Rejection) || ServactoryError.failure?(error) || status?(error) ||
           refusal_in_chain?(error.cause)
       end
 
-      # The exception that Servactory wrapped, several times if services call each other, otherwise the error itself.
-      def origin_of(error)
-        original = error.meta[:original_exception] if servactory_failure?(error) && error.meta.is_a?(Hash)
-
-        original.is_a?(StandardError) ? origin_of(original) : error
-      end
-
-      # Whether Servactory is installed and this is the exception of its `fail!`.
-      def servactory_failure?(error)
-        defined?(::Servactory::Exceptions::Failure) && error.is_a?(::Servactory::Exceptions::Failure)
+      # Whether `Failure` of Servactory made of this exception is a refusal. A mistake in the code is not one, and
+      # an exception of Treaty already says what to answer. The text of `success!` holds all values of the service.
+      def refusal_if_wrapped?(origin)
+        !(origin.is_a?(NameError) || origin.is_a?(Exceptions::Base) || ServactoryError.success?(origin))
       end
 
       # Errors of Treaty go on as they are, except a rejection by a nested contract or after the service has answered.
@@ -151,15 +147,15 @@ module Treaty
         return if rejection.nil?
 
         # The answer does not name the exception, so it goes to the log. The text of `fail!` is the answer.
-        origin = origin_of(error)
-        Rails.logger.info(line_for(origin, message)) unless servactory_failure?(origin)
+        origin = ServactoryError.origin_of(error)
+        Rails.logger.info(line_for(origin, message)) unless ServactoryError.failure?(origin)
         raise rejection, cause: error
       end
 
       # `nil` for a breakdown. The text from `refuse` wins over the status of the exception, but not over `fail!`.
       def rejection_for(error, refuse)
         # An application could not render the text as JSON with broken bytes.
-        return Exceptions::Failure.new(Text.utf8(error.message)) if servactory_failure?(error)
+        return Exceptions::Failure.new(Text.utf8(error.message)) if ServactoryError.failure?(error)
 
         status = status?(error) && !nested_rejection?(error)
         text = refuse&.call(error, status)
@@ -189,7 +185,8 @@ module Treaty
       end
 
       # Whether the message of the error already names its causes, as {.break!} writes it. A subclass comes only from
-      # the application, so its message does not.
+      # the application, so its message does not. An {Exceptions::Execution} that the application itself has raised
+      # cannot be told apart, so it is shown without its causes.
       def names_chain?(error)
         error.instance_of?(Exceptions::Execution) || error.instance_of?(Exceptions::Definition)
       end

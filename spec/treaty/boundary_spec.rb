@@ -441,6 +441,26 @@ RSpec.describe Treaty::Boundary do
         .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(cause: a_kind_of(NoMethodError))
     end
 
+    it "is an Execution for success!, whose text holds the values of the service" do
+      service = wrap_service { success! }
+
+      expect(outcome { service.call! })
+        .to be_an_instance_of(Treaty::Exceptions::Execution) &
+            have_attributes(cause: an_instance_of(Servactory::Exceptions::Success))
+    end
+
+    it "is an Execution that names that exception when the service has already answered" do
+      service = wrap_service { raise KeyError, "key not found: :id" }
+
+      expect(outcome(refusal: false) { service.call! })
+        .to be_an_instance_of(Treaty::Exceptions::Execution) & have_attributes(
+          message: be_message_with_place(
+            "Posts::ShowTreaty, version 2: Service raised KeyError (key not found: :id)", __FILE__
+          ),
+          cause: an_instance_of(KeyError)
+        )
+    end
+
     it "is a Failure if the service wrote something else in meta", :aggregate_failures do
       ["none", { original_exception: "none" }].each do |meta|
         service = fail_service { fail!(message: "Sold out", meta:) }

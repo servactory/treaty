@@ -162,7 +162,7 @@ module Treaty
             collection.transformer.transform(scope)
           end
 
-          # A lambda for {Boundary.call}: the text is put together only if something fails.
+          # A lambda for {Boundary.handle}: the text is put together only if something fails.
           def failure_text
             ->(exception:, **) { I18n.t("treaty.execution.data_error", **contract, exception:) }
           end

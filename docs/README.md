@@ -1,82 +1,75 @@
 # Treaty Documentation
 
-## Overview
+Treaty is a Ruby library for defining and managing REST API contracts with versioning support. Treaty requires Ruby 3.3 or later and Rails 7.1 or later.
 
-Treaty is a Ruby library for defining and managing REST API contracts with versioning support. This documentation provides comprehensive guides for all Treaty features, from basic setup to advanced usage patterns.
+If you are new to Treaty, begin with the [Quick Start](../README.md#-quick-start).
 
 ## What Treaty Does
 
-Treaty allows you to:
-
-- **Define API contracts** - Specify request and response structures
-- **Version your API** - Support multiple concurrent API versions
-- **Validate data** - Automatically validate inputs and outputs
-- **Transform data** - Seamlessly adapt data between versions
-- **Manage deprecation** - Mark versions as deprecated with flexible conditions
-- **Delegate processing** - Route to services or lambda functions
+- **Describes an API** - One class holds the request and the response of an action
+- **Keeps versions** - Several versions of a contract work side by side
+- **Checks data** - Wrong requests and wrong responses are both rejected
+- **Transforms data** - Options convert, compute, fill in and rename values
+- **Calls your code** - A service gets checked attributes and data from the controller
+- **Switches versions off** - Clients of an old version get 410, at once or from a certain day
 
 ## Key Concepts
 
-**Contract (Treaty)** - Defines the data structure for a specific API endpoint. Each contract can have multiple versions.
+- [**Contract**](./contracts.md) - A class that describes one action of a controller
+- [**Version**](./versioning.md) - A request, a response and a service under one number
+- [**Attribute**](./attributes.md) - A named value with a type
+- [**Option**](./options.md) - A check or a transformation of an attribute
+- [**Entity**](./attributes.md#entities) - A set of attributes that several contracts can use
+- [**Service**](./contracts.md#delegate_to) - Your code that returns the data for the response
+- [**Inventory**](./contracts.md#provide) - Data that a controller passes to the service
 
-**Version** - Each version describes request structure, response structure, and service delegation.
+## Contents
 
-## Documentation Structure
-
-### Core Documentation
-
-1. [Getting Started](./getting-started.md) - Installation and basic setup
-2. [Core Concepts](./core-concepts.md) - Fundamental concepts and architecture
-3. [Defining Contracts](./defining-contracts.md) - Creating and configuring treaties
-4. [Attributes](./attributes.md) - Attribute types and options
-5. [Nested Structures](./nested-structures.md) - Objects and arrays
-6. [Objects](./objects.md) - Organizing data with object attributes
-7. [Entity Classes](./entities.md) - Reusable entity classes
-8. [Validation](./validation.md) - Data validation system
-9. [Transformation](./transformation.md) - Data transformation pipeline
-10. [Versioning](./versioning.md) - API version management
-11. [Inventory System](./inventory.md) - Passing controller data to services
-
-### Additional Resources
-
-12. [Examples](./examples.md) - Real-world usage examples
-13. [API Reference](./api-reference.md) - Complete API documentation
-14. [Cheatsheet](./cheatsheet.md) - Quick reference guide
-15. [Migration Guide](./migration-guide.md) - API version migration strategies
-16. [Internationalization](./internationalization.md) - I18n and multilingual support
-17. [Troubleshooting](./troubleshooting.md) - Common issues and solutions
+- [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Attributes](./attributes.md) - Types, nested data and entities
+- [Options](./options.md) - Checks and transformations of values
+- [Versioning](./versioning.md) - Choosing, adding and removing versions
+- [Errors](./errors.md) - Exceptions, statuses and translations
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 ## Quick Example
 
+In the examples JSON is what the client sends or gets, a Ruby hash is what the service receives or returns. The text after `500:` goes to the log.
+
+`ApplicationTreaty` comes from the [Quick Start](../README.md#-quick-start), the error handler from [Errors](./errors.md#answer-the-client):
+
 ```ruby
+# app/treaties/posts/create_treaty.rb
+class Posts::CreateTreaty < ApplicationTreaty
+  version 1, default: true do
+    request do
+      string :title
+      string :status, in: %w[draft published], default: "draft"
+    end
+
+    response 201 do
+      integer :id
+      string :title
+      string :status
+    end
+
+    delegate_to ->(params:) { Post.create!(params) }
+  end
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
 class PostsController < ApplicationController
   treaty :create
 end
 
-class Posts::CreateTreaty < ApplicationTreaty
-  version 1 do
-    request do
-      object :post do
-        string :title
-        string :content
-      end
-    end
-
-    response 201 do
-      object :post do
-        string :id
-        string :title
-        string :content
-        datetime :created_at
-      end
-    end
-
-    delegate_to Posts::CreateService
-  end
-end
+# { "title": "Hello" } => 201: { "id": 1, "title": "Hello", "status": "draft" }
+# { "title": 5 } => 422: Attribute 'title' must be a String, got Integer
 ```
 
 ## Links
 
 - [GitHub Repository](https://github.com/servactory/treaty)
-- [Changelog](../CHANGELOG.md)
+- [Releases](https://github.com/servactory/treaty/releases)
+- [RubyGems](https://rubygems.org/gems/treaty)

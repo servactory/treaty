@@ -3,13 +3,9 @@
 RSpec.describe Languages::ShowTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -40,6 +36,7 @@ RSpec.describe Languages::ShowTreaty do
                           feature: {
                             type: :object,
                             options: {
+                              type: { is: Hash, message: nil },
                               required: { is: false, message: nil }
                             },
                             attributes: {}
@@ -316,11 +313,11 @@ RSpec.describe Languages::ShowTreaty do
                                         },
                                         attributes: {}
                                       },
-                                      repository: {
+                                      repo_url: {
                                         type: :string,
                                         options: {
                                           required: { is: false, message: nil },
-                                          as: { is: :repo_url, message: nil }
+                                          as: { is: :repository, message: nil }
                                         },
                                         attributes: {}
                                       }
@@ -387,7 +384,48 @@ RSpec.describe Languages::ShowTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 2" do
+    let(:data_of_version3) do
+      {
+        feature: {
+          id: feature_id,
+          name: "Blocks",
+          category: "syntax",
+          paradigm: "functional",
+          description: "Anonymous code blocks with yield",
+          syntax: "{ |x| x * 2 }",
+          experimental: false,
+          examples: [
+            {
+              title: "Simple block",
+              code: "[1, 2, 3].each { |n| puts n }",
+              explanation: "Iterate over array",
+              complexity_level: 1
+            },
+            {
+              title: "Block with multiple params",
+              code: "hash.each { |k, v| puts k }",
+              explanation: "Iterate over hash",
+              complexity_level: 2
+            }
+          ],
+          ecosystem: {
+            gems: [
+              { name: "rspec", purpose: "Testing framework", repository: "https://github.com/rspec/rspec" },
+              { name: "sinatra", purpose: "Web framework", repository: "https://github.com/sinatra/sinatra" }
+            ],
+            frameworks: [
+              { name: "Rails", popular: true },
+              { name: "Hanami", popular: false }
+            ],
+            tools: %w[rubocop reek]
+          },
+          introduced_at: Time.new(2004, 12, 25),
+          updated_at: Time.utc(2025, 1, 15, 10, 30)
+        }
+      }
+    end
+
+    context "with version 2, which returns examples" do
       let(:version) { "2" }
 
       let(:params) do
@@ -397,29 +435,76 @@ RSpec.describe Languages::ShowTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          feature: {
+            id: "feature-456",
+            name: "Blocks",
+            category: "syntax",
+            description: "Anonymous code blocks with yield",
+            syntax: "{ |x| x * 2 }",
+            examples: [
+              {
+                title: "Simple block",
+                code: "[1, 2, 3].each { |n| puts n }",
+                explanation: "Iterate over array"
+              },
+              {
+                title: "Block with multiple params",
+                code: "hash.each { |k, v| puts k }",
+                explanation: "Iterate over hash"
+              }
+            ]
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the ecosystem" do
       let(:version) { "3" }
 
       let(:params) do
         {
           detailed: true,
-          id: "feature-789",
+          id: feature_id,
           include_examples: false
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:feature_id) { "feature-789" }
+      let(:expected_data) { data_of_version3 }
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
+
+      it "returns the declared fields of what the service returned" do
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
     end
 
     describe "when version was not specified" do
@@ -427,31 +512,35 @@ RSpec.describe Languages::ShowTreaty do
 
       let(:params) do
         {
-          id: "feature-default"
+          id: feature_id
         }
       end
 
-      it "uses default version 3" do
-        expect { perform }.not_to raise_error
+      let(:feature_id) { "feature-default" }
+      let(:expected_data) { data_of_version3 }
+
+      it "uses default version 3", :aggregate_failures do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+        expect(perform.data).to match(expected_data)
       end
     end
   end
 
   context "when required data for work is invalid" do
-    context "when version is 1" do
+    context "with version 1, which is deprecated" do
       let(:version) { "1" }
 
-      describe "because id is missing" do
+      describe "because the version is deprecated, whatever is wrong with the params" do
         let(:params) do
           {}
         end
 
-        it :aggregate_failures do
+        it "raises Deprecated that names the version", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Deprecated)
               expect(exception.message).to(
-                eq("Version 1 is deprecated and cannot be used")
+                eq("Version 1.0.0 is deprecated and cannot be used")
               )
             end
           )
@@ -459,7 +548,7 @@ RSpec.describe Languages::ShowTreaty do
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which returns examples" do
       let(:version) { "2" }
 
       describe "because id is missing" do
@@ -469,7 +558,7 @@ RSpec.describe Languages::ShowTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the missing attribute", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -482,7 +571,7 @@ RSpec.describe Languages::ShowTreaty do
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the ecosystem" do
       let(:version) { "3" }
 
       describe "because id is missing" do
@@ -492,7 +581,7 @@ RSpec.describe Languages::ShowTreaty do
           }
         end
 
-        it :aggregate_failures do
+        it "raises Validation that names the missing attribute", :aggregate_failures do
           expect { perform }.to(
             raise_error do |exception|
               expect(exception).to be_a(Treaty::Exceptions::Validation)
@@ -514,7 +603,7 @@ RSpec.describe Languages::ShowTreaty do
         }
       end
 
-      it :aggregate_failures do
+      it "raises VersionNotFound that names the version", :aggregate_failures do
         expect { perform }.to(
           raise_error do |exception|
             expect(exception).to be_a(Treaty::Exceptions::VersionNotFound)

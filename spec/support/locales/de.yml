@@ -1,0 +1,13 @@
+de:
+  treaty:
+    attributes:
+      validators:
+        required:
+          blank: "Das Feld '%{attribute}' fehlt"
+        format:
+          mismatch: "'%{value}' passt nicht zum Format %{format_name}"
+        type:
+          mismatch:
+            integer: "'%{field}' ist kein Integer"
+    execution:
+      data_error: "%{treaty}, version %{version}: Daten nicht lesbar: %{exception}"

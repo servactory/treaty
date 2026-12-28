@@ -2,64 +2,52 @@
 
 module Treaty
   module Exceptions
-    # Raised when service or executor execution fails
+    # Raised when the code of the application that a contract calls fails or returns a wrong result: the service,
+    # a source of `provide`, a lambda of the contract, `config.version`. The client has sent a correct request and
+    # cannot fix it.
     #
-    # ## Purpose
+    # The message names the place in the contract, and the reason is one of these:
     #
-    # Indicates errors during the execution phase, including executor resolution,
-    # service invocation, and result processing. Wraps underlying errors to provide
-    # consistent error handling across different executor types.
+    # - the code failed: `Service raised KeyError (key not found: :id)`, `Inventory item 'posts' raised KeyError (...)`
+    # - a method of an object that the service or a lambda returned failed while Treaty was checking it, such as `==`
+    #   or `to_s`: `Checking the data raised KeyError (...)`
+    # - the service returned what the `response` block does not accept
+    # - `computed:` in a request returned a value that the block, `transform:` or `cast:` of its attribute does not
+    #   accept
+    # - the service read a name from `inventory` that the controller does not provide
     #
-    # ## Usage
+    # If an exception has led to the error, the message names it with its text, then everything in its chain of `cause`,
+    # and ends with the place where it was raised: `Service raised SyncError (closed) <- ActiveRecord::RecordNotFound
+    # (No calendar), app/services/sync.rb:7:in 'Sync.call'`. The place is the first line that `Rails.backtrace_cleaner`
+    # takes for the application, or else the first one outside of Treaty. There is none if only Treaty and Ruby itself
+    # were running, as for `"ten"` with `cast: :integer`.
     #
-    # Raised in various execution scenarios:
+    # The exception itself is in `cause`, unless the chain holds a {Rejection}, `fail!` of Servactory or an exception
+    # with a status in Rails, such as `ActiveRecord::RecordNotFound` raised while the response is being read:
+    # `rescue_from` looks through the chain as well. The backtrace is then the original one.
+    # If no exception has led to the error, there is no `cause` either, even when the contract is called inside
+    # a `rescue` or the service reads a missing name from `inventory` inside its own.
     #
-    # ### Executor Resolution
-    # ```ruby
-    # # When executor class not found
-    # raise Treaty::Exceptions::Execution,
-    #       I18n.t("treaty.execution.executor_not_found", class_name: "Posts::IndexService")
+    # Do not rescue it: Rails answers 500 without the message, logs it and reports it to `Rails.error`. To refuse
+    # a request from a service, raise {Failure}. A service that does not exist is another error, see
+    # {Action::Versions::Factory#delegate_to}.
     #
-    # # When executor not defined
-    # raise Treaty::Exceptions::Execution,
-    #       I18n.t("treaty.execution.executor_missing", version: "1.0.0")
-    # ```
+    # @example
+    #   class Posts::CreateTreaty < ApplicationTreaty
+    #     version 2 do
+    #       response(201) { string :id }
+    #       delegate_to ->(params:) { params.fetch(:id) }
+    #     end
+    #   end
+    #   # raises Execution: Posts::CreateTreaty, version 2: Service raised KeyError (key not found: :id),
+    #   #   app/treaties/posts/create_treaty.rb:4:in 'Hash#fetch'
     #
-    # ### Service Execution
-    # ```ruby
-    # # Proc executor error
-    # begin
-    #   executor.call(params: validated_params)
-    # rescue StandardError => e
-    #   raise Treaty::Exceptions::Execution, I18n.t("treaty.execution.proc_error", message: e.message)
-    # end
+    #   delegate_to ->(**) { "1" }
+    #   # raises Execution: Posts::CreateTreaty, version 2: Service must return a Hash or an object with fields,
+    #   #   got String
     #
-    # # Servactory service error
-    # begin
-    #   executor.call!(params: validated_params)
-    # rescue Servactory::Exceptions::Input => e
-    #   raise Treaty::Exceptions::Execution, I18n.t("treaty.execution.servactory_input_error", message: e.message)
-    # end
-    # ```
-    #
-    # ## Integration
-    #
-    # Can be rescued by application controllers:
-    #
-    # ```ruby
-    # rescue_from Treaty::Exceptions::Execution, with: :render_execution_error
-    #
-    # def render_execution_error(exception)
-    #   render json: { error: exception.message }, status: :internal_server_error
-    # end
-    # ```
-    #
-    # ## Executor Types
-    #
-    # Handles errors from multiple executor types:
-    # - Proc - Lambda/Proc executors
-    # - Servactory - ApplicationService-based services
-    # - Regular Class - Plain Ruby classes with custom methods
+    #   delegate_to ->(**) { { id: 1 } }
+    #   # raises Execution: Posts::CreateTreaty, version 2, response: Attribute 'id' must be a String, got Integer
     class Execution < Base
     end
   end

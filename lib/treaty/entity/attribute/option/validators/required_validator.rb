@@ -5,92 +5,61 @@ module Treaty
     module Attribute
       module Option
         module Validators
-          # Validates that attribute value is present (not nil and not empty).
+          # The `required:` option: the attribute must be filled.
           #
-          # ## Usage Examples
+          # `nil`, `""`, `[]` and `{}` are not filled. `" "`, `0` and `false` are, and so is an object of any other
+          # class, even if its own `empty?` returns `true`.
           #
-          # Helper mode:
-          #   string :title, :required  # Maps to required: true
-          #   string :bio, :optional    # Maps to required: false
+          # An attribute with `default:` or `computed:` does not have to be sent.
           #
-          # Simple mode:
-          #   string :title, required: true
-          #   string :bio, required: false
+          # `:required` is short for `required: true`, and `:optional` for `required: false`. Without either
+          # an attribute is required in a `request` block and in an entity, and optional in a `response` block. A helper
+          # can stand next to the option if both say the same: `:required, required: { is: true, message: "Enter it" }`.
           #
-          # Advanced mode:
-          #   string :title, required: { is: true, message: "Title is mandatory" }
+          # @example
+          #   string :title, required: { is: true, message: "Enter a title" }
+          #   string :subtitle, :optional
           #
-          # ## Default Behavior
-          #
-          # - Request attributes: required by default (required: true)
-          # - Response attributes: optional by default (required: false)
-          #
-          # ## Validation Rules
-          #
-          # A value is considered present if:
-          # - It is not nil
-          # - It is not empty (for String, Array, Hash)
-          #
-          # ## Advanced Mode
-          #
-          # Schema format: `{ is: true/false, message: nil }`
+          #   # { "title": "" }
+          #   # raises Validation: Enter a title
           class RequiredValidator < Treaty::Entity::Attribute::Option::Base
-            # Validates schema (no validation needed, already normalized)
-            #
             # @return [void]
+            # @raise [Exceptions::Definition] if the value is not `true` or `false`, or if there is only a `message:`
             def validate_schema!
-              # Schema structure is already normalized by OptionNormalizer.
-              # Nothing to validate here.
+              value = option_value
+
+              return if [true, false].include?(value)
+
+              reject_declaration!("treaty.attributes.validators.required.value_missing") if value.is_a?(Hash)
+
+              reject_declaration!("treaty.attributes.validators.required.invalid_type", type: value.class.to_s)
             end
 
-            # Validates that required attribute has a present value
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If required but value is missing/empty
+            # @param value [Object]
+            # @param scope [Validation::Scope]
             # @return [void]
-            def validate_value!(value)
+            # @raise [Exceptions::Base] if the attribute is required and the value is not filled
+            def validate_value!(value, scope)
               return unless required?
               return if present?(value)
 
-              message = resolve_custom_message(
-                attribute: @attribute_name,
-                value:
-              ) || default_message
+              reject!(scope, "treaty.attributes.validators.required.blank", value:)
+            end
 
-              raise Treaty::Exceptions::Validation, message
+            # @return [Boolean]
+            def required?
+              option_value == true
             end
 
             private
 
-            # Checks if attribute is required
-            #
-            # @return [Boolean] True if attribute is required
-            def required?
-              return false if @option_schema.nil?
-
-              # Use option_value helper which correctly extracts value based on mode
-              option_value == true
-            end
-
-            # Checks if value is present (not nil and not empty)
-            #
-            # @param value [Object] The value to check
-            # @return [Boolean] True if value is present
+            # Unlike `present?` of Rails, it is `true` for `false` and `" "`.
             def present?(value)
-              return false if value.nil?
-              return false if value.respond_to?(:empty?) && value.empty?
-
-              true
-            end
-
-            # Generates default error message using I18n
-            #
-            # @return [String] Default error message
-            def default_message
-              I18n.t(
-                "treaty.attributes.validators.required.blank",
-                attribute: @attribute_name
-              )
+              case value
+              when nil then false
+              when String, Array, Hash then !value.empty?
+              else true
+              end
             end
           end
         end

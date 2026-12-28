@@ -3,13 +3,7 @@
 RSpec.describe Showcase::DefaultTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -271,8 +265,8 @@ RSpec.describe Showcase::DefaultTreaty do
                     }
                   ]
 
-  context "when required data for work is valid" do
-    context "when version is 1" do
+  describe ".call!" do
+    context "with version 1, which has defaults in the request" do
       let(:version) { "1" }
 
       let(:params) do
@@ -286,29 +280,41 @@ RSpec.describe Showcase::DefaultTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "Example 1",
-                example2: "Example 2",
-                example3: "Example 3",
-                example4: "Example 4"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "Example 1",
+            example2: "Example 2",
+            example3: "Example 3",
+            example4: "Example 4"
           }
-        )
+        }
+      end
+
+      it "accepts nil in place of every attribute" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "puts a default in place of nil, whether it is a value or a lambda" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which has defaults in the response" do
       let(:version) { "2" }
 
       let(:params) do
@@ -322,29 +328,41 @@ RSpec.describe Showcase::DefaultTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "Example 1",
-                example2: "Example 2",
-                example3: "Example 3",
-                example4: "Example 4"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "Example 1",
+            example2: "Example 2",
+            example3: "Example 3",
+            example4: "Example 4"
           }
-        )
+        }
+      end
+
+      it "accepts nil in place of every attribute" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "puts a default in place of nil, whether it is a value or a lambda" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which gives required a message of its own" do
       let(:version) { "3" }
 
       context "when data is valid" do
@@ -357,27 +375,39 @@ RSpec.describe Showcase::DefaultTreaty do
           }
         end
 
-        it { expect { perform }.not_to raise_error }
-
-        it { expect(perform.data).to be_a(Hash) }
-        it { expect(perform.status).to eq(200) }
-        it { expect(perform.version).to eq(Gem::Version.new("3")) }
-
-        it do
-          expect(perform.data).to match(
-            {
-              showcase: match(
-                {
-                  example1: "Value 1",
-                  example2: "Value 2"
-                }
-              )
+        let(:expected_data) do
+          {
+            showcase: {
+              example1: "Value 1",
+              example2: "Value 2"
             }
-          )
+          }
+        end
+
+        it "accepts the request" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+        end
+
+        it "leaves out an attribute that the contract does not declare" do
+          params[:showcase][:unknown] = "Value"
+
+          expect(perform.data).to match(expected_data)
+        end
+
+        it "answers with the status 200" do
+          expect(perform.status).to eq(200)
+        end
+
+        it "runs version 3" do
+          expect(perform.version).to eq(Gem::Version.new("3"))
+        end
+
+        it "returns the values as they were sent" do
+          expect(perform.data).to match(expected_data)
         end
       end
 
-      context "when data is invalid with string message" do
+      context "when example1 is nil" do
         let(:params) do
           {
             showcase: {
@@ -387,7 +417,7 @@ RSpec.describe Showcase::DefaultTreaty do
           }
         end
 
-        it "raises error with custom string message", :aggregate_failures do
+        it "raises Validation with the text of the contract", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("Example1 is required")
@@ -396,7 +426,7 @@ RSpec.describe Showcase::DefaultTreaty do
         end
       end
 
-      context "when data is invalid with lambda message" do
+      context "when example2 is nil" do
         let(:params) do
           {
             showcase: {
@@ -406,7 +436,7 @@ RSpec.describe Showcase::DefaultTreaty do
           }
         end
 
-        it "raises error with custom lambda message", :aggregate_failures do
+        it "raises Validation with the text that the lambda of the contract returns", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("example2 cannot be blank")

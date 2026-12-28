@@ -10,7 +10,7 @@ RSpec.describe PostsController do
   describe "#index" do
     subject(:perform) { get :index, params: }
 
-    context "when version is 1.0.0.rc1" do
+    context "with version 1.0.0.rc1, which is declared as an array and deprecated" do
       let(:version) { "1.0.0.rc1" }
 
       let(:params) do
@@ -37,7 +37,7 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when version is 1.0.0.rc2" do
+    context "with version 1.0.0.rc2, which is declared as a string and deprecated" do
       let(:version) { "1.0.0.rc2" }
 
       let(:params) do
@@ -64,7 +64,7 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which transforms a filter" do
       let(:version) { "3" }
 
       let(:params) do
@@ -106,7 +106,7 @@ RSpec.describe PostsController do
   describe "#create" do
     subject(:perform) { post :create, params: }
 
-    context "when version is 1" do
+    context "with version 1, which accepts any post" do
       let(:version) { "1" }
 
       let(:params) do
@@ -140,7 +140,7 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which describes the post" do
       let(:version) { "2" }
 
       let(:params) do
@@ -174,14 +174,12 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which adds the author and the tags" do
       let(:version) { "3" }
 
       let(:params) do
         {
-          # Query
           signature: "...",
-          # Body
           post: {
             title: "Title 1",
             summary: "Summary 1",
@@ -239,14 +237,12 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when version is unknown" do
+    context "when the contract has no such version" do
       let(:version) { "999" }
 
       let(:params) do
         {
-          # Query
           signature: "...",
-          # Body
           post: {
             title: "Title 1",
             summary: nil,
@@ -282,14 +278,12 @@ RSpec.describe PostsController do
       end
     end
 
-    context "when there is incorrect field" do
+    context "when a required field is missing" do
       let(:version) { "3" }
 
       let(:params) do
         {
-          # Query
           signature: "...",
-          # Body
           post: {
             title: "Title 1",
             summary: "Summary 1",
@@ -297,7 +291,6 @@ RSpec.describe PostsController do
             content: "...",
             author: {
               name: "John Doe"
-              # Missing required 'bio' field.
             }
           }
         }
@@ -306,7 +299,7 @@ RSpec.describe PostsController do
       let(:expectation) do
         {
           error: {
-            message: "Attribute 'bio' is required but was not provided or is empty"
+            message: "Attribute 'post.author.bio' is required but was not provided or is empty"
           }
         }
       end
@@ -323,18 +316,9 @@ RSpec.describe PostsController do
   describe "#invalid_class" do
     subject(:perform) { get :invalid_class }
 
-    let(:expectation) do
-      {
-        error: {
-          message: "Invalid class name: Posts::InvalidClassTreaty"
-        }
-      }
-    end
-
-    it "renders HTTP 500 Internal Server Error" do
-      expect(perform).to(
-        have_http_status(:internal_server_error) &
-          have_json_body(expectation)
+    it "raises an error that the controller does not handle" do
+      expect { perform }.to raise_definition(
+        "Treaty class not found. Tried: Posts::InvalidClassTreaty"
       )
     end
   end

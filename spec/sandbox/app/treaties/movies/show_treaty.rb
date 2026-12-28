@@ -67,13 +67,11 @@ module Movies
 
       request do
         object :_self do
-          # Example: required with custom string message
           string :api_key, required: { is: true, message: "API key is required for authentication" }
         end
       end
 
       request do
-        # Example: required with custom lambda message
         string :id, required: {
           is: true,
           message: ->(attribute:, **) { "Movie #{attribute} must be provided" }
@@ -89,17 +87,14 @@ module Movies
           string :id
           string :title
 
-          # Example: type validation with custom string message (implicitly applied through attribute type)
           integer :year
 
-          # Example: inclusion with custom string message (simple mode for in, advanced for message)
           string :genre,
                  in: %w[action comedy drama horror sci-fi thriller crime],
                  required: { is: true, message: "Genre must be specified" }
 
           integer :runtime
 
-          # Example: required with custom lambda message for response
           string :plot, required: {
             is: true,
             message: lambda do |attribute:, value:, **|
@@ -107,7 +102,6 @@ module Movies
             end
           }
 
-          # Example: inclusion with custom lambda message (advanced mode)
           integer :rating,
                   inclusion: {
                     in: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -124,7 +118,6 @@ module Movies
             string :actor
             string :character
 
-            # Example: inclusion with custom lambda in nested array
             string :role_type,
                    inclusion: {
                      in: %w[lead supporting cameo protagonist],
@@ -146,7 +139,7 @@ module Movies
             array :tracks do
               string :title
               string :artist
-              string :album, as: :source
+              string :source, as: :album
               integer :year
             end
           end
@@ -165,7 +158,7 @@ module Movies
             string :studio
             string :director
             integer :budget
-            integer :box_office, as: :revenue
+            integer :revenue, as: :box_office
           end
 
           time :released_at

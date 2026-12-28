@@ -20,14 +20,14 @@ Gem::Specification.new do |spec|
   # spec.metadata["documentation_uri"] = "https://treaty.servactory.com"
   spec.metadata["source_code_uri"] = spec.homepage
   spec.metadata["bug_tracker_uri"] = "#{spec.homepage}/issues"
-  spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/master/CHANGELOG.md"
+  spec.metadata["changelog_uri"] = "#{spec.homepage}/releases"
 
   spec.metadata["rubygems_mfa_required"] = "true"
 
-  spec.files = Dir["config/**/*", "lib/**/*", "Rakefile", "README.md"]
+  spec.files = Dir["config/**/*", "lib/**/*", "README.md", "LICENSE"]
   spec.require_paths = ["lib"]
 
-  spec.required_ruby_version = Gem::Requirement.new(">= 3.2")
+  spec.required_ruby_version = Gem::Requirement.new(">= 3.3")
 
   spec.add_dependency "i18n", ">= 1.14"
   spec.add_dependency "rails", ">= 7.1"

@@ -8,38 +8,37 @@
 [![Gem Version](https://img.shields.io/gem/v/treaty.svg)](https://rubygems.org/gems/treaty)
 [![Release Date](https://img.shields.io/github/release-date/servactory/treaty)](https://github.com/servactory/treaty/releases)
 [![Gem Downloads](https://img.shields.io/gem/dt/treaty.svg)](https://rubygems.org/gems/treaty)
-[![Ruby Version](https://img.shields.io/badge/Ruby-3.2%2B-red)](https://www.ruby-lang.org)
+[![Ruby Version](https://img.shields.io/badge/Ruby-3.3%2B-red)](https://www.ruby-lang.org)
 
 </div>
 
 > [!WARNING]
-> **Development Status**: Treaty is currently under active development in the 0.x version series. Breaking changes may occur between minor versions (0.x) as we refine the API and add new features. The library will stabilize with the 1.0 release. We recommend pinning to specific patch versions in your Gemfile (e.g., `gem "treaty", "~> 0.20.0"`) until the 1.0 release.
+> **Development Status**: Treaty is under active development, and breaking changes may occur between minor versions (0.x). We recommend pinning the minor version in your Gemfile (e.g., `gem "treaty", "~> 0.20.0"`) until the 1.0 release.
 
 ## 📚 Documentation
 
-Explore comprehensive guides and documentation at [docs](./docs):
+Guides and reference are in [docs](./docs/README.md):
 
-- [Getting Started](./docs/getting-started.md) - Installation and basic setup
-- [Core Concepts](./docs/core-concepts.md) - Fundamental concepts and architecture
-- [API Reference](./docs/api-reference.md) - Complete API documentation
-- [Examples](./docs/examples.md) - Real-world usage examples
-- [Internationalization](./docs/internationalization.md) - I18n and multilingual support
-- [Full Documentation Index](./docs/README.md) - Complete documentation index
+- [Contracts](./docs/contracts.md) - Requests, responses, services and controllers
+- [Attributes](./docs/attributes.md) - Types, nested data and entities
+- [Options](./docs/options.md) - Checks and transformations of values
+- [Versioning](./docs/versioning.md) - Choosing, adding and removing versions
+- [Errors](./docs/errors.md) - Exceptions, statuses and translations
+- [Recipes](./docs/recipes.md) - Lists, nested data, Servactory and tests
 
 ## 💡 Why Treaty?
 
-Treaty provides a complete solution for building versioned APIs in Ruby on Rails:
+Treaty helps you build versioned APIs in Ruby on Rails:
 
 - **Type Safety** - Enforce strict type checking for request and response data
-- **API Versioning** - Manage multiple concurrent API versions effortlessly
+- **API Versioning** - Manage multiple concurrent API versions
 - **Unified Architecture** - Request blocks, response blocks, and Entity classes share the same validation system
-- **Entity Classes** - Define reusable entity classes for better code organization
+- **Entity Classes** - Define reusable sets of attributes
 - **Built-in Validation** - Validate incoming requests and outgoing responses automatically
-- **Data Transformation** - Transform data seamlessly between different API versions
-- **Inventory System** - Pass controller-specific data to services efficiently
-- **Deprecation Management** - Mark versions as deprecated with flexible conditions
-- **Internationalization** - Full I18n support for multilingual error messages
-- **Well-documented** - Comprehensive guides and examples for every feature
+- **Data Transformation** - Convert, compute, fill in and rename values
+- **Inventory System** - Pass controller-specific data to services
+- **Deprecation Management** - Switch versions off, always or on a condition
+- **Internationalization** - Translate error messages with I18n
 
 ## 🚀 Quick Start
 
@@ -58,6 +57,13 @@ bundle install
 ```
 
 ### Define Treaty
+
+Create a base class in `app/treaties/application_treaty.rb`:
+
+```ruby
+class ApplicationTreaty < Treaty::Action::Base
+end
+```
 
 Create your first API contract in `app/treaties/posts/create_treaty.rb`:
 
@@ -89,6 +95,18 @@ module Posts
 end
 ```
 
+Create the service in `app/services/posts/create_service.rb`:
+
+```ruby
+module Posts
+  class CreateService
+    def self.call(params:)
+      { post: { id: SecureRandom.uuid, created_at: Time.current, **params[:post] } }
+    end
+  end
+end
+```
+
 ### Use in Controller
 
 Define the treaty in your controller `app/controllers/posts_controller.rb`:
@@ -101,20 +119,30 @@ class PostsController < ApplicationController
   # 3. Validates service response according to response definition
   # 4. Returns transformed data to client
   treaty :create
-
-  # Optional: Provide additional data from controller to service
-  treaty :index do
-    provide :current_user
-    provide :posts, from: :load_posts
-  end
-
-  private
-
-  def load_posts
-    Post.published.limit(10)
-  end
 end
 ```
+
+If you ran `rails new` without `--api`, add `skip_forgery_protection` to this controller: the request below has no [CSRF token](./docs/contracts.md#treaty-in-a-controller).
+
+Add the route to `config/routes.rb`:
+
+```ruby
+Rails.application.routes.draw do
+  resources :posts, only: :create
+end
+```
+
+Restart the server and send a request:
+
+```bash
+curl http://localhost:3000/posts \
+  -H "Content-Type: application/json" \
+  -d '{ "post": { "title": "Hello", "content": "First post" } }'
+
+# {"post":{"id":"5f0c7a0e-3f0b-4c55-9d0e-0d1a4c1f7f52","title":"Hello","content":"First post","summary":null,"created_at":"2026-01-15T10:30:00.000Z"}}
+```
+
+To return errors as JSON, add an [error handler](./docs/errors.md#answer-the-client).
 
 ## 🤝 Contributing
 

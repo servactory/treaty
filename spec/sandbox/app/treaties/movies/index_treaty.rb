@@ -13,8 +13,8 @@ module Movies
       end
 
       response 200 do
-        array :movies
-        object :meta
+        array(:movies) { object :_self, type: Hash }
+        object :meta, type: Hash
       end
 
       delegate_to ::Movies::V1::IndexService
@@ -104,7 +104,6 @@ module Movies
       end
 
       delegate_to(lambda do |params:|
-        # Custom filtering logic for films
         params
       end)
     end

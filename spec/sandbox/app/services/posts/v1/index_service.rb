@@ -4,7 +4,7 @@ module Posts
   module V1
     class IndexService < ApplicationService::Base
       input :inventory, type: Treaty::Action::Executor::Inventory, required: false
-      input :params, type: Hash, required: false, default: {}
+      input :params, type: Hash, required: false
 
       output :data, type: Hash
 

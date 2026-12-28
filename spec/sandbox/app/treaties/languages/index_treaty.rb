@@ -13,8 +13,8 @@ module Languages
       end
 
       response 200 do
-        array :features
-        object :meta
+        array(:features) { object :_self, type: Hash }
+        object :meta, type: Hash
       end
 
       delegate_to ::Languages::V1::IndexService

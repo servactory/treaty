@@ -4,70 +4,25 @@ module Treaty
   module Entity
     module Attribute
       module Option
-        # Central registry for all option processors (validators, modifiers, and conditionals).
+        # The list of options an attribute can have. A new option is a subclass of {Option::Base} and a line at the end
+        # of this file.
         #
-        # ## Purpose
+        # An option is of one of three categories. A `:validator` checks the value, a `:modifier` changes it or gives
+        # one, a `:conditional` decides whether the attribute takes part. Validators and modifiers run by `position`,
+        # the lowest first, in whatever order the author of the contract writes them. The two modifiers that give
+        # a value are an exception: `computed:` runs before the others and `default:` after `cast:`, whatever their
+        # `position` is.
         #
-        # Provides a centralized registry pattern for managing all option processors.
-        # Enables dynamic discovery and extensibility of the option system.
+        # The options are registered while this file is being loaded: an entity can be loaded before Rails has started.
         #
-        # ## Responsibilities
-        #
-        # 1. **Registration** - Stores option processor classes
-        # 2. **Retrieval** - Provides access to registered processors
-        # 3. **Categorization** - Organizes processors by category (validator/modifier/conditional)
-        # 4. **Validation** - Checks if options are registered
-        #
-        # ## Registered Options
-        #
-        # ### Validators (sorted by position)
-        # - `:type` → TypeValidator (position: 100)
-        # - `:required` → RequiredValidator (position: 200)
-        # - `:inclusion` → InclusionValidator (position: 300)
-        # - `:format` → FormatValidator (position: 400)
-        #
-        # ### Modifiers (sorted by position)
-        # - `:transform` → TransformModifier (position: 500)
-        # - `:cast` → CastModifier (position: 600)
-        # - `:computed` → ComputedModifier (position: 700)
-        # - `:default` → DefaultModifier (position: 800)
-        # - `:as` → AsModifier (position: 900)
-        #
-        # ### Conditionals (no position - handled separately)
-        # - `:if` → IfConditional
-        # - `:unless` → UnlessConditional
-        #
-        # ## Usage
-        #
-        # Registration (done in RegistryInitializer):
-        #   Registry.register(:required, RequiredValidator, category: :validator, position: 200)
-        #   Registry.register(:if, IfConditional, category: :conditional)
-        #
-        # Retrieval (done in OptionOrchestrator):
-        #   processor_class = Registry.processor_for(:required)
-        #   processor = processor_class.new(...)
-        #
-        # ## Extensibility
-        #
-        # To add a new option:
-        # 1. Create processor class inheriting from Option::Base
-        # 2. Register it: `Registry.register(:my_option, MyProcessor, category: :validator)`
-        # 3. Option becomes available in DSL immediately
-        #
-        # ## Architecture
-        #
-        # Works with:
-        # - RegistryInitializer - Populates registry with built-in options
-        # - OptionOrchestrator - Uses registry to build processors
-        # - Option::Base - Base class for all registered processors
+        # @api private
         class Registry
           class << self
-            # Register an option processor
-            #
-            # @param option_name [Symbol] The name of the option (e.g., :required, :as, :default)
-            # @param processor_class [Class] The processor class
-            # @param category [Symbol] The category (:validator, :modifier, or :conditional)
-            # @param position [Integer, nil] Execution order position (nil for conditionals)
+            # @param option_name [Symbol] the name in its full form: `:inclusion`, not `:in`
+            # @param processor_class [Class] a subclass of {Option::Base}
+            # @param category [Symbol] `:validator`, `:modifier` or `:conditional`
+            # @param position [Integer, nil] `nil` for a conditional, which runs before all others
+            # @return [void]
             def register(option_name, processor_class, category:, position: nil)
               registry[option_name] = {
                 processor_class:,
@@ -76,80 +31,64 @@ module Treaty
               }
             end
 
-            # Get processor class for an option
-            #
-            # @param option_name [Symbol] The name of the option
-            # @return [Class, nil] The processor class or nil if not found
+            # @param option_name [Symbol]
+            # @return [Class, nil] `nil` if there is no such option
             def processor_for(option_name)
               registry.dig(option_name, :processor_class)
             end
 
-            # Get category for an option
-            #
-            # @param option_name [Symbol] The name of the option
-            # @return [Symbol, nil] The category (:validator or :modifier) or nil if not found
-            def category_for(option_name)
-              registry.dig(option_name, :category)
-            end
-
-            # Get position for an option
-            #
-            # @param option_name [Symbol] The name of the option
-            # @return [Integer, nil] The execution order position or nil if not set
-            def position_for(option_name)
-              registry.dig(option_name, :position)
-            end
-
-            # Check if an option is registered
-            #
-            # @param option_name [Symbol] The name of the option
+            # @param option_name [Symbol]
             # @return [Boolean]
             def registered?(option_name)
               registry.key?(option_name)
             end
 
-            # Get all registered option names
-            #
-            # @return [Array<Symbol>]
+            # @return [Array<Symbol>] names in the order of registration
             def all_options
               registry.keys
             end
 
-            # Get all validators
-            #
-            # @return [Hash] Hash of option_name => processor_class for validators
+            # @return [Hash{Symbol => Class}] by position
             def validators
               registry.select { |_, info| info.fetch(:category) == :validator }
-                      .transform_values { |info| info.fetch(:processor_class) }
+                      .sort_by { |_, info| info.fetch(:position) }
+                      .to_h { |option_name, info| [option_name, info.fetch(:processor_class)] }
             end
 
-            # Get all modifiers
-            #
-            # @return [Hash] Hash of option_name => processor_class for modifiers
+            # @return [Hash{Symbol => Class}] by position
             def modifiers
               registry.select { |_, info| info.fetch(:category) == :modifier }
-                      .transform_values { |info| info.fetch(:processor_class) }
+                      .sort_by { |_, info| info.fetch(:position) }
+                      .to_h { |option_name, info| [option_name, info.fetch(:processor_class)] }
             end
 
-            # Get all conditionals
-            #
-            # @return [Hash] Hash of option_name => processor_class for conditionals
+            # @return [Hash{Symbol => Class}]
             def conditionals
               registry.select { |_, info| info.fetch(:category) == :conditional }
                       .transform_values { |info| info.fetch(:processor_class) }
             end
 
-            # Reset registry (mainly for testing)
-            def reset!
-              @registry = nil
-            end
-
             private
 
+            # The class, the category and the position of every option under its full name.
             def registry
               @registry ||= {}
             end
           end
+
+          register(:type, Validators::TypeValidator, category: :validator, position: 100)
+          register(:required, Validators::RequiredValidator, category: :validator, position: 200)
+          register(:inclusion, Validators::InclusionValidator, category: :validator, position: 300)
+          register(:format, Validators::FormatValidator, category: :validator, position: 400)
+
+          register(:transform, Modifiers::TransformModifier, category: :modifier, position: 500)
+          register(:cast, Modifiers::CastModifier, category: :modifier, position: 600)
+          register(:computed, Modifiers::ComputedModifier, category: :modifier, position: 700)
+          register(:default, Modifiers::DefaultModifier, category: :modifier, position: 800)
+          register(:as, Modifiers::AsModifier, category: :modifier, position: 900)
+
+          register(:if, Conditionals::IfConditional, category: :conditional)
+          register(:unless, Conditionals::UnlessConditional, category: :conditional)
         end
       end
     end

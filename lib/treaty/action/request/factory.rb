@@ -3,112 +3,66 @@
 module Treaty
   module Action
     module Request
-      # Factory for creating request attribute collections.
+      # The `request` of one version: `self` in its block. Blocks and entities add their attributes to the same level,
+      # and the entities do not change.
       #
-      # ## Purpose
-      #
-      # Captures request attribute definitions from treaty DSL and provides
-      # access to the resulting attribute collection. Supports both inline
-      # block syntax and Entity class references.
-      #
-      # ## Usage
-      #
-      # Created internally by:
-      # - Versions::Factory (when `request do ... end` is called)
-      #
-      # Consumed by:
-      # - Request::Validator (to validate incoming params)
-      # - Info::Builder (to build request schema information)
-      #
-      # ## Definition Modes
-      #
-      # ### Inline Block Mode
-      #
-      #   request do
-      #     object :post do
-      #       string :title, :required
-      #     end
-      #   end
-      #
-      # ### Entity Class Mode
-      #
-      #   request Posts::Create::RequestEntity
-      #
-      # ## Implementation
-      #
-      # Uses method_missing to forward DSL calls to a dynamically created
-      # Entity class. The Entity class collects all attribute definitions.
-      #
-      # ## Example
-      #
-      #   factory = Request::Factory.new
-      #   factory.object :post do
-      #     factory.string :title, :required
-      #   end
-      #   factory.collection_of_attributes  # => Collection with post attribute
+      # @api private
       class Factory
-        # Registers an Entity class for request schema
-        #
-        # Use this to reference a pre-defined Entity class instead of
-        # inline attribute definitions.
-        #
-        # @param entity_class [Class] Must be Treaty::Entity::Base subclass
-        # @raise [Treaty::Exceptions::Validation] If entity_class is invalid
-        # @return [void]
-        def use_entity(entity_class)
-          validate_entity_class!(entity_class)
-          @entity_class = entity_class
+        include Treaty::Entity::Attribute::DSL::Types
+
+        # @return [Treaty::Entity::Attribute::Collection]
+        attr_reader :collection_of_attributes
+
+        # Starts without attributes. A version that declares none accepts any params, and its service gets `params: {}`.
+        def initialize
+          @collection_of_attributes = Treaty::Entity::Attribute::Collection.new
         end
 
-        # Returns the collection of defined attributes
+        # Closes the side: nothing can be added to it, and it is ready for requests.
         #
-        # @return [Treaty::Entity::Attribute::Collection] Attribute collection
-        def collection_of_attributes
-          return Treaty::Entity::Attribute::Collection.new if @entity_class.nil?
+        # @return [self]
+        def freeze
+          collection_of_attributes.freeze
 
-          @entity_class.collection_of_attributes
-        end
-
-        # Forwards DSL method calls to internal Entity class
-        #
-        # Creates an anonymous Entity class on first call, then forwards
-        # all DSL methods (string, integer, object, etc.) to it.
-        #
-        # @param type [Symbol] Attribute type (method name)
-        # @param helpers [Array] Helper symbols and arguments
-        # @param options [Hash] Attribute options
-        # @param block [Proc] Block for nested attributes
-        # @return [void]
-        def method_missing(type, *helpers, **options, &block)
-          @entity_class ||= Class.new(Entity)
-
-          @entity_class.public_send(type, *helpers, **options, &block)
-        end
-
-        # Checks if method should be handled by method_missing
-        #
-        # @param name [Symbol] Method name
-        # @return [Boolean]
-        def respond_to_missing?(name, *)
           super
         end
 
         private
 
-        # Validates that entity_class is a Treaty::Entity::Base subclass
-        #
-        # @param entity_class [Class] Class to validate
-        # @raise [Treaty::Exceptions::Validation] If validation fails
-        # @return [void]
-        def validate_entity_class!(entity_class)
-          return if entity_class.is_a?(Class) && entity_class < Treaty::Entity::Base
+        # The class decides whether an attribute is required by default.
+        def attribute_class
+          Attribute::Attribute
+        end
 
-          raise Treaty::Exceptions::Validation,
-                I18n.t(
-                  "treaty.request.factory.invalid_entity_class",
-                  type: entity_class.class,
-                  value: entity_class
-                )
+        # Also checks the classes that `type:` names, because a request carries only hashes.
+        def declare(attribute)
+          super
+          validate_object_classes!([attribute])
+        end
+
+        # An entity may name a class for its response, so attributes of all levels are looked through. An attribute of
+        # an entity does not know where the entity is used, that is why the path is put together here.
+        def validate_object_classes!(attributes, path = nil)
+          attributes.each do |attribute|
+            place = attribute.name == :_self ? path : [path, attribute.name].compact.join(".")
+            validate_object_class!(attribute.option_orchestrator.type.object_class, place)
+
+            validate_object_classes!(attribute.collection_of_attributes, attribute.array? ? "#{place}[]" : place)
+          end
+        end
+
+        # Classes related to `Hash` are fine: `Enumerable` accepts any hash, `ActiveSupport::HashWithIndifferentAccess`
+        # those that come from a controller.
+        def validate_object_class!(object_class, attribute)
+          return if object_class.nil? || (object_class <=> Hash)
+
+          raise Treaty::Exceptions::Definition,
+                I18n.t("treaty.request.factory.object_class_not_supported", attribute:, type: object_class.to_s)
+        end
+
+        # Has a text of its own: an entity can stand right after `request`, without `use_entity`.
+        def reject_entity_class!(**details)
+          raise Treaty::Exceptions::Definition, I18n.t("treaty.request.factory.invalid_entity_class", **details)
         end
       end
     end

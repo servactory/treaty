@@ -3,125 +3,74 @@
 module Treaty
   module Action
     module Response
-      # Factory for creating response attribute collections.
+      # The `response` of one version: its status and `self` in its block. Blocks and entities add their attributes to
+      # the same level, and the entities do not change.
       #
-      # ## Purpose
-      #
-      # Captures response attribute definitions from treaty DSL and provides
-      # access to the resulting attribute collection. Supports both inline
-      # block syntax and Entity class references.
-      #
-      # ## Difference from Request::Factory
-      #
-      # Response::Factory stores HTTP status code along with attributes.
-      # This allows treaty to validate responses against expected status.
-      #
-      # ## Usage
-      #
-      # Created internally by:
-      # - Versions::Factory (when `response STATUS do ... end` is called)
-      #
-      # Consumed by:
-      # - Response::Validator (to validate service output)
-      # - Info::Builder (to build response schema information)
-      # - Versions::Execution::Base (to set response status)
-      #
-      # ## Definition Modes
-      #
-      # ### Inline Block Mode
-      #
-      #   response 201 do
-      #     object :post do
-      #       string :id
-      #       string :title
-      #     end
-      #   end
-      #
-      # ### Entity Class Mode
-      #
-      #   response 201, Posts::Create::ResponseEntity
-      #
-      # ## Example
-      #
-      #   factory = Response::Factory.new(201)
-      #   factory.status  # => 201
-      #   factory.object :post do
-      #     factory.string :id
-      #   end
-      #   factory.collection_of_attributes  # => Collection with post attribute
+      # @api private
       class Factory
-        # @return [Integer] HTTP status code for this response
+        include Treaty::Entity::Attribute::DSL::Types
+
+        CODES = 100..599
+        private_constant :CODES
+
+        # @return [Integer, Symbol] the status as it is written in the contract
         attr_reader :status
 
-        # Creates new response factory with HTTP status
-        #
-        # @param status [Integer] HTTP status code (200, 201, 404, etc.)
+        # @return [Integer] the status as a number: `201` and `:created` are the same one
+        attr_reader :code
+
+        # @return [Treaty::Entity::Attribute::Collection]
+        attr_reader :collection_of_attributes
+
+        # @param status [Integer, Symbol]
+        # @raise [Exceptions::Definition] if there is no such status
         def initialize(status)
           @status = status
+          @code = code_of(status) || reject_status!
+          @collection_of_attributes = Treaty::Entity::Attribute::Collection.new
         end
 
-        # Registers an Entity class for response schema
+        # Closes the side: nothing can be added to it, and it is ready for requests.
         #
-        # Use this to reference a pre-defined Entity class instead of
-        # inline attribute definitions.
-        #
-        # @param entity_class [Class] Must be Treaty::Entity::Base subclass
-        # @raise [Treaty::Exceptions::Validation] If entity_class is invalid
-        # @return [void]
-        def use_entity(entity_class)
-          validate_entity_class!(entity_class)
-          @entity_class = entity_class
-        end
+        # @return [self]
+        def freeze
+          collection_of_attributes.freeze
 
-        # Returns the collection of defined attributes
-        #
-        # @return [Treaty::Entity::Attribute::Collection] Attribute collection
-        def collection_of_attributes
-          return Treaty::Entity::Attribute::Collection.new if @entity_class.nil?
-
-          @entity_class.collection_of_attributes
-        end
-
-        # Forwards DSL method calls to internal Entity class
-        #
-        # Creates an anonymous Entity class on first call, then forwards
-        # all DSL methods (string, integer, object, etc.) to it.
-        #
-        # @param type [Symbol] Attribute type (method name)
-        # @param helpers [Array] Helper symbols and arguments
-        # @param options [Hash] Attribute options
-        # @param block [Proc] Block for nested attributes
-        # @return [void]
-        def method_missing(type, *helpers, **options, &block)
-          @entity_class ||= Class.new(Entity)
-
-          @entity_class.public_send(type, *helpers, **options, &block)
-        end
-
-        # Checks if method should be handled by method_missing
-        #
-        # @param name [Symbol] Method name
-        # @return [Boolean]
-        def respond_to_missing?(name, *)
           super
         end
 
         private
 
-        # Validates that entity_class is a Treaty::Entity::Base subclass
-        #
-        # @param entity_class [Class] Class to validate
-        # @raise [Treaty::Exceptions::Validation] If validation fails
-        # @return [void]
-        def validate_entity_class!(entity_class)
-          return if entity_class.is_a?(Class) && entity_class < Treaty::Entity::Base
+        # The class decides whether an attribute is required by default.
+        def attribute_class
+          Attribute::Attribute
+        end
 
-          raise Treaty::Exceptions::Validation,
+        # The method, not the table of Rack: names that Rack has renamed, such as `:unprocessable_entity`, are missing
+        # in the table, but still work.
+        def code_of(status)
+          case status
+          when Integer then status if CODES.cover?(status)
+          when Symbol then Rack::Utils.status_code(status)
+          end
+        rescue ArgumentError
+          nil
+        end
+
+        # Raises {Exceptions::Definition}. The text names the class and the value: `got String: "201"`.
+        def reject_status!
+          raise Treaty::Exceptions::Definition,
                 I18n.t(
-                  "treaty.response.factory.invalid_entity_class",
-                  type: entity_class.class,
-                  value: entity_class
+                  "treaty.response.factory.invalid_status",
+                  type: @status.class.to_s,
+                  # `inspect` of a model asks the database for its columns.
+                  value: @status.is_a?(Module) ? @status.to_s : @status.inspect
                 )
+        end
+
+        # Has a text of its own: an entity can stand right after `response 200`, without `use_entity`.
+        def reject_entity_class!(**details)
+          raise Treaty::Exceptions::Definition, I18n.t("treaty.response.factory.invalid_entity_class", **details)
         end
       end
     end

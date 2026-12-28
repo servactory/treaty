@@ -4,6 +4,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
   subject(:validator) do
     described_class.new(
       attribute_name: :test_attribute,
+      attribute_path: "test_attribute",
       attribute_type:,
       option_schema:
     )
@@ -16,7 +17,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :email" do
         let(:option_schema) { { is: :email, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -24,7 +25,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :uuid" do
         let(:option_schema) { { is: :uuid, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -32,7 +33,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :password" do
         let(:option_schema) { { is: :password, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -40,7 +41,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :date" do
         let(:option_schema) { { is: :date, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -48,7 +49,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :datetime" do
         let(:option_schema) { { is: :datetime, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -56,7 +57,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :time" do
         let(:option_schema) { { is: :time, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -64,7 +65,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :duration" do
         let(:option_schema) { { is: :duration, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -72,7 +73,7 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with valid format :boolean" do
         let(:option_schema) { { is: :boolean, message: nil } }
 
-        it "does not raise an error" do
+        it "accepts it" do
           expect { validator.validate_schema! }.not_to raise_error
         end
       end
@@ -80,9 +81,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with unknown format" do
         let(:option_schema) { { is: :unknown_format, message: nil } }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the format", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("unknown_format")
             end
@@ -97,9 +98,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with integer type" do
         let(:attribute_type) { :integer }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the type", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("integer")
             end
@@ -110,9 +111,9 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       context "with boolean type" do
         let(:attribute_type) { :boolean }
 
-        it "raises validation error", :aggregate_failures do
+        it "raises Definition that names the attribute and the type", :aggregate_failures do
           expect { validator.validate_schema! }.to(
-            raise_error(Treaty::Exceptions::Validation) do |exception|
+            raise_error(Treaty::Exceptions::Definition) do |exception|
               expect(exception.message).to include("test_attribute")
               expect(exception.message).to include("boolean")
             end
@@ -129,30 +130,29 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :uuid, message: nil } }
 
       it "accepts valid UUID", :aggregate_failures do
-        expect { validator.validate_value!("550e8400-e29b-41d4-a716-446655440000") }.not_to raise_error
-        expect { validator.validate_value!("6ba7b810-9dad-11d1-80b4-00c04fd430c8") }.not_to raise_error
+        expect { validator.validate_value!("550e8400-e29b-41d4-a716-446655440000", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("6ba7b810-9dad-11d1-80b4-00c04fd430c8", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
-      it "accepts empty string", :aggregate_failures do
-        expect { validator.validate_value!("") }.not_to raise_error
-        expect { validator.validate_value!("   ") }.not_to raise_error
+      it "accepts an empty string but not spaces", :aggregate_failures do
+        expect { validator.validate_value!("", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("   ", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
       end
 
       it "rejects invalid UUID", :aggregate_failures do
-        expect { validator.validate_value!("not-a-uuid") }.to(
+        expect { validator.validate_value!("not-a-uuid", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-uuid")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid uuid format")
           end
         )
       end
 
       it "rejects UUID without dashes" do
-        expect { validator.validate_value!("550e8400e29b41d4a716446655440000") }.to(
+        expect { validator.validate_value!("550e8400e29b41d4a716446655440000", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
@@ -162,25 +162,24 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :email, message: nil } }
 
       it "accepts valid email", :aggregate_failures do
-        expect { validator.validate_value!("user@example.com") }.not_to raise_error
-        expect { validator.validate_value!("john.doe@company.co.uk") }.not_to raise_error
+        expect { validator.validate_value!("user@example.com", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("john.doe@company.co.uk", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid email", :aggregate_failures do
-        expect { validator.validate_value!("not-an-email") }.to(
+        expect { validator.validate_value!("not-an-email", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-an-email")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid email format")
           end
         )
       end
 
       it "rejects email without @" do
-        expect { validator.validate_value!("userexample.com") }.to(
+        expect { validator.validate_value!("userexample.com", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
@@ -190,41 +189,41 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :password, message: nil } }
 
       it "accepts valid password", :aggregate_failures do
-        expect { validator.validate_value!("Password1") }.not_to raise_error
-        expect { validator.validate_value!("Abcd1234") }.not_to raise_error
-        expect { validator.validate_value!("Test1234Pass") }.not_to raise_error
+        expect { validator.validate_value!("Password1", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("Abcd1234", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("Test1234Pass", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects password without uppercase" do
-        expect { validator.validate_value!("password1") }.to(
+        expect { validator.validate_value!("password1", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
 
       it "rejects password without lowercase" do
-        expect { validator.validate_value!("PASSWORD1") }.to(
+        expect { validator.validate_value!("PASSWORD1", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
 
       it "rejects password without digit" do
-        expect { validator.validate_value!("Password") }.to(
+        expect { validator.validate_value!("Password", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
 
       it "rejects password too short" do
-        expect { validator.validate_value!("Pass1") }.to(
+        expect { validator.validate_value!("Pass1", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
 
       it "rejects password too long" do
-        expect { validator.validate_value!("Password123456789") }.to(
+        expect { validator.validate_value!("Password123456789", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
@@ -234,24 +233,23 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :date, message: nil } }
 
       it "accepts valid date", :aggregate_failures do
-        expect { validator.validate_value!("2025-01-15") }.not_to raise_error
-        expect { validator.validate_value!("2024-12-31") }.not_to raise_error
+        expect { validator.validate_value!("2025-01-15", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("2024-12-31", build_scope) }.not_to raise_error
       end
 
-      it "accepts various date formats", :aggregate_failures do
-        expect { validator.validate_value!("15/01/2025") }.not_to raise_error  # DD/MM/YYYY
-        expect { validator.validate_value!("2025/01/15") }.not_to raise_error  # YYYY/MM/DD
+      it "rejects dates that are not in ISO 8601", :aggregate_failures do
+        expect { validator.validate_value!("15/01/2025", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
+        expect { validator.validate_value!("2025/01/15", build_scope) }.to raise_error(Treaty::Exceptions::Validation)
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid date", :aggregate_failures do
-        expect { validator.validate_value!("not-a-date") }.to(
+        expect { validator.validate_value!("not-a-date", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-date")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid date format")
           end
         )
       end
@@ -261,19 +259,18 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :datetime, message: nil } }
 
       it "accepts valid datetime", :aggregate_failures do
-        expect { validator.validate_value!("2025-01-15T10:30:00Z") }.not_to raise_error
-        expect { validator.validate_value!("2024-12-31 23:59:59") }.not_to raise_error
+        expect { validator.validate_value!("2025-01-15T10:30:00Z", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("2024-12-31 23:59:59", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid datetime", :aggregate_failures do
-        expect { validator.validate_value!("not-a-datetime") }.to(
+        expect { validator.validate_value!("not-a-datetime", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-datetime")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid datetime format")
           end
         )
       end
@@ -283,20 +280,19 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :time, message: nil } }
 
       it "accepts valid time", :aggregate_failures do
-        expect { validator.validate_value!("10:30:00") }.not_to raise_error
-        expect { validator.validate_value!("23:59:59") }.not_to raise_error
-        expect { validator.validate_value!("10:30 AM") }.not_to raise_error
+        expect { validator.validate_value!("10:30:00", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("23:59:59", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("10:30 AM", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid time", :aggregate_failures do
-        expect { validator.validate_value!("not-a-time") }.to(
+        expect { validator.validate_value!("not-a-time", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-time")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid time format")
           end
         )
       end
@@ -306,28 +302,27 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :duration, message: nil } }
 
       it "accepts valid duration", :aggregate_failures do
-        expect { validator.validate_value!("P1D") }.not_to raise_error      # 1 day
-        expect { validator.validate_value!("PT2H") }.not_to raise_error     # 2 hours
-        expect { validator.validate_value!("PT30M") }.not_to raise_error    # 30 minutes
-        expect { validator.validate_value!("P1W") }.not_to raise_error      # 1 week
-        expect { validator.validate_value!("PT1H30M") }.not_to raise_error  # 1 hour 30 minutes
+        expect { validator.validate_value!("P1D", build_scope) }.not_to raise_error      # 1 day
+        expect { validator.validate_value!("PT2H", build_scope) }.not_to raise_error     # 2 hours
+        expect { validator.validate_value!("PT30M", build_scope) }.not_to raise_error    # 30 minutes
+        expect { validator.validate_value!("P1W", build_scope) }.not_to raise_error      # 1 week
+        expect { validator.validate_value!("PT1H30M", build_scope) }.not_to raise_error  # 1 hour 30 minutes
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid duration", :aggregate_failures do
-        expect { validator.validate_value!("not-a-duration") }.to(
+        expect { validator.validate_value!("not-a-duration", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation) do |exception|
-            expect(exception.message).to include("test_attribute")
-            expect(exception.message).to include("not-a-duration")
+            expect(exception.message).to eq("Attribute 'test_attribute' has invalid duration format")
           end
         )
       end
 
       it "rejects non-ISO 8601 duration format" do
-        expect { validator.validate_value!("1 day") }.to(
+        expect { validator.validate_value!("1 day", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
@@ -337,26 +332,26 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :boolean, message: nil } }
 
       it "accepts valid boolean strings", :aggregate_failures do
-        expect { validator.validate_value!("true") }.not_to raise_error
-        expect { validator.validate_value!("false") }.not_to raise_error
-        expect { validator.validate_value!("0") }.not_to raise_error
-        expect { validator.validate_value!("1") }.not_to raise_error
-        expect { validator.validate_value!("TRUE") }.not_to raise_error
-        expect { validator.validate_value!("FALSE") }.not_to raise_error
+        expect { validator.validate_value!("true", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("false", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("0", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("1", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("TRUE", build_scope) }.not_to raise_error
+        expect { validator.validate_value!("FALSE", build_scope) }.not_to raise_error
       end
 
       it "accepts nil" do
-        expect { validator.validate_value!(nil) }.not_to raise_error
+        expect { validator.validate_value!(nil, build_scope) }.not_to raise_error
       end
 
       it "rejects invalid boolean strings", :aggregate_failures do
-        expect { validator.validate_value!("yes") }.to(
+        expect { validator.validate_value!("yes", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
-        expect { validator.validate_value!("no") }.to(
+        expect { validator.validate_value!("no", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
-        expect { validator.validate_value!("2") }.to(
+        expect { validator.validate_value!("2", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation)
         )
       end
@@ -366,9 +361,27 @@ RSpec.describe Treaty::Entity::Attribute::Option::Validators::FormatValidator do
       let(:option_schema) { { is: :email, message: "Invalid email format" } }
 
       it "uses custom message" do
-        expect { validator.validate_value!("not-an-email") }.to(
+        expect { validator.validate_value!("not-an-email", build_scope) }.to(
           raise_error(Treaty::Exceptions::Validation, "Invalid email format")
         )
+      end
+    end
+  end
+
+  describe "in a contract" do
+    it_behaves_like "an option on every level", :string, { format: :email },
+                    passes: { "ann@example.com" => "ann@example.com" }, rejects: ["ann"]
+
+    {
+      uuid: ["550E8400-E29B-41D4-A716-446655440000", ["550e8400-e29b-41d4-a716-446655440000\n"]],
+      password: ["Passw0rdPassw0rd", ["Passw0rd\n"]],
+      boolean: ["True", ["1\n"]],
+      date: ["2025-W03-3", ["2025-02-30", "10:30"]],
+      datetime: ["2025-01-15 10:30:00 +0300", ["2025-02-30T10:30:00Z", "10:30"]],
+      time: ["10:30:15 -0300", ["25:00"]]
+    }.each do |format, (accepted, rejected)|
+      describe format.to_s do
+        it_behaves_like "an option", :string, { format: }, passes: { accepted => accepted }, rejects: rejected
       end
     end
   end

@@ -4,70 +4,28 @@ module Treaty
   module Action
     module Versions
       module Execution
-        # Executes the configured service/proc with validated parameters.
+        # Calls the service of a version once and passes it only the arguments it accepts.
         #
-        # ## Purpose
+        # There are two: `params:`, which the contract has checked, and `inventory:`, if the controller provides
+        # anything. A service of Servactory gets those that it has inputs for, see {Arguments} for the others. A method
+        # with `(...)` accepts everything, even if the code it passes the arguments on to does not.
         #
-        # Handles the actual execution of the delegated service, supporting
-        # multiple executor types: Class, String path, and Proc/Lambda.
-        # Provides special handling for Servactory services.
+        # A class named by a string or a symbol is looked up on every request, because Rails replaces it when its file
+        # changes.
         #
-        # ## Usage
-        #
-        # Called by:
-        # - Versions::Workspace (after request validation)
-        #
-        # ## Executor Types
-        #
-        # | Type | Example | Resolution |
-        # |------|---------|------------|
-        # | Class | `Posts::CreateService` | Direct call |
-        # | String | `"posts/create_service"` | Constantized then called |
-        # | Proc | `->(params:) { ... }` | Direct call |
-        #
-        # ## Servactory Integration
-        #
-        # Detects Servactory services via `servactory?` class method.
-        # Catches Servactory-specific exceptions and wraps them in
-        # `Treaty::Exceptions::Execution`.
-        #
-        # ## Execution Flow
-        #
-        # 1. Resolve executor (constantize string if needed)
-        # 2. Build call parameters (params + optional inventory)
-        # 3. Execute via appropriate method:
-        #    - Proc: `executor.call(**params)`
-        #    - Servactory: `executor.call!(**params)`
-        #    - Regular: `executor.public_send(method, **params)`
-        # 4. Extract data from result (handles `.data` accessor)
-        #
-        # ## Example
-        #
-        #   result = Execution::Request.execute!(
-        #     version_factory: factory,
-        #     validated_params: { post: { title: "Hello" } },
-        #     inventory: inventory_collection,
-        #     context: controller
-        #   )
-        class Request # rubocop:disable Metrics/ClassLength
-          # Executes service with validated parameters (class method shortcut)
-          #
-          # @param version_factory [Treaty::Action::Versions::Factory] Version configuration
-          # @param validated_params [Hash] Validated request parameters
-          # @param inventory [Treaty::Action::Inventory::Collection, nil] Optional inventory
-          # @param context [Object, nil] Controller context for inventory
-          # @return [Hash] Service execution result
-          # @raise [Treaty::Exceptions::Execution] If execution fails
+        # @api private
+        class Request
+          # @param (see #initialize)
+          # @return (see #execute!)
+          # @raise (see #execute!)
           def self.execute!(...)
             new(...).execute!
           end
 
-          # Creates a new execution request instance
-          #
-          # @param version_factory [Treaty::Action::Versions::Factory] Version with executor configuration
-          # @param validated_params [Hash] Validated request parameters
-          # @param inventory [Treaty::Action::Inventory::Collection, nil] Optional inventory
-          # @param context [Object, nil] Controller context for inventory evaluation
+          # @param version_factory [Factory]
+          # @param validated_params [Hash{Symbol => Object}]
+          # @param inventory [Inventory::Collection, nil]
+          # @param context [Object, nil] the controller, whose methods are sources of the inventory
           def initialize(version_factory:, validated_params:, inventory: nil, context: nil)
             @inventory = inventory
             @context = context
@@ -75,99 +33,37 @@ module Treaty
             @validated_params = validated_params
           end
 
-          # Executes the service and returns result
-          #
-          # @return [Hash] Execution result data
-          # @raise [Treaty::Exceptions::Execution] If executor missing or fails
+          # @return [Object] what the service returned
+          # @raise [Exceptions::Definition] if the class or its method does not exist, or if the name belongs to
+          #   a constant that is not a class, a module or a lambda. A mistake inside of the file of the class is
+          #   {Exceptions::Execution}.
+          # @raise [Exceptions::Rejection] if the service refuses, or if it fails with an exception that has a status
+          #   in Rails
+          # @raise [Exceptions::Execution] if the service fails otherwise
           def execute!
-            raise_executor_missing_error! if @version_factory.executor.nil?
-
-            extract_data_from_result
+            Treaty::Boundary.call(failure_text) { call_service(find_service(@version_factory.executor.executor)) }
           end
 
           private
 
-          # Extracts data from execution result
-          #
-          # Handles different result types:
-          # - Proc results returned directly
-          # - Objects with `.data` accessor unwrapped
-          # - Other results returned directly
-          #
-          # @return [Object] Extracted result data
-          def extract_data_from_result
-            return execution_result if executor.is_a?(Proc)
-            return execution_result.data if execution_result.respond_to?(:data)
+          # Looks up a name, while a class, a module and a lambda are returned as they are.
+          def find_service(executor)
+            return executor if service?(executor)
 
-            execution_result
+            class_name = normalize_constant_name(executor)
+            service = Treaty::Constant.find(class_name)
+            return service if service?(service)
+
+            reject!("treaty.execution.executor_not_found", class_name:) if service.nil?
+            reject!("treaty.execution.executor_invalid_constant", name: class_name, type: service.class.to_s)
           end
 
-          ########################################################################
-
-          # Executes and caches the service result
-          #
-          # @return [Object] Raw execution result
-          def execution_result
-            @execution_result ||=
-              if executor.is_a?(Proc)
-                execute_proc
-              elsif servactory_service?
-                execute_servactory
-              else
-                execute_regular_class
-              end
+          # An object with the method `call` is not a service, only a lambda, a class or a module is.
+          def service?(value)
+            value.is_a?(Proc) || value.is_a?(Module)
           end
 
-          ########################################################################
-
-          # Returns resolved executor (cached)
-          #
-          # @return [Class, Proc] Resolved executor
-          def executor
-            @executor ||= resolve_executor(@version_factory.executor.executor)
-          end
-
-          ########################################################################
-
-          # Resolves executor from various input types
-          #
-          # @param executor [Class, String, Symbol, Proc] Executor reference
-          # @return [Class, Proc] Resolved executor
-          # @raise [Treaty::Exceptions::Execution] If resolution fails
-          def resolve_executor(executor) # rubocop:disable Metrics/MethodLength
-            return executor if executor.is_a?(Proc) || executor.is_a?(Class)
-
-            if executor.is_a?(String) || executor.is_a?(Symbol)
-              string_executor = executor.to_s
-
-              if string_executor.empty?
-                raise Treaty::Exceptions::Execution,
-                      I18n.t("treaty.execution.executor_empty")
-              end
-
-              constant_name = normalize_constant_name(executor)
-
-              begin
-                constant_name.constantize
-              rescue NameError
-                raise Treaty::Exceptions::Execution,
-                      I18n.t("treaty.execution.executor_not_found", class_name: constant_name)
-              end
-            else
-              raise Treaty::Exceptions::Execution,
-                    I18n.t("treaty.execution.executor_invalid_type", type: executor.class)
-            end
-          end
-
-          ########################################################################
-
-          # Normalizes string/symbol to constant name
-          #
-          # Handles path-style strings like "posts/create_service"
-          # converting to "Posts::CreateService".
-          #
-          # @param name [String, Symbol] Name to normalize
-          # @return [String] Constant name
+          # Turns a path, such as `posts/create_service`, into the name of a class. Any other name stays as it is.
           def normalize_constant_name(name)
             string = name.to_s
 
@@ -177,108 +73,48 @@ module Treaty
             string
           end
 
-          ########################################################################
-          ########################################################################
-          ########################################################################
+          # The method from `delegate_to` is not used for a lambda and for a service of Servactory.
+          def call_service(service)
+            return Treaty::Arguments.call(service, arguments) if service.is_a?(Proc)
+            return call_servactory(service) if servactory?(service)
 
-          # Creates inventory executor for lazy evaluation
-          #
-          # @return [Treaty::Action::Executor::Inventory] Inventory executor
-          def evaluated_inventory
-            @evaluated_inventory ||= Treaty::Action::Executor::Inventory.new(@inventory, @context)
-          end
-
-          ########################################################################
-
-          # Executes Proc executor
-          #
-          # @return [Object] Proc result
-          # @raise [Treaty::Exceptions::Execution] If proc raises error
-          def execute_proc
-            executor.call(**build_call_params)
-          rescue StandardError => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.proc_error", message: e.message)
-          end
-
-          # Executes Servactory service
-          #
-          # Uses `call!` method and catches Servactory-specific exceptions.
-          #
-          # @return [Object] Service result
-          # @raise [Treaty::Exceptions::Execution] If service raises error
-          def execute_servactory # rubocop:disable Metrics/MethodLength
-            executor.call!(**build_call_params)
-          rescue Servactory::Exceptions::Input => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.servactory_input_error", message: e.message)
-          rescue Servactory::Exceptions::Internal => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.servactory_internal_error", message: e.message)
-          rescue Servactory::Exceptions::Output => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.servactory_output_error", message: e.message)
-          rescue Servactory::Exceptions::Failure => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.servactory_failure_error", message: e.message)
-          end
-
-          # Executes regular class with configured method
-          #
-          # @return [Object] Method result
-          # @raise [Treaty::Exceptions::Execution] If method missing or raises error
-          def execute_regular_class # rubocop:disable Metrics/MethodLength
             method_name = @version_factory.executor.method
+            return Treaty::Arguments.call(service, arguments, method_name) if service.respond_to?(method_name)
 
-            unless executor.respond_to?(method_name)
-              raise Treaty::Exceptions::Execution,
-                    I18n.t(
-                      "treaty.execution.method_not_found",
-                      method: method_name,
-                      class_name: executor
-                    )
-            end
-
-            executor.public_send(method_name, **build_call_params)
-          rescue StandardError => e
-            raise Treaty::Exceptions::Execution,
-                  I18n.t("treaty.execution.regular_service_error", message: e.message)
+            reject!("treaty.execution.method_not_found", method: method_name.to_s, class_name: service.to_s)
           end
 
-          ########################################################################
-          ########################################################################
-          ########################################################################
-
-          # Builds parameters hash for service call
-          #
-          # Includes validated params and optionally inventory if defined.
-          #
-          # @return [Hash] Call parameters
-          def build_call_params
-            if @inventory&.exists?
-              { params: @validated_params, inventory: evaluated_inventory }
-            else
-              { params: @validated_params }
-            end
+          # Asks the service itself, because Servactory may not be installed.
+          def servactory?(service)
+            service.respond_to?(:servactory?) && service.servactory?
           end
 
-          # Raises error when executor not configured
-          #
-          # @raise [Treaty::Exceptions::Execution]
-          def raise_executor_missing_error!
-            raise Treaty::Exceptions::Execution,
-                  I18n.t(
-                    "treaty.execution.executor_missing",
-                    version: @version_factory.version
-                  )
+          # `call!` takes any hash, so its parameters do not show what the service accepts, and an argument without
+          # an input is an error of Servactory.
+          def call_servactory(service)
+            Treaty::Arguments.call(service, arguments.slice(*service.info.inputs.keys), :call!)
           end
 
-          # Checks if executor is a Servactory service
-          #
-          # @return [Boolean] True if executor responds to servactory?
-          def servactory_service?
-            executor.respond_to?(:servactory?) &&
-              executor.servactory?
+          # What the service is called with: `params:` and, if the controller provides something, `inventory:`.
+          def arguments
+            return { params: @validated_params } unless @inventory&.exists?
+
+            { params: @validated_params, inventory: Treaty::Action::Executor::Inventory.new(@inventory, @context) }
+          end
+
+          # A lambda for {Boundary.call}: the text is put together only if something fails.
+          def failure_text
+            ->(exception:, **) { text_for("treaty.execution.service_error", exception:) }
+          end
+
+          # Raises {Exceptions::Definition} with the text under the key, which names the contract and the version.
+          def reject!(key, **details)
+            raise Treaty::Exceptions::Definition, text_for(key, **details)
+          end
+
+          # Unless the service is a lambda, the backtrace does not lead to the contract, so every text names it.
+          def text_for(key, **details)
+            I18n.t(key, treaty: @version_factory.treaty.to_s, version: @version_factory.version.to_s, **details)
           end
         end
       end

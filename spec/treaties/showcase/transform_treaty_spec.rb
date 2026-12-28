@@ -3,13 +3,7 @@
 RSpec.describe Showcase::TransformTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -310,7 +304,7 @@ RSpec.describe Showcase::TransformTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which transforms the request" do
       let(:version) { "1" }
 
       let(:params) do
@@ -323,28 +317,40 @@ RSpec.describe Showcase::TransformTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "HELLO",
-                example2: "world",
-                example3: 500
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "HELLO",
+            example2: "world",
+            example3: 500
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "returns example1 in upper case, example2 without spaces and example3 times 100" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which transforms the response" do
       let(:version) { "2" }
 
       let(:params) do
@@ -357,28 +363,40 @@ RSpec.describe Showcase::TransformTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "HELLO",
-                example2: "world",
-                example3: 500
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "HELLO",
+            example2: "world",
+            example3: 500
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "returns example1 in upper case, example2 without spaces and example3 times 100" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which writes transform in the full form" do
       let(:version) { "3" }
 
       let(:params) do
@@ -390,27 +408,39 @@ RSpec.describe Showcase::TransformTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "HELLO",
-                example2: "world"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "HELLO",
+            example2: "world"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
+
+      it "returns example1 in upper case and example2 without spaces" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 4" do
+    context "with version 4, which gives transform a message of its own" do
       let(:version) { "4" }
 
       context "when data is valid" do
@@ -423,23 +453,35 @@ RSpec.describe Showcase::TransformTreaty do
           }
         end
 
-        it { expect { perform }.not_to raise_error }
-
-        it { expect(perform.data).to be_a(Hash) }
-        it { expect(perform.status).to eq(200) }
-        it { expect(perform.version).to eq(Gem::Version.new("4")) }
-
-        it do
-          expect(perform.data).to match(
-            {
-              showcase: match(
-                {
-                  example1: "HELLO",
-                  example2: "world"
-                }
-              )
+        let(:expected_data) do
+          {
+            showcase: {
+              example1: "HELLO",
+              example2: "world"
             }
-          )
+          }
+        end
+
+        it "accepts the request" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("4"))
+        end
+
+        it "leaves out an attribute that the contract does not declare" do
+          params[:showcase][:unknown] = "Value"
+
+          expect(perform.data).to match(expected_data)
+        end
+
+        it "answers with the status 200" do
+          expect(perform.status).to eq(200)
+        end
+
+        it "runs version 4" do
+          expect(perform.version).to eq(Gem::Version.new("4"))
+        end
+
+        it "returns example1 in upper case and example2 without spaces" do
+          expect(perform.data).to match(expected_data)
         end
       end
     end

@@ -12,7 +12,7 @@ module Languages
       end
 
       response 200 do
-        object :feature
+        object :feature, type: Hash
       end
 
       delegate_to ::Languages::V1::ShowService
@@ -85,7 +85,7 @@ module Languages
             array :gems do
               string :name
               string :purpose
-              string :repository, as: :repo_url
+              string :repo_url, as: :repository
             end
 
             array :frameworks, :optional do

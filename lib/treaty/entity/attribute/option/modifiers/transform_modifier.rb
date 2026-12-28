@@ -5,106 +5,59 @@ module Treaty
     module Attribute
       module Option
         module Modifiers
-          # Transforms attribute values using custom lambda functions.
+          # The `transform:` option: a lambda that gets the value and returns the one to use instead.
           #
-          # ## Usage Examples
+          # The lambda takes `value:` and runs after all checks and before `cast:`. Its result is not checked and may be
+          # of any type. It is not called for `nil`. It is called for an empty string, unless `cast:` turns that into
+          # `nil`.
           #
-          # Simple mode:
-          #   integer :amount, transform: ->(value:) { value * 100 }
-          #   string :title, transform: ->(value:) { value.strip.upcase }
+          # On an object or an array it gets the value after the attributes of the block have been processed.
           #
-          # Advanced mode with custom error message:
-          #   integer :amount, transform: {
-          #     is: ->(value:) { value * 100 },
-          #     message: "Failed to transform amount"
-          #   }
+          # If the lambda fails, the value does not suit it. In a request {Exceptions::Validation} is raised with
+          # the original exception in `cause`. An exception that has a status in Rails, such as
+          # `ActiveRecord::RecordNotFound`, raises {Exceptions::Rejection} with that status, unless the option has
+          # a `message:`. In a response any failure is {Exceptions::Execution}.
           #
-          # ## Use Cases
+          # A result of `computed:` is not what the client sent. In a request {Exceptions::Execution} is then raised in
+          # place of {Exceptions::Validation}, and an exception with a status is {Exceptions::Rejection} even if there
+          # is a `message:`.
           #
-          # 1. **Request transformation**:
-          #    ```ruby
-          #    request do
-          #      integer :amount_cents, transform: ->(value:) { value * 100 }
-          #    end
-          #    # Input: { amount_cents: 10 }
-          #    # Service receives: { amount_cents: 1000 }
-          #    ```
+          # The text of an exception that rejects a request goes to the log with the level `info`. Some methods quote
+          # the value in it, `Integer(value)` for one, and `config.filter_parameters` does not hide it there. For
+          # a secret value raise an exception with a text of your own, inside a `rescue` with `cause: nil`: the line
+          # names the whole chain.
           #
-          # 2. **Response transformation**:
-          #    ```ruby
-          #    response 200 do
-          #      string :title, transform: ->(value:) { value.titleize }
-          #    end
-          #    # Service returns: { title: "hello world" }
-          #    # Output: { title: "Hello World" }
-          #    ```
+          # @example
+          #   string :title, transform: ->(value:) { value.strip }
+          #   string :settings, transform: { is: ->(value:) { JSON.parse(value) }, message: "Send valid JSON" }
           #
-          # 3. **Complex transformations**:
-          #    ```ruby
-          #    string :email, transform: ->(value:) { value.downcase.strip }
-          #    datetime :timestamp, transform: ->(value:) { value.iso8601 }
-          #    ```
+          #   # { "title": " Hello ", "settings": "{}" }
+          #   # the service receives { title: "Hello", settings: {} }
           #
-          # ## Important Notes
-          #
-          # - Lambda must accept named argument `value:`
-          # - All exceptions raised in lambda are caught and re-raised as Validation errors
-          # - Transformation is applied during Phase 3 (after validation)
-          # - Can be combined with other options (required, default, as, etc.)
-          #
-          # ## Error Handling
-          #
-          # If the lambda raises any exception, it's caught and converted to a
-          # Treaty::Exceptions::Validation with appropriate error message.
-          #
-          # ## Advanced Mode
-          #
-          # Schema format: `{ is: lambda, message: nil }`
+          #   # { "title": "Hello", "settings": "{" }
+          #   # raises Validation: Send valid JSON
           class TransformModifier < Treaty::Entity::Attribute::Option::Base
-            # Validates that transform value is a lambda
-            #
-            # @raise [Treaty::Exceptions::Validation] If transform is not a Proc/lambda
             # @return [void]
+            # @raise [Exceptions::Definition] if the value does not respond to `call`
             def validate_schema!
               transform_lambda = option_value
 
               return if transform_lambda.respond_to?(:call)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.transform.invalid_type",
-                      attribute: @attribute_name,
-                      type: transform_lambda.class
-                    )
+              reject_declaration!(
+                "treaty.attributes.modifiers.transform.invalid_type",
+                type: transform_lambda.class.to_s
+              )
             end
 
-            # Applies transformation to the value using the provided lambda
-            # Catches all exceptions and re-raises as Validation errors
-            # Skips transformation for nil values (handled by RequiredValidator)
-            #
-            # @param value [Object] The current value
-            # @param _root_data [Hash] Unused root data parameter
-            # @return [Object] Transformed value
-            def transform_value(value, _root_data = {}) # rubocop:disable Metrics/MethodLength
-              return value if value.nil? # Transform doesn't modify nil, required validator handles it.
+            # @param value [Object]
+            # @param scope [Validation::Scope]
+            # @return [Object, nil] what the lambda returns, `nil` for `nil`
+            # @raise [Exceptions::Base] if the lambda fails
+            def transform_value(value, scope)
+              return value if value.nil?
 
-              transform_lambda = option_value
-
-              # Call lambda with named argument
-              transform_lambda.call(value:)
-            rescue StandardError => e
-              attributes = {
-                attribute: @attribute_name,
-                error: e.message
-              }
-
-              # Catch all exceptions from lambda execution
-              error_message = resolve_custom_message(**attributes) || I18n.t(
-                "treaty.attributes.modifiers.transform.execution_error",
-                **attributes
-              )
-
-              raise Treaty::Exceptions::Validation, error_message
+              run(scope, "treaty.attributes.modifiers.transform.execution_error", { value: }, refuse: true)
             end
           end
         end

@@ -3,188 +3,142 @@
 module Treaty
   module Entity
     module Attribute
-      # Orchestrates all option processors for a single attribute.
+      # The options of one attribute: which of them check the value, which change it, and in what order.
       #
-      # ## Purpose
+      # Any option takes part by its category and its position in {Option::Registry}. By name are known only those that
+      # decide where the value comes from and how it is read.
       #
-      # Coordinates the execution of all option processors (validators and modifiers)
-      # for an attribute through three distinct processing phases.
-      #
-      # ## Responsibilities
-      #
-      # 1. **Processor Building** - Creates instances of all relevant option processors
-      # 2. **Schema Validation** - Validates DSL definition correctness (phase 1)
-      # 3. **Value Validation** - Validates runtime data values (phase 2)
-      # 4. **Value Transformation** - Transforms values through modifiers (phase 3)
-      # 5. **Name Transformation** - Provides target name if `as:` option is used
-      #
-      # ## Processing Phases
-      #
-      # ### Phase 1: Schema Validation
-      # Validates that the attribute definition in the DSL is correct.
-      # Called once during treaty definition loading.
-      #
-      # ```ruby
-      # orchestrator.validate_schema!
-      # ```
-      #
-      # ### Phase 2: Value Validation
-      # Validates that runtime data matches the constraints.
-      # Called for each request/response.
-      #
-      # ```ruby
-      # orchestrator.validate_value!(value)
-      # ```
-      #
-      # ### Phase 3: Value Transformation
-      # Transforms the value (applies defaults, renaming, etc.).
-      # Called for each request/response after validation.
-      #
-      # ```ruby
-      # transformed = orchestrator.transform_value(value)
-      # ```
-      #
-      # ## Usage
-      #
-      # Used by AttributeValidator to coordinate all option processing:
-      #
-      #   orchestrator = OptionOrchestrator.new(attribute)
-      #   orchestrator.validate_schema!
-      #   orchestrator.validate_value!(value)
-      #   transformed = orchestrator.transform_value(value)
-      #   target_name = orchestrator.target_name
-      #
-      # ## Processor Building
-      #
-      # Automatically:
-      # - Builds processor instances for all defined options
-      # - Always includes TypeValidator (even if not explicitly defined)
-      # - Validates that all options are registered in Registry
-      # - Raises error for unknown options
-      #
-      # ## Architecture
-      #
-      # Works with:
-      # - Option::Registry - Looks up processor classes
-      # - Option::Base - Base class for all processors
-      # - AttributeValidator - Uses orchestrator to coordinate processing
+      # @api private
       class OptionOrchestrator
-        # Creates a new orchestrator instance
-        #
-        # @param attribute [Attribute::Base] The attribute to orchestrate options for
+        # @return [Option::Conditionals::Base, nil] `if:` or `unless:`
+        attr_reader :conditional
+
+        # @return [Option::Validators::TypeValidator] always there, also without the option `type:`
+        attr_reader :type
+
+        # @return [Option::Validators::RequiredValidator]
+        attr_reader :required
+
+        # @return [Option::Modifiers::ComputedModifier, nil]
+        attr_reader :computed
+
+        # @return [Option::Modifiers::DefaultModifier, nil]
+        attr_reader :default
+
+        # @return [Symbol] the name of the attribute in the result
+        attr_reader :target_name
+
+        # @param attribute [Base]
         def initialize(attribute)
           @attribute = attribute
           @processors = build_processors
+          @type, @required, @computed, @default, @cast, @transform =
+            @processors.values_at(:type, :required, :computed, :default, :cast, :transform)
+
+          sort_processors
         end
 
-        # Phase 1: Validates all option schemas
-        # Ensures DSL definition is correct and all options are registered
+        # Checks how the options are declared.
         #
-        # @raise [Treaty::Exceptions::Validation] If unknown options found
         # @return [void]
+        # @raise [Exceptions::Definition] if there is no such option, if two options contradict each other, if one of
+        #   them has a wrong value or if a constant `default:` does not suit the others
         def validate_schema!
           validate_known_options!
+          validate_conditionals!
 
           @processors.each_value(&:validate_schema!)
+          @default&.validate_with!(options_around_default)
         end
 
-        # Phase 2: Validates value against all option validators
-        # Validates runtime data against all defined constraints
+        # @param value [Object] what was sent for the attribute
+        # @return [Object, nil] the value both passes work with, `nil` for an empty string that `cast:` cannot convert
+        def incoming_value(value)
+          @cast ? @cast.incoming_value(value) : value
+        end
+
+        # Checks what was sent. A value that `cast:` cannot convert is rejected here as well, unless `transform:` is
+        # going to change it first.
         #
-        # @param value [Object] The value to validate
-        # @raise [Treaty::Exceptions::Validation] If validation fails
+        # @param value [Object]
+        # @param scope [Validation::Scope]
         # @return [void]
-        def validate_value!(value)
-          @processors.each_value do |processor|
-            processor.validate_value!(value)
-          end
+        # @raise [Exceptions::Base]
+        def validate_value!(value, scope)
+          @validators.each { |validator| validator.validate_value!(value, scope) }
+
+          @cast.transform_value(value, scope) if @cast && @transform.nil?
         end
 
-        # Phase 3: Transforms value through all option modifiers
-        # Applies transformations like defaults, type coercion, etc.
-        #
-        # @param value [Object] The value to transform
-        # @param root_data [Hash] Full raw data from root level (used by computed modifier)
-        # @return [Object] Transformed value
-        def transform_value(value, root_data = {})
-          @processors.values.reduce(value) do |current_value, processor|
-            processor.transform_value(current_value, root_data)
-          end
-        end
-
-        # Checks if any processor transforms the attribute name
-        #
-        # @return [Boolean] True if any processor (like AsModifier) transforms names
-        def transforms_name?
-          @processors.values.any?(&:transforms_name?)
-        end
-
-        # Gets the target name from the processor that transforms names
-        # Returns original name if no transformation
-        #
-        # @return [Symbol] The target attribute name
-        def target_name
-          name_transformer = @processors.values.find(&:transforms_name?)
-          name_transformer ? name_transformer.target_name : @attribute.name
-        end
-
-        # Gets specific processor by option name
-        #
-        # @param option_name [Symbol] The option name (:required, :type, etc.)
-        # @return [Option::Base, nil] The processor instance or nil if not found
-        def processor_for(option_name)
-          @processors.fetch(option_name)
+        # @param value [Object]
+        # @param scope [Validation::Scope]
+        # @return [Object] the value after all modifiers except `computed:` and `default:`, which do not change a value
+        #   but give one
+        # @raise [Exceptions::Base]
+        def transform_value(value, scope)
+          @modifiers.reduce(value) { |current_value, modifier| modifier.transform_value(current_value, scope) }
         end
 
         private
 
-        # Builds processor instances for all defined options
-        # Always includes TypeValidator even if not explicitly defined
-        #
-        # @return [Hash<Symbol, Option::Base>] Hash of option_name => processor
-        def build_processors # rubocop:disable Metrics/MethodLength
-          processors_hash = {}
-
-          @attribute.options.each do |option_name, option_schema|
-            processor_class = Option::Registry.processor_for(option_name)
-
-            next if processor_class.nil?
-
-            processors_hash[option_name] = processor_class.new(
-              attribute_name: @attribute.name,
-              attribute_type: @attribute.type,
-              option_schema:
-            )
-          end
-
-          # Always include type validator
-          unless processors_hash.key?(:type)
-            processors_hash[:type] = Option::Validators::TypeValidator.new(
-              attribute_name: @attribute.name,
-              attribute_type: @attribute.type,
-              option_schema: nil
-            )
-          end
-
-          processors_hash
+        # Modifiers do not include `computed:` and `default:`, which do not change a value but give one.
+        def sort_processors
+          @conditional = processors_of(Option::Registry.conditionals).first
+          @validators = processors_of(Option::Registry.validators)
+          @modifiers = processors_of(Option::Registry.modifiers) - [@computed, @default]
+          @target_name = @modifiers.find(&:transforms_name?)&.target_name || @attribute.name
         end
 
-        # Validates that all options are registered in the Registry
-        #
-        # @raise [Treaty::Exceptions::Validation] If unknown options found
-        # @return [void]
+        # Adds `type:` if the author has not written it: the type is always checked.
+        def build_processors
+          options = { type: nil, **@attribute.options }
+
+          Option::Registry.all_options.each_with_object({}) do |option_name, processors|
+            next unless options.key?(option_name)
+
+            processors[option_name] = Option::Registry.processor_for(option_name).new(
+              attribute_name: @attribute.name,
+              attribute_path: @attribute.path,
+              attribute_type: @attribute.type,
+              option_schema: options.fetch(option_name)
+            )
+          end
+        end
+
+        # The default takes the place of what `cast:` and `transform:` give. The type after `cast:` is known, the one
+        # after `transform:` is not. Without them the default has to be a value that could have been sent.
+        def options_around_default
+          return [@cast] if @cast
+
+          @transform ? [] : @validators
+        end
+
+        # Those of the registered options that the attribute has, in the same order.
+        def processors_of(registered)
+          @processors.values_at(*registered.keys).compact
+        end
+
+        # {#build_processors} skips an unknown option, so it is reported here.
         def validate_known_options!
           unknown_options = @attribute.options.keys - Option::Registry.all_options
 
           return if unknown_options.empty?
 
-          raise Treaty::Exceptions::Validation,
+          raise Treaty::Exceptions::Definition,
                 I18n.t(
                   "treaty.attributes.options.unknown",
-                  attribute: @attribute.name,
+                  attribute: @attribute.path,
                   unknown: unknown_options.join(", "),
                   known: Option::Registry.all_options.join(", ")
                 )
+        end
+
+        # An attribute can have either `if:` or `unless:`.
+        def validate_conditionals!
+          return if processors_of(Option::Registry.conditionals).size < 2
+
+          raise Treaty::Exceptions::Definition,
+                I18n.t("treaty.attributes.conditionals.mutual_exclusivity_error", attribute: @attribute.path)
         end
       end
     end

@@ -3,60 +3,32 @@
 module Treaty
   module Action
     module Versions
-      # Semantic version wrapper using Gem::Version.
+      # The number of a version. It is compared as a number, not as text: `1`, `1.0` and `"1.0.0"` are the same version,
+      # and `"1.0.0.rc1"` comes before all of them.
       #
-      # ## Purpose
+      # `Gem::Version` remembers every string it has been created from, and strings that clients send would stay in
+      # the memory forever. It does not do so for a subclass.
       #
-      # Normalizes version inputs (Integer, String, Array) into a consistent
-      # Gem::Version object. This enables proper version comparison and
-      # semantic versioning support.
-      #
-      # ## Usage
-      #
-      # Created internally by:
-      # - Versions::Factory (to store version number)
-      #
-      # Consumed by:
-      # - Versions::Resolver (to match requested version)
-      # - Info::Builder (to display version info)
-      #
-      # ## Version Formats
-      #
-      # Accepts multiple input formats:
-      # - Integer: `1` → "1"
-      # - String: `"1.0.0"` → "1.0.0"
-      # - Array: `[1, 0, 0]` → "1.0.0"
-      #
-      # ## Underlying Implementation
-      #
-      # Uses Gem::Version internally which provides:
-      # - Semantic version comparison (1.0.0 < 1.0.1 < 1.1.0 < 2.0.0)
-      # - Proper handling of pre-release versions (1.0.0-alpha < 1.0.0)
-      # - String normalization
-      #
-      # ## Example
-      #
-      #   Semantic.new(1).version           # => Gem::Version.new("1")
-      #   Semantic.new("1.2.3").version     # => Gem::Version.new("1.2.3")
-      #   Semantic.new([1, 2, 3]).version   # => Gem::Version.new("1.2.3")
-      class Semantic
-        # @return [Gem::Version] Normalized semantic version
-        attr_reader :version
+      # @api private
+      class Semantic < Gem::Version
+        # @param value [Object] what the application read from a request
+        # @return [Semantic, nil] `nil` if the value is blank or is not a number of a version
+        def self.parse(value)
+          # A regular expression fails on bytes that are not valid in the encoding of the string.
+          text = Treaty::Text.utf8(value.is_a?(Array) ? value.join(".") : value)
 
-        # Creates a new semantic version wrapper
-        #
-        # @param version [Integer, String, Array] Version in any supported format
-        def initialize(version)
-          version =
-            if version.is_a?(Array)
-              version.join(".")
-            # elsif version.is_a?(Integer)
-            #   version.to_s
-            else
-              version # rubocop:disable Style/RedundantSelfAssignmentBranch
-            end
+          # `Gem::Version` takes a blank string for 0.
+          new(text) if !text.strip.empty? && correct?(text)
+        end
 
-          @version = Gem::Version.new(version)
+        # @param value [Integer, Float, String, Array] what the author of a contract wrote after `version`
+        # @return [Semantic]
+        # @raise [Exceptions::Definition] if it is not a number of a version
+        def self.parse!(value)
+          parse(value) || raise(
+            Treaty::Exceptions::Definition,
+            I18n.t("treaty.versioning.factory.invalid_version", type: value.class.to_s, value: value.inspect)
+          )
         end
       end
     end

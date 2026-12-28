@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.shared_examples "check treaty class info" do |versions:|
-  it "returns expected information about class", :aggregate_failures do
+  it "shows every version in info", :aggregate_failures do
     expect(described_class.respond_to?(:info)).to be(true)
     expect(described_class.info).to be_a(Treaty::Action::Info::Result)
 
@@ -14,7 +14,7 @@ RSpec.shared_examples "check treaty class info" do |versions:|
 end
 
 RSpec.shared_examples "check treaty entity info" do |attributes:|
-  it "returns expected information about class", :aggregate_failures do
+  it "shows every attribute in info", :aggregate_failures do
     expect(described_class.respond_to?(:info)).to be(true)
     expect(described_class.info).to be_a(Treaty::Entity::Info::Result)
 

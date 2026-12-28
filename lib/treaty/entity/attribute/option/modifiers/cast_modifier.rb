@@ -5,277 +5,269 @@ module Treaty
     module Attribute
       module Option
         module Modifiers
-          # Converts attribute values between different types automatically.
+          # The `cast:` option converts the value to another type. The attribute keeps the type that is sent:
+          # `string :starts_at, cast: :datetime` accepts a string and gives the service a `DateTime`.
           #
-          # ## Usage Examples
+          # - `integer` to `string`, to `boolean` (`0` is `false`, any other number `true`), and to `date`, `time` and
+          #   `datetime` (seconds since the Unix epoch)
+          # - `string` to `integer`: a sign and decimal digits, `"010"` is `10`; to `date`, `time` and `datetime`:
+          #   what the `format:` of the same name accepts; and to `boolean`: `true`, `1`, `yes`, `on` and `false`, `0`,
+          #   `no`, `off` in any case
+          # - `boolean` to `string` and to `integer`, `1` or `0`
+          # - `date`, `time` and `datetime` to one another, to `string` (ISO 8601) and to `integer` (seconds since
+          #   the Unix epoch)
           #
-          # Simple mode:
-          #   string :created_at, cast: :datetime
-          #   datetime :timestamp, cast: :string
-          #   integer :active, cast: :boolean
+          # Each of these types can be cast to itself. `object` and `array` cannot be cast.
           #
-          # Advanced mode with custom error message:
-          #   string :created_at, cast: {
-          #     to: :datetime,
-          #     message: "Invalid date format"
-          #   }
+          # Whitespace around an integer or a boolean in a string is ignored. Around a date, a time or a datetime it is
+          # an error.
           #
-          # ## Use Cases
+          # The results are `Date`, `Time` and `DateTime`, never `ActiveSupport::TimeWithZone`. A value with an offset
+          # keeps it. A value without one, such as a date, a number or `"2025-01-15T10:30:00"`, is in `Time.zone`.
+          # A date becomes midnight, and a time without a date, `"10:30"`, is today.
           #
-          # 1. **Request type conversion**:
-          #    ```ruby
-          #    request do
-          #      string :created_at, cast: :datetime
-          #    end
-          #    # Input: { created_at: "2024-01-15T10:30:00Z" }
-          #    # Service receives: { created_at: DateTime object }
-          #    ```
+          # `nil` stays `nil`. An empty string sent for a `string` counts as `nil`, unless the cast is to `string`:
+          # an optional attribute is then `nil` or its `default:`. Any other value that cannot be converted is rejected:
+          # in a request with {Exceptions::Validation}, in a response and for a result of `computed:` with
+          # {Exceptions::Execution}. The original exception is in `cause`, except where {Exceptions::Execution} says
+          # that it has none.
           #
-          # 2. **Response type conversion**:
-          #    ```ruby
-          #    response 200 do
-          #      datetime :created_at, cast: :string
-          #    end
-          #    # Service returns: { created_at: DateTime object }
-          #    # Output: { created_at: "2024-01-15T10:30:00Z" }
-          #    ```
+          # A conversion of a date or a time fails only if the value is of a class of the application, whose own method
+          # fails. The value is not to blame then, and `message:` is not used, unless `transform:` made the value of
+          # what the client sent. In a response any exception of the method raises {Exceptions::Execution}. In
+          # a request `fail!` of Servactory raises {Exceptions::Failure}, an exception that has a status in Rails
+          # {Exceptions::Rejection} with that status, and any other {Exceptions::Execution}. A string or a number of
+          # such a class is different: if its own method fails in a conversion, it counts as a value that cannot be
+          # converted.
           #
-          # 3. **Unix timestamp conversion**:
-          #    ```ruby
-          #    integer :timestamp, cast: :datetime
-          #    datetime :created_at, cast: :integer
-          #    ```
+          # The cast runs after all checks, after `computed:` and after `transform:`. They may return a value of another
+          # type than the attribute has, and then its own class decides: a `string` for which they returned `7` is cast
+          # as an `integer`. So is any other number: `7.6` gives the integer `7`. An object of a class that is not in
+          # the list above, such as a model, an array or a symbol, is rejected, whatever methods it has for
+          # a conversion, such as `to_i` or `to_s`.
           #
-          # ## Supported Conversions
+          # @example
+          #   string :starts_on, cast: :date
+          #   string :age, cast: { to: :integer, message: "Enter a number" }
           #
-          # ### From Integer
-          # - integer -> string: Converts to string representation
-          # - integer -> boolean: 0 = false, non-zero = true
-          # - integer -> date: Treats as Unix timestamp, converts to date
-          # - integer -> time: Treats as Unix timestamp
-          # - integer -> datetime: Treats as Unix timestamp, converts to datetime
+          #   # { "starts_on": "2025-01-15", "age": "30" }
+          #   # the service receives { starts_on: Date.new(2025, 1, 15), age: 30 }
           #
-          # ### From String
-          # - string -> integer: Parses integer from string
-          # - string -> boolean: Parses truthy/falsy strings (true/false, yes/no, 1/0, on/off)
-          # - string -> date: Parses date string
-          # - string -> time: Parses time string
-          # - string -> datetime: Parses datetime string (ISO8601, RFC3339, etc.)
-          #
-          # ### From Boolean
-          # - boolean -> string: Converts to "true" or "false"
-          # - boolean -> integer: true = 1, false = 0
-          #
-          # ### From Date
-          # - date -> string: Converts to ISO8601 format
-          # - date -> integer: Converts to Unix timestamp
-          # - date -> time: Converts to Time at midnight
-          # - date -> datetime: Converts to DateTime at midnight
-          #
-          # ### From Time
-          # - time -> string: Converts to ISO8601 format
-          # - time -> integer: Converts to Unix timestamp
-          # - time -> date: Converts to Date
-          # - time -> datetime: Converts to DateTime
-          #
-          # ### From DateTime
-          # - datetime -> string: Converts to ISO8601 format
-          # - datetime -> integer: Converts to Unix timestamp
-          # - datetime -> date: Converts to Date
-          # - datetime -> time: Converts to Time
-          #
-          # ## Important Notes
-          #
-          # - Cast option only works with scalar types (integer, string, boolean, date, time, datetime)
-          # - Array and Object types are not supported for casting
-          # - Casting to the same type is allowed (no-op)
-          # - Nil values are not transformed (handled by RequiredValidator)
-          # - All conversion errors are caught and re-raised as Validation errors
-          #
-          # ## Error Handling
-          #
-          # If conversion fails (e.g., invalid date string, non-numeric string to integer),
-          # the error is caught and converted to a Treaty::Exceptions::Validation error.
-          #
-          # ## Advanced Mode
-          #
-          # Schema format: `{ to: :target_type, message: "Custom error" }`
-          # Note: Uses `:to` key instead of the default `:is` key.
+          #   # { "starts_on": "2025-01-15", "age": "ten" }
+          #   # raises Validation: Enter a number
           class CastModifier < Treaty::Entity::Attribute::Option::Base # rubocop:disable Metrics/ClassLength
-            # Types that support casting (scalar types only)
             ALLOWED_CAST_TYPES = %i[integer string boolean date time datetime].freeze
 
-            # Validates that cast option is correctly configured
-            #
-            # @raise [Treaty::Exceptions::Validation] If cast configuration is invalid
-            # @return [void]
-            def validate_schema! # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
-              # If option_schema is nil, cast is not used for this attribute
-              return if @option_schema.nil?
-
-              target_type = option_value
-
-              # Validate that target type is a Symbol
-              unless target_type.is_a?(Symbol)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.invalid_type",
-                        attribute: @attribute_name,
-                        type: target_type.class
-                      )
-              end
-
-              # Validate that source type supports casting
-              unless ALLOWED_CAST_TYPES.include?(@attribute_type)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.source_not_supported",
-                        attribute: @attribute_name,
-                        source_type: @attribute_type,
-                        allowed: ALLOWED_CAST_TYPES.join(", ")
-                      )
-              end
-
-              # Validate that target type is allowed
-              unless ALLOWED_CAST_TYPES.include?(target_type)
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.modifiers.cast.target_not_supported",
-                        attribute: @attribute_name,
-                        target_type:,
-                        allowed: ALLOWED_CAST_TYPES.join(", ")
-                      )
-              end
-
-              # Validate that conversion from source to target is supported
-              return if conversion_supported?(@attribute_type, target_type)
-
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.cast.conversion_not_supported",
-                      attribute: @attribute_name,
-                      from: @attribute_type,
-                      to: target_type
-                    )
-            end
-
-            # Applies type conversion to the value
-            # Skips conversion for nil values (handled by RequiredValidator)
-            #
-            # @param value [Object] The current value
-            # @param _root_data [Hash] Unused root data parameter
-            # @return [Object] Converted value
-            def transform_value(value, _root_data = {}) # rubocop:disable Metrics/MethodLength
-              return value if value.nil? # Cast doesn't modify nil, required validator handles it.
-
-              target_type = option_value
-              conversion_lambda = conversion_matrix.dig(@attribute_type, target_type)
-
-              # Call conversion lambda
-              conversion_lambda.call(value:)
-            rescue StandardError => e
-              attributes = {
-                attribute: @attribute_name,
-                from: @attribute_type,
-                to: target_type,
-                value:,
-                error: e.message
+            CONVERSIONS = {
+              integer: {
+                integer: ->(value:) { Integer(value) },
+                string: ->(value:) { value.to_s },
+                boolean: ->(value:) { value != 0 },
+                date: ->(value:) { Tools::Iso8601.zone.at(value).to_date },
+                time: ->(value:) { time_from(Tools::Iso8601.zone.at(value)) },
+                datetime: ->(value:) { Tools::Iso8601.zone.at(value).to_datetime }
+              },
+              string: {
+                string: ->(value:) { value },
+                integer: ->(value:) { parse_integer(value) },
+                boolean: ->(value:) { parse_boolean(value) },
+                date: ->(value:) { Tools::Iso8601.date(value) },
+                time: ->(value:) { Tools::Iso8601.time(value) },
+                datetime: ->(value:) { Tools::Iso8601.datetime(value) }
+              },
+              boolean: {
+                boolean: ->(value:) { value },
+                string: ->(value:) { value.to_s },
+                integer: ->(value:) { value ? 1 : 0 }
+              },
+              date: {
+                date: ->(value:) { value },
+                string: ->(value:) { value.iso8601 },
+                integer: ->(value:) { midnight_of(value).to_i },
+                time: ->(value:) { time_from(midnight_of(value)) },
+                datetime: ->(value:) { midnight_of(value).to_datetime.gregorian }
+              },
+              time: {
+                time: ->(value:) { time_from(value) },
+                string: ->(value:) { value.iso8601 },
+                integer: ->(value:) { value.to_i },
+                date: ->(value:) { value.to_date },
+                datetime: ->(value:) { value.to_datetime }
+              },
+              datetime: {
+                datetime: ->(value:) { value.to_datetime },
+                string: ->(value:) { value.iso8601 },
+                integer: ->(value:) { value.to_i },
+                date: ->(value:) { value.to_date },
+                time: ->(value:) { time_from(value) }
               }
+            }.each_value(&:freeze).freeze
+            private_constant :CONVERSIONS
 
-              # Catch all exceptions from conversion execution
-              error_message = resolve_custom_message(**attributes) || I18n.t(
-                "treaty.attributes.modifiers.cast.conversion_error",
-                **attributes
-              )
+            MOMENTS = %i[date time datetime].freeze
+            private_constant :MOMENTS
 
-              raise Treaty::Exceptions::Validation, error_message
+            class << self
+              # @return [Symbol]
+              def value_key
+                :to
+              end
+
+              private
+
+              # Reads only decimal numbers: `"010"` is 10, and `"0x10"` is rejected.
+              def parse_integer(value)
+                number = Integer(value, 10)
+                # Even with the base Ruby reads "1_000" and "0d10".
+                reject_value!(value, :integer) if value.match?(/[_d]/i)
+
+                number
+              end
+
+              # Neither the case nor spaces around the word matter, and any other word is rejected.
+              def parse_boolean(value)
+                normalized = value.downcase.strip
+
+                return true if %w[true 1 yes on].include?(normalized)
+                return false if %w[false 0 no off].include?(normalized)
+
+                reject_value!(value, :boolean)
+              end
+
+              # A lambda in `message:` gets this text as `error`.
+              def reject_value!(value, type)
+                raise ArgumentError, I18n.t("treaty.attributes.modifiers.cast.invalid_value", value:, type:)
+              end
+
+              # A date has no zone, so its midnight is that of `Time.zone`.
+              def midnight_of(date)
+                date.in_time_zone(Tools::Iso8601.zone)
+              end
+
+              # `to_time` would depend on a setting of the application and could give the zone of the server.
+              def time_from(value)
+                value.instance_of?(Time) ? value : value.getlocal(value.utc_offset)
+              end
             end
 
-            protected
+            # @return [void]
+            # @raise [Exceptions::Definition] if the target is not a `Symbol` or there is no such conversion
+            def validate_schema!
+              target_type = option_value
 
-            # Override value_key to use :to instead of :is
-            # This makes advanced mode syntax: cast: { to: :datetime }
+              unless target_type.is_a?(Symbol)
+                reject_declaration!("treaty.attributes.modifiers.cast.invalid_type", type: target_type.class.to_s)
+              end
+
+              validate_conversion!(@attribute_type, target_type)
+            end
+
+            # The default is used as it is, so it must already have the target type.
             #
-            # @return [Symbol] The key :to
-            def value_key
-              :to
+            # @param value [Object]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another type
+            def validate_default!(value)
+              return if Validators::TypeValidator.match?(option_value, value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.invalid_cast_type",
+                expected: option_value,
+                type: text_of(value.class)
+              )
+            end
+
+            # @param value [Object] what was sent for the attribute
+            # @return [Object, nil] the value to check and to convert: `nil` in place of an empty string that has no
+            #   meaning in the target type
+            def incoming_value(value)
+              value == "" && @attribute_type == :string && option_value != :string ? nil : value
+            end
+
+            # @param value [Object]
+            # @param scope [Validation::Scope]
+            # @return [Object, nil] the converted value, `nil` for `nil`
+            # @raise [Exceptions::Base] if the value cannot be converted
+            # @raise [StandardError] what a method of a date or a time raises if the client did not send the value.
+            #   {Validation::Base#validate!} passes it through {Boundary}.
+            def transform_value(value, scope)
+              return value if value.nil?
+
+              type = type_of(value)
+              conversion_for(value, type).call(value:)
+            rescue StandardError => e
+              # The class of the exception tells nothing: an application can give a status to `ArgumentError` too, which
+              # `Integer("ten")` raises.
+              raise unless scope.fault.client? || unreadable?(type)
+
+              reject_conversion!(scope, value, e)
             end
 
             private
 
-            # Checks if conversion from source type to target type is supported
-            #
-            # @param from_type [Symbol] Source type
-            # @param to_type [Symbol] Target type
-            # @return [Boolean] True if conversion is supported
+            # Checks each type first, so that the text can say which of the two is wrong.
+            def validate_conversion!(from, to)
+              validate_castable!(from, "treaty.attributes.modifiers.cast.source_not_supported", source_type: from)
+              validate_castable!(to, "treaty.attributes.modifiers.cast.target_not_supported", target_type: to)
+              return if conversion_supported?(from, to)
+
+              reject_declaration!("treaty.attributes.modifiers.cast.conversion_not_supported", from:, to:)
+            end
+
+            # Rejects the types that have no conversions at all, `:object` and `:array`, and unknown names.
+            def validate_castable!(type, key, **details)
+              return if ALLOWED_CAST_TYPES.include?(type)
+
+              reject_declaration!(key, **details, allowed: ALLOWED_CAST_TYPES.join(", "))
+            end
+
+            # The text names the type of the attribute, even if the value has another one.
+            def reject_conversion!(scope, value, error)
+              reject!(
+                scope,
+                "treaty.attributes.modifiers.cast.conversion_error",
+                cause: error,
+                value:,
+                from: @attribute_type,
+                to: option_value,
+                error: error.message
+              )
+            end
+
+            # Whether a value of this type can have no counterpart in the target type. The type is `nil` if a method of
+            # the value has failed before it became known.
+            def unreadable?(type)
+              return false if type.nil?
+
+              !MOMENTS.include?(type) || !conversion_supported?(type, option_value)
+            end
+
+            # Raises `ArgumentError` if there is none: `transform:` can return a value of any class.
+            def conversion_for(value, type)
+              conversion = CONVERSIONS.dig(type, option_value)
+              return conversion if conversion
+
+              # The class stands in place of the value, since `to_s` of an unknown object may do anything.
+              raise ArgumentError,
+                    I18n.t(
+                      "treaty.attributes.modifiers.cast.invalid_value",
+                      value: text_of(value.class),
+                      type: option_value
+                    )
+            end
+
+            # A time with a zone is both `time` and `datetime`, so the order matters: the target, then the attribute.
+            def type_of(value)
+              return option_value if Validators::TypeValidator.match?(option_value, value)
+              return @attribute_type if Validators::TypeValidator.match?(@attribute_type, value)
+              return :integer if value.is_a?(Numeric)
+
+              ALLOWED_CAST_TYPES.find { |type| Validators::TypeValidator.match?(type, value) } || :unknown
+            end
+
+            # Not every pair has a conversion: a boolean does not become a date.
             def conversion_supported?(from_type, to_type)
-              conversion_matrix.dig(from_type, to_type).present?
-            end
-
-            # Matrix of all supported type conversions
-            # Maps from_type => to_type => conversion_lambda
-            #
-            # @return [Hash] Conversion matrix
-            def conversion_matrix # rubocop:disable Metrics/MethodLength, Metrics/AbcSize
-              @conversion_matrix ||= {
-                integer: {
-                  integer: ->(value:) { value }, # No-op for same type
-                  string: ->(value:) { value.to_s },
-                  boolean: ->(value:) { value != 0 },
-                  date: ->(value:) { Time.at(value).to_date },
-                  time: ->(value:) { Time.at(value) },
-                  datetime: ->(value:) { Time.at(value).to_datetime }
-                },
-                string: {
-                  string: ->(value:) { value }, # No-op for same type
-                  integer: ->(value:) { Integer(value) },
-                  boolean: ->(value:) { parse_boolean(value) },
-                  date: ->(value:) { Date.parse(value) },
-                  time: ->(value:) { Time.parse(value) },
-                  datetime: ->(value:) { DateTime.parse(value) }
-                },
-                boolean: {
-                  boolean: ->(value:) { value }, # No-op for same type
-                  string: ->(value:) { value.to_s },
-                  integer: ->(value:) { value ? 1 : 0 }
-                },
-                date: {
-                  date: ->(value:) { value }, # No-op for same type
-                  string: ->(value:) { value.iso8601 },
-                  integer: ->(value:) { value.to_time.to_i },
-                  time: ->(value:) { value.to_time },
-                  datetime: ->(value:) { value.to_datetime }
-                },
-                time: {
-                  time: ->(value:) { value }, # No-op for same type
-                  string: ->(value:) { value.iso8601 },
-                  integer: ->(value:) { value.to_i },
-                  date: ->(value:) { value.to_date },
-                  datetime: ->(value:) { value.to_datetime }
-                },
-                datetime: {
-                  datetime: ->(value:) { value }, # No-op for same type
-                  string: ->(value:) { value.iso8601 },
-                  integer: ->(value:) { value.to_i },
-                  date: ->(value:) { value.to_date },
-                  time: ->(value:) { value.to_time }
-                }
-              }
-            end
-
-            # Parses a string value into a boolean
-            # Recognizes: true/false, yes/no, 1/0, on/off (case-insensitive)
-            #
-            # @param value [String] The string value to parse
-            # @return [Boolean] Parsed boolean value
-            # @raise [ArgumentError] If string is not a recognized boolean value
-            def parse_boolean(value)
-              normalized = value.to_s.downcase.strip
-
-              return true if %w[true 1 yes on].include?(normalized)
-              return false if %w[false 0 no off].include?(normalized)
-
-              raise ArgumentError, "Cannot convert '#{value}' to boolean"
+              CONVERSIONS.dig(from_type, to_type).present?
             end
           end
         end

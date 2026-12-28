@@ -4,184 +4,232 @@ module Treaty
   module Entity
     module Attribute
       module Option
-        # Base class for all option processors (validators and modifiers).
+        # One option of an attribute, such as `required:` or `cast:`.
         #
-        # ## Option Modes
+        # An option is written as a value or, to change the text of its error, as a hash of the value and `message:`.
+        # In the hash the value is under `:is`, for `inclusion:` under `:in` and for `cast:` under `:to`. Any other key
+        # is an error, except in `default:`: there the hash is the value itself.
         #
-        # Treaty supports two modes for defining options:
+        # `message:` is a text or a lambda that returns one. The lambda names the arguments it needs:
         #
-        # 1. **Simple Mode** - Concise syntax for common cases:
-        #    - `required: true`
-        #    - `as: :value`
-        #    - `default: 12`
-        #    - `in: %w[twitter linkedin]`
+        # - `attribute` - the name of the attribute, a `Symbol`
+        # - `value` - what was rejected; `transform:` and `computed:` do not pass it
+        # - `expected_type` and `actual_type` - for the type. The first is the type of the attribute, a `Symbol`, or
+        #   the class or the module that `type:` names, except `Hash`. The second is the class of the value
+        # - `allowed_values` - for `in:`
+        # - `format_name` - for `format:`
+        # - `from` and `to` - for `cast:`, the names of the types
+        # - `error` - for `cast:`, `transform:` and `computed:`, the text of the original exception. The usual texts
+        #   leave it out, because the client should not see internal details
         #
-        # 2. **Advanced Mode** - Extended syntax with custom messages:
-        #    - `required: { is: true, message: "Custom error" }`
-        #    - `as: { is: :value, message: nil }`
-        #    - `inclusion: { in: %w[...], message: "Must be one of..." }`
+        # Inside of an array the place stands in front of the text: `Error in array 'rows' at index 1: Enter a title`.
         #
-        # ## Helpers
+        # If the lambda returns `nil` or fails, the usual text is used. The failure is logged and reported to
+        # `Rails.error`. The usual texts are the keys of `treaty.attributes`, and a translation can use the same
+        # names: `%{format_name}`. There `%{attribute}` is the whole path, such as `post.tags[1]`.
         #
-        # Helpers are shortcuts in DSL that map to simple mode options:
-        # - `:required` → `required: true`
-        # - `:optional` → `required: false`
+        # What the client sent is rejected with {Exceptions::Validation}. For what the service returned the same text
+        # is raised as {Exceptions::Execution}, together with the class and the version of the contract and, if an
+        # exception has led to the error, with that exception.
         #
-        # ## Advanced Mode Keys
+        # The order in which options are written does not matter. First `if:` and `unless:` decide whether the attribute
+        # takes part. Then the value is checked by its type, `required:`, `in:` and `format:`, and only after that it
+        # goes through `transform:`, `cast:`, `default:` and `as:`. An attribute with `computed:` is not checked and
+        # starts with what the lambda returns.
         #
-        # Each option in advanced mode has a value key:
-        # - Default key: `:is` (used by most options)
-        # - Special key: `:in` (used by inclusion validator)
+        # `as:`, `default:`, `if:` and `unless:` accept `message:` but never use it.
         #
-        # The value key is defined by overriding `value_key` method in subclasses.
+        # @example
+        #   string :title, required: { is: true, message: "Enter a title" }
+        #   string :status, in: {
+        #     in: %w[draft published],
+        #     message: ->(allowed_values:) { "Choose one of: #{allowed_values.to_sentence}" }
+        #   }
         #
-        # ## Processing Phases
+        #   # { "title": "Hello", "status": "archived" }
+        #   # raises Validation: Choose one of: draft and published
         #
-        # Each option processor can participate in three phases:
-        # - Phase 1: Schema validation (validate DSL definition correctness)
-        # - Phase 2: Value validation (validate runtime data values)
-        # - Phase 3: Value transformation (transform values: defaults, renaming, etc.)
+        # @abstract
         class Base
-          # Creates a new option processor instance
-          #
-          # @param attribute_name [Symbol] The name of the attribute
-          # @param attribute_type [Symbol] The type of the attribute
-          # @param option_schema [Object] The option schema (simple or advanced mode)
-          def initialize(attribute_name:, attribute_type:, option_schema:)
+          # @return [Symbol] the key of the value in the hash of the option
+          def self.value_key
+            :is
+          end
+
+          # @param attribute_name [Symbol]
+          # @param attribute_path [String] the name with everything around it, such as `post.tags[]`. It stands in
+          #   errors of the declaration. In the data the same attribute can have another path, {Validation::Scope}
+          #   knows it.
+          # @param attribute_type [Symbol]
+          # @param option_schema [Hash, nil] the value and `message:`, as {OptionNormalizer} returns them
+          def initialize(attribute_name:, attribute_path:, attribute_type:, option_schema:)
             @attribute_name = attribute_name
+            @attribute_path = attribute_path
             @attribute_type = attribute_type
             @option_schema = option_schema
+            @value_key = self.class.value_key
           end
 
-          # Phase 1: Validates schema (DSL definition)
-          # Override in subclasses if validation is needed
+          # Checks how the option is declared. It is called once, while the contract is being loaded.
           #
-          # @raise [Treaty::Exceptions::Validation] If schema is invalid
           # @return [void]
-          def validate_schema!
-            # No-op by default
-          end
+          # @raise [Exceptions::Definition]
+          def validate_schema!; end
 
-          # Phase 2: Validates value (runtime data)
-          # Override in subclasses if validation is needed
+          # Checks whether a constant `default:` of the same attribute suits this option. It is called once, after
+          # {#validate_schema!} of all options. {OptionOrchestrator} knows which options the default has to suit.
           #
-          # @param value [Object] The value to validate
-          # @raise [Treaty::Exceptions::Validation] If value is invalid
+          # @param value [Object] never `nil` and never a lambda
           # @return [void]
-          def validate_value!(value)
-            # No-op by default
-          end
+          # @raise [Exceptions::Definition]
+          def validate_default!(value); end
 
-          # Phase 3: Transforms value
-          # Returns transformed value or original if no transformation needed
-          # Override in subclasses if transformation is needed
+          # Checks what was sent for the attribute.
           #
-          # @param value [Object] The value to transform
-          # @param _root_data [Hash] Full raw data from root level (used by computed modifier)
-          # @return [Object] Transformed value
-          def transform_value(value, _root_data = {})
+          # @param value [Object]
+          # @param scope [Validation::Scope] the place where the attribute stands
+          # @return [void]
+          # @raise [Exceptions::Base] what {Validation::Fault} of the place says
+          def validate_value!(value, scope); end
+
+          # @param value [Object]
+          # @param _scope [Validation::Scope] the place where the attribute stands
+          # @return [Object] the value to use from here on, the same one if the option does not change values
+          # @raise [Exceptions::Base]
+          def transform_value(value, _scope)
             value
           end
 
-          # Indicates if this option processor transforms attribute names
-          # Override in subclasses if needed (e.g., AsModifier)
-          #
-          # @return [Boolean] True if this processor transforms names
+          # @return [Boolean] whether the option gives the attribute another name in the result. Then it also has
+          #   the method `target_name`, which returns this name.
           def transforms_name?
             false
           end
 
-          # Returns the target name for the attribute if this processor transforms names
-          # Override in subclasses if needed (e.g., AsModifier)
-          #
-          # @return [Symbol] The target attribute name
-          def target_name
-            @attribute_name
-          end
-
           protected
 
-          # Returns the value key for this option in advanced mode
-          # Default is :is, but can be overridden (e.g., :in for inclusion)
-          #
-          # @return [Symbol] The key used to store the value in advanced mode
-          def value_key
-            :is
-          end
+          # @return [Symbol] see {.value_key}
+          attr_reader :value_key
 
-          # Checks if option is enabled
-          # Handles both simple mode (boolean) and advanced mode (hash with value key)
-          #
-          # @return [Boolean] Whether the option is enabled
-          def option_enabled?
-            return false if @option_schema.nil?
-            return @option_schema if @option_schema.is_a?(TrueClass) || @option_schema.is_a?(FalseClass)
-
-            @option_schema.fetch(value_key, false)
-          end
-
-          # Extracts the actual value from normalized schema
-          # Works with both simple mode and advanced mode
-          #
-          # In simple mode: returns the value directly
-          # In advanced mode: extracts value using the appropriate key (is/in)
-          #
-          # @return [Object] The actual value from the option schema
+          # @return [Object] the value of the option without `message:`
           def option_value
             return @option_schema unless @option_schema.is_a?(Hash)
 
             @option_schema.fetch(value_key, nil)
           end
 
-          # Gets custom error message from advanced mode schema
-          # Returns nil if no custom message, which triggers I18n default message
-          #
-          # @return [String, Proc, nil] Custom error message, lambda, or nil for default message
+          # @return [String, #call, nil] what is written in `message:`
           def custom_message
             return nil unless @option_schema.is_a?(Hash)
 
             @option_schema.fetch(:message, nil)
           end
 
-          # Resolves custom message with lambda support
-          # If message is a lambda, calls it with provided named arguments
-          # Catches all exceptions from lambda execution and re-raises as Validation errors
+          # Raises the error of a wrong declaration. Its text does not depend on `message:`, which is for the client.
           #
-          # @param attributes [Hash] Named arguments to pass to lambda
-          # @return [String, nil] Resolved message string or nil
-          # @raise [Treaty::Exceptions::Validation] If custom message lambda raises an exception
-          def resolve_custom_message(**attributes) # rubocop:disable Metrics/MethodLength
-            message = custom_message
-            return nil if message.nil?
+          # @param key [String] the key of the text in the locale file
+          # @param details [Hash{Symbol => String, Symbol}] what the text can use besides `attribute`. I18n calls
+          #   anything that responds to `call`, so an object of the application must not get here.
+          # @raise [Exceptions::Definition]
+          def reject_declaration!(key, **details)
+            raise Treaty::Exceptions::Definition, I18n.t(key, attribute: @attribute_path, **details)
+          end
 
-            if message.respond_to?(:call)
-              message.call(**attributes)
-            else
-              message
+          # Raises the error of the option with the text from `message:` or, without one, with the usual text.
+          #
+          # @param scope [Validation::Scope]
+          # @param key [String] the key of the usual text in the locale file
+          # @param cause [Exception, nil] the rescued exception, see {Validation::Fault#reject!}
+          # @param details [Hash] what `message:` and the usual text can use besides `attribute`
+          # @raise [Exceptions::Base] what {Validation::Fault} of the place says
+          def reject!(scope, key, cause: nil, **details)
+            scope.fault.reject!(rejection_text(scope, key, details), cause)
+          end
+
+          # Runs the lambda of the option through {Boundary}.
+          #
+          # @param scope [Validation::Scope]
+          # @param key [String] the key of the text for a failed lambda
+          # @param known [Hash, Validation::Inputs] the arguments the lambda can ask for
+          # @param refuse [Boolean] whether the value the client sent is to blame for the failure. Then it is
+          #   {Exceptions::Validation}, except for an exception that has a status in Rails: without `message:` it keeps
+          #   that status. A value the client did not send is never the fault of the client.
+          # @return [Object] what the lambda returns
+          # @raise [Exceptions::Base]
+          def run(scope, key, known, refuse: false)
+            fault = scope.fault
+            refusal = lambda do |error, status|
+              # Whether `message:` is written decides, not what it returns: a lambda that fails or returns `nil`
+              # must not turn a refusal into a breakdown.
+              rejection_text(scope, key, { error: error.message }) if custom_message || !status
             end
+
+            Treaty::Boundary.call(
+              failure_text(scope, key, custom: refuse && !fault.client?),
+              refusal: fault.refusal?,
+              refuse: (refusal if refuse && fault.client?)
+            ) { Treaty::Arguments.call(option_value, known) }
+          end
+
+          # Prepares the details of an error for the usual text. A subclass redefines it to show a detail its own way.
+          #
+          # I18n calls a lambda only if the text shows its name. So `to_s` of a rejected value does not run, and
+          # cannot fail, unless a text or a translation contains `%{value}`.
+          #
+          # @param details [Hash{Symbol => Object}] see {#reject!}
+          # @return [Hash{Symbol => Proc}] lambdas that return the texts, under the same names
+          def texts_of(details)
+            details.transform_values { |detail| ->(*) { text_of(detail) } }
+          end
+
+          # @param detail [Object]
+          # @return [String] the text of the value in UTF-8, `Hash` for the class of any hash
+          def text_of(detail)
+            detail.is_a?(Class) && detail <= Hash ? "Hash" : Treaty::Text.utf8(detail)
+          end
+
+          private
+
+          # The log gets this text too. If the client is refused, it is the usual one: it names the attribute.
+          # No text of an option names the exception, because the client can get the same text. It is added here.
+          def failure_text(scope, key, custom:)
+            lambda do |exception:, error:|
+              text = custom ? rejection_text(scope, key, { error: }) : usual_text_for(scope, key, { error: })
+
+              Treaty::Boundary.append(scope.fault.text(text), exception)
+            end
+          end
+
+          # The text from `message:` has no path, so {Validation::Scope#locate} adds the element of an array.
+          def rejection_text(scope, key, details)
+            text = custom_text_for(scope, details)
+
+            text ? scope.locate(text) : usual_text_for(scope, key, details)
+          end
+
+          # `nil` without `message:` and if its lambda fails or returns `nil`: then the usual text is used.
+          def custom_text_for(scope, details)
+            message = custom_message
+            if message.respond_to?(:call)
+              message = Treaty::Arguments.call(message, { attribute: @attribute_name, **details })
+            end
+            return unless message
+
+            # The text may become a part of another one, and I18n calls whatever responds to `call`.
+            Treaty::Text.utf8(message)
           rescue StandardError => e
-            # Catch all exceptions from custom message lambda execution
-            error_message = I18n.t(
-              "treaty.attributes.options.message_evaluation_error",
-              attribute: @attribute_name,
-              error: e.message
+            text = usual_text_for(scope, "treaty.attributes.options.message_evaluation_error", { error: e.message })
+            Treaty::Boundary.report(text, e)
+            nil
+          end
+
+          # The text from the locale file with the whole path of the attribute.
+          def usual_text_for(scope, key, details)
+            I18n.t(
+              key,
+              attribute: scope.path_to(@attribute_name),
+              **texts_of(details)
             )
-
-            raise Treaty::Exceptions::Validation, error_message
-          end
-
-          # Checks if schema is in advanced mode
-          #
-          # @return [Boolean] True if schema is in advanced mode (hash with value key)
-          def advanced_mode?
-            @option_schema.is_a?(Hash) && @option_schema.key?(value_key)
-          end
-
-          # Checks if schema is in simple mode
-          #
-          # @return [Boolean] True if schema is in simple mode (not a hash or no value key)
-          def simple_mode?
-            !advanced_mode?
           end
         end
       end

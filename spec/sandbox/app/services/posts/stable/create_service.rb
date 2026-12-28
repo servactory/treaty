@@ -4,7 +4,7 @@ module Posts
   module Stable
     class CreateService < ApplicationService::Base
       input :inventory, type: Treaty::Action::Executor::Inventory, required: false
-      input :params, type: Hash
+      input :params, type: Hash, required: false
 
       output :data, type: Hash
 
@@ -21,9 +21,12 @@ module Posts
             summary: post_data[:summary] || "Summary",
             description: post_data[:description] || "Description",
             content: post_data[:content] || "Content",
+            status: post_data[:status],
+            visibility: post_data[:visibility],
             published: post_data[:published],
             featured: post_data[:featured],
             published_at: post_data[:published_at] || Time.current,
+            draft_notes: post_data[:draft_notes],
             tags: post_data.fetch(:tags, []),
             author: author_data,
             slug: post_data[:slug],

@@ -3,87 +3,57 @@
 module Treaty
   module Entity
     module Attribute
-      # DSL module for defining attributes in Entity-like classes.
-      #
-      # This module provides the class-level DSL for defining attributes.
-      # It can be included in any class that needs attribute definition capabilities.
-      #
-      # ## Usage
-      #
-      # ```ruby
-      # class MyEntity
-      #   include Treaty::Entity::Attribute::DSL
-      #
-      #   string :name
-      #   integer :age
-      # end
-      # ```
+      # Lets a class declare attributes and hand them down to its subclasses.
       module DSL
+        # @api private
+        # @param base [Class] a class with the private class method `attribute_class`
+        # @return [void]
         def self.included(base)
           base.extend(ClassMethods)
         end
 
+        # What is available in the class of an entity. {Entity::Base} tells what a subclass inherits.
+        #
+        # @api private
         module ClassMethods
-          # Defines an attribute with explicit type
-          #
-          # @param name [Symbol] The attribute name
-          # @param type [Symbol] The attribute type
-          # @param helpers [Array<Symbol>] Helper symbols (:required, :optional)
-          # @param options [Hash] Attribute options
-          # @param block [Proc] Block for nested attributes
-          # @return [void]
-          def attribute(name, type, *helpers, **options, &block)
-            collection_of_attributes << create_attribute(
-              name,
-              type,
-              *helpers,
-              nesting_level: 0,
-              **options,
-              &block
-            )
-          end
+          include Types
 
-          # Returns collection of attributes for this class
-          #
-          # @return [Treaty::Entity::Attribute::Collection] Collection of attributes
+          # @return [Collection]
           def collection_of_attributes
-            @collection_of_attributes ||= Treaty::Entity::Attribute::Collection.new
-          end
-
-          # Handles DSL methods like `string :name` where method name is the type
-          #
-          # @param type [Symbol] The attribute type (method name)
-          # @param name [Symbol] The attribute name (first argument)
-          # @param helpers [Array<Symbol>] Helper symbols
-          # @param options [Hash] Attribute options
-          # @param block [Proc] Block for nested attributes
-          # @return [void]
-          def method_missing(type, *helpers, **options, &block)
-            name = helpers.shift
-
-            # If no attribute name provided, this is not an attribute definition
-            # Pass to super to handle it properly (e.g., for methods like 'info', 'call!', etc.)
-            return super if name.nil?
-
-            attribute(name, type, *helpers, **options, &block)
-          end
-
-          def respond_to_missing?(name, *)
-            super
+            @collection_of_attributes ||= Collection.new
           end
 
           private
 
-          # Creates an attribute instance (must be implemented by including class)
-          #
-          # @raise [Treaty::Exceptions::NotImplemented] If not implemented
-          # @return [Attribute::Base] Created attribute instance
-          def create_attribute(*)
-            raise Treaty::Exceptions::NotImplemented,
-                  I18n.t(
-                    "treaty.attributes.dsl.create_attribute_not_implemented",
-                    class: self
-                  )
+          # The subclass gets the attributes declared so far, and those declared later do not reach it.
+          def inherited(subclass)
+            super
+            subclass.send(:inherit, collection_of_attributes)
+          end
+
+          # Adds the inherited attributes and remembers them: only they can be declared again.
+          def inherit(attributes)
+            @inherited_attributes = attributes.each { |attribute| collection_of_attributes << attribute }.to_a
+          end
+
+          # Replaces an inherited namesake, otherwise adds the attribute.
+          def declare(attribute)
+            previous = inherited_namesake_of(attribute)
+            return super if previous.nil?
+
+            collection_of_attributes.replace(previous, attribute)
+          end
+
+          # `nil` if the class itself has declared the name: then a second declaration is an error.
+          def inherited_namesake_of(attribute)
+            # All groups are called `:_self`, and they add up.
+            return if collection_of_attributes.group?(attribute)
+
+            collection_of_attributes.find do |declared|
+              declared.name == attribute.name &&
+                !collection_of_attributes.group?(declared) &&
+                @inherited_attributes.include?(declared)
+            end
           end
         end
       end

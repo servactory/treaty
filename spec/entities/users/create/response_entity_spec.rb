@@ -35,14 +35,6 @@ RSpec.describe Users::Create::ResponseEntity do
                           },
                           attributes: {}
                         },
-                        password: {
-                          type: :string,
-                          options: {
-                            required: { is: true, message: nil },
-                            format: { is: :password, message: Proc }
-                          },
-                          attributes: {}
-                        },
                         role: {
                           type: :string,
                           options: {

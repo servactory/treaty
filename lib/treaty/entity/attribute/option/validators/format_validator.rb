@@ -5,58 +5,36 @@ module Treaty
     module Attribute
       module Option
         module Validators
-          # Validates that string attribute value matches a specific format.
+          # The `format:` option of a `string` attribute. The value must be written in one of these formats:
           #
-          # ## Supported Formats
+          # - `:uuid` - a UUID of any version, in upper or lower case
+          # - `:email` - an address that an HTML email field accepts; `ann@localhost` is one
+          # - `:password` - 8 to 16 characters, among them a digit and a lowercase and an uppercase Latin letter
+          # - `:date` - ISO 8601, such as `2025-01-15`; a time after the date is allowed
+          # - `:datetime` - ISO 8601, such as `2025-01-15T10:30:00Z`, or with spaces, such as
+          #   `2025-01-15 10:30:00 +0300`, see {Tools::Iso8601}; the time may be left out
+          # - `:time` - `10:30`, `10:30:00` or `10:30 AM`, or the same as for `:datetime`
+          # - `:duration` - ISO 8601, such as `PT1H30M`; `1 hour` is not accepted
+          # - `:boolean` - `true`, `false`, `1` or `0`, in upper or lower case
           #
-          # - `:uuid` - Universally unique identifier
-          # - `:email` - Email address (RFC 2822 compliant)
-          # - `:password` - Password (8-16 chars, must contain digit, lowercase, and uppercase)
-          # - `:duration` - ActiveSupport::Duration compatible string (e.g., "1 day", "2 hours")
-          # - `:date` - ISO 8601 date string (e.g., "2025-01-15")
-          # - `:datetime` - ISO 8601 datetime string (e.g., "2025-01-15T10:30:00Z")
-          # - `:time` - Time string (e.g., "10:30:00", "10:30 AM")
-          # - `:boolean` - Boolean string ("true", "false", "0", "1")
+          # The format is checked before `transform:` and `cast:`, and the value stays a string unless `cast:`
+          # converts it. `nil` and an empty string are not checked, {RequiredValidator} decides about them.
           #
-          # ## Usage Examples
-          #
-          # Simple mode:
+          # @example
           #   string :email, format: :email
-          #   string :started_on, format: :date
+          #   string :starts_on, format: :date, cast: :date
+          #   string :contact, format: { is: :email, message: "Enter an email address" }
           #
-          # Advanced mode:
-          #   string :email, format: { is: :email }
-          #   string :started_on, format: { is: :date, message: "Invalid date format" }
-          #   string :started_on, format: { is: :date, message: ->(attribute:, value:, **) { "#{attribute} has invalid date: #{value}" } } # rubocop:disable Layout/LineLength
-          #
-          # ## Validation Rules
-          #
-          # - Only works with `:string` type attributes
-          # - Raises Treaty::Exceptions::Validation if used with non-string types
-          # - Skips validation for nil values (handled by RequiredValidator)
-          # - Each format has a pattern and/or validator for flexible validation
-          #
-          # ## Extensibility
-          #
-          # To add new formats, extend DEFAULT_FORMATS hash with format definition:
-          #   DEFAULT_FORMATS[:custom_format] = {
-          #     pattern: /regex/,
-          #     validator: ->(value) { custom_validation_logic }
-          #   }
-          class FormatValidator < Treaty::Entity::Attribute::Option::Base # rubocop:disable Metrics/ClassLength
-            # UUID format regex (8-4-4-4-12 hexadecimal pattern)
+          #   # { "email": "ann", "starts_on": "2025-01-15", "contact": "ann@example.com" }
+          #   # raises Validation: Attribute 'email' has invalid email format
+          class FormatValidator < Treaty::Entity::Attribute::Option::Base
             UUID_PATTERN = /\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i
 
-            # Password format regex (8-16 chars, at least one digit, lowercase, and uppercase)
             PASSWORD_PATTERN = /\A(?=.*[0-9])(?=.*[a-z])(?=.*[A-Z]).{8,16}\z/
 
-            # Boolean string format regex (accepts "true", "false", "0", "1" case-insensitive)
             BOOLEAN_PATTERN = /\A(true|false|0|1)\z/i
 
-            # Default format definitions with patterns and validators
-            # Each format can have:
-            # - pattern: Regex for pattern matching
-            # - validator: Lambda for custom validation logic
+            # A value has the format if it matches the `pattern` or the `validator` returns `true` for it.
             DEFAULT_FORMATS = {
               uuid: {
                 pattern: UUID_PATTERN,
@@ -75,36 +53,21 @@ module Treaty
                 validator: lambda do |value|
                   ActiveSupport::Duration.parse(value)
                   true
-                rescue StandardError
+                rescue ActiveSupport::Duration::ISO8601Parser::ParsingError
                   false
                 end
               },
               date: {
                 pattern: nil,
-                validator: lambda do |value|
-                  Date.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:date, value) }
               },
               datetime: {
                 pattern: nil,
-                validator: lambda do |value|
-                  DateTime.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:datetime, value) }
               },
               time: {
                 pattern: nil,
-                validator: lambda do |value|
-                  Time.parse(value)
-                  true
-                rescue ArgumentError, TypeError
-                  false
-                end
+                validator: ->(value) { iso8601?(:time, value) }
               },
               boolean: {
                 pattern: BOOLEAN_PATTERN,
@@ -112,107 +75,73 @@ module Treaty
               }
             }.freeze
 
-            # Validates that format is only used with string type attributes
-            # and that the format name is valid
-            #
-            # @raise [Treaty::Exceptions::Validation] If format is used with non-string type
-            # @raise [Treaty::Exceptions::Validation] If format name is unknown
-            # @return [void]
-            def validate_schema! # rubocop:disable Metrics/MethodLength
-              # Format option only works with string types
-              unless @attribute_type == :string
-                raise Treaty::Exceptions::Validation,
-                      I18n.t(
-                        "treaty.attributes.validators.format.type_mismatch",
-                        attribute: @attribute_name,
-                        type: @attribute_type
-                      )
+            class << self
+              private
+
+              # The format is right if {Tools::Iso8601} can read the string.
+              def iso8601?(kind, value)
+                Tools::Iso8601.public_send(kind, value)
+                true
+              rescue ArgumentError
+                false
               end
-
-              format_name = option_value
-
-              # Validate that format name exists
-              return if formats.key?(format_name)
-
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.format.unknown_format",
-                      attribute: @attribute_name,
-                      format_name:,
-                      allowed: formats.keys.join(", ")
-                    )
             end
 
-            # Validates that the value matches the specified format
-            # Skips validation for nil values (handled by RequiredValidator)
-            #
-            # @param value [String] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value doesn't match format
             # @return [void]
-            def validate_value!(value) # rubocop:disable Metrics/MethodLength, Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
-              return if value.nil? # Format validation doesn't check for nil, required does.
-
-              format_name = option_value
-              format_definition = formats[format_name]
-
-              # Allow blank values (empty strings should be caught by required validator)
-              return if value.to_s.strip.empty?
-
-              # Apply pattern matching if defined
-              if format_definition.fetch(:pattern)
-                return if value.match?(format_definition.fetch(:pattern))
-
-                # Pattern failed, and no validator - raise error
-                unless format_definition.fetch(:validator)
-                  attributes = {
-                    attribute: @attribute_name,
-                    value:,
-                    format_name:
-                  }
-
-                  message = resolve_custom_message(**attributes) || default_message(**attributes)
-
-                  raise Treaty::Exceptions::Validation, message
-                end
+            # @raise [Exceptions::Definition] if the attribute is not a `string` or there is no such format
+            def validate_schema!
+              unless @attribute_type == :string
+                reject_declaration!("treaty.attributes.validators.format.type_mismatch", type: @attribute_type)
               end
 
-              # Apply validator if defined
-              return unless format_definition.fetch(:validator)
-              return if format_definition.fetch(:validator).call(value)
+              format_name = option_value
 
-              attributes = {
-                attribute: @attribute_name,
-                value:,
-                format_name:
-              }
+              return if formats.key?(format_name)
 
-              message = resolve_custom_message(**attributes) || default_message(**attributes)
+              reject_declaration!(
+                "treaty.attributes.validators.format.unknown_format",
+                format_name: format_name.to_s,
+                allowed: formats.keys.join(", ")
+              )
+            end
 
-              raise Treaty::Exceptions::Validation, message
+            # @param value [String]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another format
+            def validate_default!(value)
+              return if match?(value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.format_mismatch",
+                format_name: option_value,
+                value: text_of(value)
+              )
+            end
+
+            # @param value [String]
+            # @param scope [Validation::Scope]
+            # @return [void]
+            # @raise [Exceptions::Base] if the value has another format
+            def validate_value!(value, scope)
+              return if value.nil? || match?(value)
+
+              reject!(scope, "treaty.attributes.validators.format.mismatch", value:, format_name: option_value)
             end
 
             private
 
-            # Returns the available formats (allows for extension)
-            #
-            # @return [Hash] Hash of available formats with their definitions
-            def formats
-              DEFAULT_FORMATS
+            # `true` for an empty string: {RequiredValidator} decides about it.
+            def match?(value)
+              return true if value.empty?
+
+              pattern, validator = formats.fetch(option_value).values_at(:pattern, :validator)
+
+              (pattern && value.match?(pattern)) || validator&.call(value)
             end
 
-            # Generates default error message for format validation failure using I18n
-            #
-            # @param attribute [Symbol] The attribute name
-            # @param value [Object] The actual value that failed validation
-            # @param format_name [Symbol] The format name
-            # @return [String] Default error message
-            def default_message(attribute:, value:, format_name:)
-              I18n.t(
-                "treaty.attributes.validators.format.mismatch",
-                attribute:,
-                value:,
-                format_name:
-              )
+            # The keys are the names that `format:` accepts.
+            def formats
+              DEFAULT_FORMATS
             end
           end
         end

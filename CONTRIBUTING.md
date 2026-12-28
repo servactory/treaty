@@ -17,7 +17,10 @@ Start by forking the [Treaty repository](https://github.com/servactory/treaty/fo
 ```bash
 git clone https://github.com/YOUR_USERNAME/treaty.git
 cd treaty
+bundle install
 ```
+
+Treaty requires Ruby 3.3 or later. `.ruby-version` names the version used for development.
 
 ### 3. Create a Feature Branch
 
@@ -29,25 +32,40 @@ Use a descriptive branch name that reflects the changes you're making (e.g., `fi
 
 ### 4. Make Your Changes
 
-- Write clean, readable code that follows the project's coding standards
+- Write clean, readable code that follows the [project's coding standards](./CLAUDE.md)
 - Add tests for new functionality
 - Update documentation as needed
 
-### 5. Commit Your Changes
+### 5. Run the Checks
 
 ```bash
-git commit -am "Add some feature"
+bundle exec rspec
+bundle exec rubocop
+```
+
+To run the tests on another version of Rails, use a file from `gemfiles/`:
+
+```bash
+BUNDLE_GEMFILE=gemfiles/rails_7.1.gemfile bundle install
+BUNDLE_GEMFILE=gemfiles/rails_7.1.gemfile bundle exec rspec
+```
+
+### 6. Commit Your Changes
+
+```bash
+git add .
+git commit -m "Add some feature"
 ```
 
 Write clear, concise commit messages that describe what changed and why.
 
-### 6. Push to Your Fork
+### 7. Push to Your Fork
 
 ```bash
 git push origin my-new-feature
 ```
 
-### 7. Create a Pull Request
+### 8. Create a Pull Request
 
 Visit the [original repository](https://github.com/servactory/treaty) and create a new Pull Request from your feature branch.
 

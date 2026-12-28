@@ -5,211 +5,202 @@ module Treaty
     module Attribute
       module Option
         module Validators
-          # Validates that attribute value matches the declared type.
+          # Checks that the value has the type of the attribute. It runs for every attribute, the `type:` option is
+          # needed only to give it a `message:`, which can stand there alone, or to name the class of an `object`.
           #
-          # ## Supported Types
+          # - `integer` - `Integer`
+          # - `string` - `String`
+          # - `boolean` - `true` or `false`
+          # - `object` - `Hash`, in a response also an object with fields, such as a model
+          # - `array` - `Array`, in a response also an object with the method `to_ary`, such as a relation of
+          #   `ActiveRecord`, but not a `Set`
+          # - `date` - `Date`, but not `DateTime`, which is its subclass
+          # - `time` - `Time` or `ActiveSupport::TimeWithZone`
+          # - `datetime` - `DateTime` or `ActiveSupport::TimeWithZone`, which is what `Time.current` returns
           #
-          # - `:integer` - Ruby Integer
-          # - `:string` - Ruby String
-          # - `:boolean` - Ruby TrueClass or FalseClass
-          # - `:object` - Ruby Hash (for nested objects)
-          # - `:array` - Ruby Array (for collections)
-          # - `:date` - Ruby Date
-          # - `:time` - Ruby Time
-          # - `:datetime` - Ruby DateTime
+          # With `type: Account` an `object` must be an `Account` or its subclass, and with `type: Hash` only a hash.
+          # A module works as well: the object must include it. In a `request` only `Hash` and what is related to it,
+          # such as its subclasses and `Enumerable`, are allowed. Other types take no class:
+          # `boolean :paid, type: TrueClass` would look as if `false` were rejected.
           #
-          # ## Usage Examples
+          # Nothing is converted here: `"1"` is not an `integer`, {Modifiers::CastModifier} is for that. `nil` is not
+          # checked, {RequiredValidator} decides about it.
           #
-          # Simple types:
+          # @example
           #   integer :age
-          #   string :name
-          #   boolean :published
-          #   date :published_on
-          #   time :created_at
-          #   datetime :updated_at
-          #
-          # Nested structures:
-          #   object :author do
-          #     string :name
+          #   object :address, type: { is: Hash, message: "Send an object" } do
+          #     string :city
           #   end
           #
-          #   array :tags do
-          #     string :_self  # Simple array of strings
+          #   # { "age": "30", "address": { "city": "Oslo" } }
+          #   # raises Validation: Attribute 'age' must be an Integer, got String
+          #
+          #   # { "age": 30, "address": "Oslo" }
+          #   # raises Validation: Send an object
+          #
+          # @example The class of an object that the service returns
+          #   response 200 do
+          #     object :account, type: Account do
+          #       string :email
+          #     end
           #   end
           #
-          # ## Validation Rules
-          #
-          # - Validates only non-nil values (nil handling is done by RequiredValidator)
-          # - Type mismatch raises Treaty::Exceptions::Validation
-          # - Date accepts only Date objects (not DateTime or Time)
-          # - Time accepts only Time objects (not Date or DateTime)
-          # - DateTime accepts only DateTime objects (not Date or Time)
-          #
-          # ## Note
-          #
-          # TypeValidator doesn't use option_schema - it validates based on attribute_type.
-          # This validator is always active for all attributes.
+          #   # the service returned { account: User.new }
+          #   # raises Execution: Posts::ShowTreaty, version 1, response: Attribute 'account' must be Account, got User
           class TypeValidator < Treaty::Entity::Attribute::Option::Base
-            ALLOWED_TYPES = %i[integer string boolean object array date time datetime].freeze
+            CLASSES = {
+              integer: [Integer],
+              string: [String],
+              boolean: [TrueClass, FalseClass],
+              object: [Hash],
+              array: [Array],
+              date: [Date],
+              time: [Time, ActiveSupport::TimeWithZone],
+              datetime: [DateTime, ActiveSupport::TimeWithZone]
+            }.freeze
 
-            # Validates that the attribute type is one of the allowed types
-            #
-            # @raise [Treaty::Exceptions::Validation] If type is not allowed
-            # @return [void]
-            def validate_schema!
-              return if ALLOWED_TYPES.include?(@attribute_type)
+            ALLOWED_TYPES = CLASSES.keys.freeze
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.type.unknown_type",
-                      type: @attribute_type,
-                      attribute: @attribute_name,
-                      allowed: ALLOWED_TYPES.join(", ")
-                    )
+            # A value of these classes is not an object with fields, although it has methods.
+            WITHOUT_FIELDS = [
+              NilClass, TrueClass, FalseClass, String, Symbol, Numeric, Date, Time, Module, Proc
+            ].freeze
+            private_constant :WITHOUT_FIELDS
+
+            # @param type [Symbol] one of {ALLOWED_TYPES}
+            # @param value [Object]
+            # @return [Boolean] whether an attribute of this type accepts the value, `false` for `nil`
+            def self.match?(type, value)
+              return false if type == :date && value.is_a?(DateTime)
+
+              CLASSES.fetch(type).any? { |expected| value.is_a?(expected) }
             end
 
-            # Validates that the value matches the declared type
-            # Skips validation for nil values (handled by RequiredValidator)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value type doesn't match
-            # @return [void]
-            def validate_value!(value) # rubocop:disable Metrics/MethodLength, Metrics/CyclomaticComplexity
-              return if value.nil? # Type validation doesn't check for nil, required does.
-
-              case @attribute_type
-              when :integer
-                validate_integer!(value)
-              when :string
-                validate_string!(value)
-              when :boolean
-                validate_boolean!(value)
-              when :object
-                validate_object!(value)
-              when :array
-                validate_array!(value)
-              when :date
-                validate_date!(value)
-              when :time
-                validate_time!(value)
-              when :datetime
-                validate_datetime!(value)
+            # @param value [Object]
+            # @return [Boolean] whether the value is a hash or can be an object with fields, such as a model.
+            #   An object with the method `to_ary` is neither.
+            def self.fields?(value)
+              case value
+              when *WITHOUT_FIELDS then false
+              else !value.respond_to?(:to_ary)
               end
+            end
+
+            # Is asked about values from the contract, while it is not known yet whose data they will meet. An `object`
+            # and an `array` accept more on one side than on the other: also a model and a relation.
+            #
+            # @param type [Symbol] one of {ALLOWED_TYPES}
+            # @param value [Object]
+            # @return [Boolean] whether an attribute of this type can accept the value, `false` for `nil`
+            def self.possible?(type, value)
+              case type
+              when :object then fields?(value)
+              when :array then value.respond_to?(:to_ary)
+              else match?(type, value)
+              end
+            end
+
+            # @return [void]
+            # @raise [Exceptions::Definition] if there is no such type, or if the option names another one than
+            #   the attribute has
+            def validate_schema!
+              unless ALLOWED_TYPES.include?(@attribute_type)
+                reject_declaration!(
+                  "treaty.attributes.validators.type.unknown_type",
+                  type: @attribute_type.to_s,
+                  allowed: ALLOWED_TYPES.join(", ")
+                )
+              end
+
+              return if @option_schema.nil? || option_value == @attribute_type
+              return if @attribute_type == :object && object_class
+
+              reject_conflict!
+            end
+
+            # @param value [Object]
+            # @return [void]
+            # @raise [Exceptions::Definition] if the value has another type
+            def validate_default!(value)
+              return if object_class ? value.is_a?(object_class) : self.class.possible?(@attribute_type, value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.invalid_type",
+                expected: (object_class || @attribute_type).to_s,
+                type: text_of(value.class)
+              )
+            end
+
+            # @param value [Object]
+            # @param scope [Validation::Scope]
+            # @return [void]
+            # @raise [Exceptions::Base] if the value has another type
+            def validate_value!(value, scope)
+              return if value.nil?
+              return validate_object!(value, scope) if @attribute_type == :object
+              return if self.class.match?(@attribute_type, value)
+
+              reject_mismatch!(value, scope)
+            end
+
+            # @return [Module, nil] the class or the module that `type:` names, `nil` if it names none
+            def object_class
+              option_value if option_value.is_a?(Module)
+            end
+
+            protected
+
+            # In a text any hash is a `Hash`, but the class from `type:` is named exactly: its subclass is expected.
+            #
+            # @param details [Hash{Symbol => Object}]
+            # @return [Hash{Symbol => Proc}]
+            def texts_of(details)
+              { **super, expected_type: ->(*) { expected_type.to_s } }
             end
 
             private
 
-            # Common type validation logic
-            # Checks if value matches expected type and raises exception with appropriate message
-            #
-            # @param value [Object] The value to validate
-            # @param expected_type [Symbol] The expected type symbol
-            # @yield Block that returns true if value is valid
-            # @raise [Treaty::Exceptions::Validation] If type validation fails
-            # @return [void]
-            def validate_type!(value, expected_type)
-              return if yield(value)
+            # The type is already declared: `type:` can only repeat it or name the class of an `object`.
+            def reject_conflict!
+              named = option_value
 
-              actual_type = value.class
-
-              attributes = {
-                attribute: @attribute_name,
-                value:,
-                expected_type:,
-                actual_type:
-              }
-
-              message = resolve_custom_message(**attributes) || default_message(**attributes)
-
-              raise Treaty::Exceptions::Validation, message
-            end
-
-            # Generates default error message for type mismatch using I18n
-            #
-            # @param attribute [Symbol] The attribute name
-            # @param expected_type [Symbol] The expected type
-            # @param actual_type [Class] The actual class of the value
-            # @return [String] Default error message
-            def default_message(attribute:, expected_type:, actual_type:, **)
-              I18n.t(
-                "treaty.attributes.validators.type.mismatch.#{expected_type}",
-                attribute:,
-                actual: actual_type
+              reject_declaration!(
+                "treaty.attributes.validators.type.conflicting_type",
+                declared: @attribute_type,
+                # `inspect` of a model asks the database for its columns.
+                value: named.is_a?(Module) ? named.to_s : named.inspect
               )
             end
 
-            # Validates that value is an Integer
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not an Integer
-            # @return [void]
-            def validate_integer!(value)
-              validate_type!(value, :integer) { |v| v.is_a?(Integer) }
+            # The side says what an object is, and `type:` can ask for a class besides that.
+            def validate_object!(value, scope)
+              expected = object_class
+              return if scope.object?(value) && (expected.nil? || value.is_a?(expected))
+              return reject_mismatch!(value, scope) if expected_type == :object
+
+              reject!(
+                scope,
+                "treaty.attributes.validators.type.mismatch.object_class",
+                value:,
+                expected_type:,
+                actual_type: value.class
+              )
             end
 
-            # Validates that value is a String
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a String
-            # @return [void]
-            def validate_string!(value)
-              validate_type!(value, :string) { |v| v.is_a?(String) }
+            # Every type has a text of its own in the locale file.
+            def reject_mismatch!(value, scope)
+              reject!(
+                scope,
+                "treaty.attributes.validators.type.mismatch.#{@attribute_type}",
+                value:,
+                expected_type:,
+                actual_type: value.class
+              )
             end
 
-            # Validates that value is a Boolean (TrueClass or FalseClass)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a Boolean
-            # @return [void]
-            def validate_boolean!(value)
-              validate_type!(value, :boolean) { |v| v.is_a?(TrueClass) || v.is_a?(FalseClass) }
-            end
-
-            # Validates that value is a Hash (object type)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a Hash
-            # @return [void]
-            def validate_object!(value)
-              validate_type!(value, :object) { |v| v.is_a?(Hash) }
-            end
-
-            # Validates that value is an Array
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not an Array
-            # @return [void]
-            def validate_array!(value)
-              validate_type!(value, :array) { |v| v.is_a?(Array) }
-            end
-
-            # Validates that value is a Date (but not DateTime, since DateTime < Date)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a Date
-            # @return [void]
-            def validate_date!(value)
-              validate_type!(value, :date) { |v| v.is_a?(Date) && !v.is_a?(DateTime) }
-            end
-
-            # Validates that value is a Time or ActiveSupport::TimeWithZone
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a Time
-            # @return [void]
-            def validate_time!(value)
-              validate_type!(value, :time) do |v|
-                v.is_a?(Time) || (defined?(ActiveSupport::TimeWithZone) && v.is_a?(ActiveSupport::TimeWithZone))
-              end
-            end
-
-            # Validates that value is a DateTime
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not a DateTime
-            # @return [void]
-            def validate_datetime!(value)
-              validate_type!(value, :datetime) { |v| v.is_a?(DateTime) }
+            # `:object` for `type: Hash` too: the usual text already says that a hash is expected.
+            def expected_type
+              object_class.nil? || object_class == Hash ? @attribute_type : object_class
             end
           end
         end

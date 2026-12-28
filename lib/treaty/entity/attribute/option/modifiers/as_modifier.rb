@@ -5,85 +5,47 @@ module Treaty
     module Attribute
       module Option
         module Modifiers
-          # Transforms attribute names during data processing.
+          # The `as:` option: the name the attribute has in the result. The value does not change.
           #
-          # ## Usage Examples
+          # In a request the client sends the name from the contract and the service receives the one from `as:`. In
+          # a response the service returns the name from the contract and the client gets the one from `as:`. Lambdas
+          # and errors use the name from the contract.
           #
-          # Simple mode:
-          #   # Request: expects "handle", outputs as "value"
-          #   string :handle, as: :value
+          # Two attributes can get the same name only if each has `if:` or `unless:`, its own or that of its group.
+          # {Exceptions::Definition} is raised while the contract is being loaded if one has no condition, and on
+          # a request if the conditions of both are met.
           #
-          # Advanced mode:
-          #   string :handle, as: { is: :value, message: nil }
+          # @example
+          #   request do
+          #     string :user_id, as: :id
+          #   end
           #
-          # ## Use Cases
+          #   response 200 do
+          #     string :id, as: :user_id
+          #   end
           #
-          # 1. **Request to Service mapping**:
-          #    ```ruby
-          #    request do
-          #      string :user_id, as: :id
-          #    end
-          #    # Input: { user_id: "123" }
-          #    # Service receives: { id: "123" }
-          #    ```
-          #
-          # 2. **Service to Response mapping**:
-          #    ```ruby
-          #    response 200 do
-          #      string :id, as: :user_id
-          #    end
-          #    # Service returns: { id: "123" }
-          #    # Output: { user_id: "123" }
-          #    ```
-          #
-          # ## How It Works
-          #
-          # AsModifier doesn't transform values - it transforms attribute names.
-          # The orchestrator uses `target_name` to map source name to target name.
-          #
-          # ## Advanced Mode
-          #
-          # Schema format: `{ is: :symbol, message: nil }`
+          #   # { "user_id": "7" }
+          #   # the service receives { id: "7" } and returns it
+          #   # the client gets { "user_id": "7" }
           class AsModifier < Treaty::Entity::Attribute::Option::Base
-            # Validates that target name is a Symbol
-            #
-            # @raise [Treaty::Exceptions::Validation] If target is not a Symbol
             # @return [void]
+            # @raise [Exceptions::Definition] if the name is not a `Symbol`
             def validate_schema!
               target = option_value
 
               return if target.is_a?(Symbol)
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.modifiers.as.invalid_type",
-                      attribute: @attribute_name,
-                      type: target.class
-                    )
+              reject_declaration!("treaty.attributes.modifiers.as.invalid_type", type: target.class.to_s)
             end
 
-            # Indicates that AsModifier transforms attribute names
-            #
-            # @return [Boolean] Always returns true
+            # @return [Boolean] always `true`
             def transforms_name?
               true
             end
 
-            # Returns the target name for the attribute
-            #
-            # @return [Symbol] The target attribute name
+            # @return [Symbol] the name from `as:`
             def target_name
               option_value
-            end
-
-            # AsModifier doesn't modify the value itself, only the name
-            # The renaming is handled by the orchestrator using target_name
-            #
-            # @param value [Object] The value to transform
-            # @param _root_data [Hash] Unused root data parameter
-            # @return [Object] Unchanged value
-            def transform_value(value, _root_data = {})
-              value
             end
           end
         end

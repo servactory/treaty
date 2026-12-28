@@ -3,13 +3,7 @@
 RSpec.describe Showcase::InclusionTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -279,8 +273,8 @@ RSpec.describe Showcase::InclusionTreaty do
                     }
                   ]
 
-  context "when required data for work is valid" do
-    context "when version is 1" do
+  describe ".call!" do
+    context "with version 1, which checks the request against lists" do
       let(:version) { "1" }
 
       let(:params) do
@@ -292,27 +286,39 @@ RSpec.describe Showcase::InclusionTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "option1",
-                example2: "alpha"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "option1",
+            example2: "alpha"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "returns the values as they were sent" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which writes inclusion in the full form" do
       let(:version) { "2" }
 
       let(:params) do
@@ -324,27 +330,39 @@ RSpec.describe Showcase::InclusionTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "option2",
-                example2: "beta"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "option2",
+            example2: "beta"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "returns the values as they were sent" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which checks the response against lists" do
       let(:version) { "3" }
 
       let(:params) do
@@ -356,27 +374,39 @@ RSpec.describe Showcase::InclusionTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: "option3",
-                example2: "gamma"
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "option3",
+            example2: "gamma"
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
+
+      it "returns the values as they were sent" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 4" do
+    context "with version 4, which gives inclusion a message of its own" do
       let(:version) { "4" }
 
       context "when data is valid" do
@@ -389,27 +419,39 @@ RSpec.describe Showcase::InclusionTreaty do
           }
         end
 
-        it { expect { perform }.not_to raise_error }
-
-        it { expect(perform.data).to be_a(Hash) }
-        it { expect(perform.status).to eq(200) }
-        it { expect(perform.version).to eq(Gem::Version.new("4")) }
-
-        it do
-          expect(perform.data).to match(
-            {
-              showcase: match(
-                {
-                  example1: "option1",
-                  example2: "alpha"
-                }
-              )
+        let(:expected_data) do
+          {
+            showcase: {
+              example1: "option1",
+              example2: "alpha"
             }
-          )
+          }
+        end
+
+        it "accepts the request" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("4"))
+        end
+
+        it "leaves out an attribute that the contract does not declare" do
+          params[:showcase][:unknown] = "Value"
+
+          expect(perform.data).to match(expected_data)
+        end
+
+        it "answers with the status 200" do
+          expect(perform.status).to eq(200)
+        end
+
+        it "runs version 4" do
+          expect(perform.version).to eq(Gem::Version.new("4"))
+        end
+
+        it "returns the values as they were sent" do
+          expect(perform.data).to match(expected_data)
         end
       end
 
-      context "when data is invalid with string message" do
+      context "when example1 is not in its list" do
         let(:params) do
           {
             showcase: {
@@ -419,7 +461,7 @@ RSpec.describe Showcase::InclusionTreaty do
           }
         end
 
-        it "raises error with custom string message", :aggregate_failures do
+        it "raises Validation with the text of the contract", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("Invalid option selected")
@@ -428,7 +470,7 @@ RSpec.describe Showcase::InclusionTreaty do
         end
       end
 
-      context "when data is invalid with lambda message" do
+      context "when example2 is not in its list" do
         let(:params) do
           {
             showcase: {
@@ -438,7 +480,7 @@ RSpec.describe Showcase::InclusionTreaty do
           }
         end
 
-        it "raises error with custom lambda message", :aggregate_failures do
+        it "raises Validation with the text that the lambda of the contract returns", :aggregate_failures do
           expect { perform }.to(
             raise_error(Treaty::Exceptions::Validation) do |exception|
               expect(exception.message).to include("example2 must be one of: alpha, beta, gamma")

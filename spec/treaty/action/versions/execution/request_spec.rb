@@ -5,10 +5,12 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
     let(:version_factory) do
       instance_double(
         Treaty::Action::Versions::Factory,
+        treaty: Posts::CreateTreaty,
         version: 3,
         executor: executor_instance
       )
     end
+
     let(:request) { described_class.new(version_factory:, validated_params:) }
     let(:validated_params) { { title: "Test Post" } }
 
@@ -44,8 +46,8 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "converts path segments to proper constant names" do
-        expect { request.execute! }.not_to raise_error
+      it "returns what the class with that name returned" do
+        expect(request.execute!).to eq({ success: true })
       end
     end
 
@@ -72,7 +74,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "converts snake_case to CamelCase correctly" do
+      it "converts snake_case to CamelCase" do
         request.execute!
 
         expect(Posts::V1::CreateService).to(
@@ -105,7 +107,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "resolves the constant string correctly" do
+      it "resolves the string to the constant" do
         request.execute!
 
         expect(Posts::Stable::CreateService).to(
@@ -156,6 +158,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
           method: :call
         )
       end
+
       let(:executor_proc) { ->(params:) { { result: params } } }
 
       before { allow(executor_proc).to receive(:call).and_call_original }
@@ -180,6 +183,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
           method: :call!
         )
       end
+
       let(:service_result) { { data: {} } }
 
       before do
@@ -206,27 +210,6 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
       end
     end
 
-    context "when executor is an empty string" do
-      let(:executor_instance) do
-        instance_double(
-          Treaty::Action::Versions::Executor,
-          executor: "",
-          method: :call
-        )
-      end
-
-      it "raises an Execution exception with a clear message", :aggregate_failures do
-        expect { request.execute! }.to(
-          raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
-            expect(exception.message).to(
-              eq("Executor cannot be an empty string")
-            )
-          end
-        )
-      end
-    end
-
     context "when executor path does not exist" do
       let(:executor_instance) do
         instance_double(
@@ -236,27 +219,12 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         )
       end
 
-      it "raises an Execution exception with a clear message", :aggregate_failures do
+      it "raises Definition that names the class", :aggregate_failures do
         expect { request.execute! }.to(
           raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
+            expect(exception).to be_a(Treaty::Exceptions::Definition)
             expect(exception.message).to(
-              eq("Executor class `Nonexistent::Path::Service` not found")
-            )
-          end
-        )
-      end
-    end
-
-    context "when executor is nil" do
-      let(:executor_instance) { nil }
-
-      it "raises an Execution exception with a clear message", :aggregate_failures do
-        expect { request.execute! }.to(
-          raise_error do |exception|
-            expect(exception).to be_a(Treaty::Exceptions::Execution)
-            expect(exception.message).to(
-              eq("Executor is not defined for version 3")
+              eq("Posts::CreateTreaty, version 3: Executor class `Nonexistent::Path::Service` not found")
             )
           end
         )
@@ -272,6 +240,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         executor: nil
       )
     end
+
     let(:request) { described_class.new(version_factory:, validated_params:) }
     let(:validated_params) { {} }
 
@@ -291,7 +260,7 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
         expect(result).to eq("Posts::V1::CreateService")
       end
 
-      it "handles symbols" do
+      it "converts a symbol" do
         result = request.send(:normalize_constant_name, :"posts/stable/service")
         expect(result).to eq("Posts::Stable::Service")
       end
@@ -310,14 +279,80 @@ RSpec.describe Treaty::Action::Versions::Execution::Request do
     end
 
     context "with simple class names" do
-      it "handles single segment names" do
+      it "keeps a single name in CamelCase" do
         result = request.send(:normalize_constant_name, "CreateService")
         expect(result).to eq("CreateService")
       end
 
-      it "handles snake_case class names" do
+      it "keeps snake_case without a path" do
         result = request.send(:normalize_constant_name, "create_service")
         expect(result).to eq("create_service")
+      end
+    end
+  end
+
+  describe "the service of a contract" do
+    let(:service) do
+      Class.new do
+        def self.call(params:) = { answer: "call: #{params[:title]}" }
+        def self.perform(params:) = { answer: "perform: #{params[:title]}" }
+      end
+    end
+
+    def answer(*executor)
+      treaty = define_treaty_with_executor(
+        *executor,
+        request: proc { string :title },
+        response: proc { string :answer }
+      )
+
+      treaty.call!(version: "1", params: { title: "Hello" }).data
+    end
+
+    {
+      "Gate::API::BuildReportService" => :"gate/api/build_report_service",
+      "BuildReportService" => :BuildReportService
+    }.each do |constant, reference|
+      it "can be named with #{reference.inspect}" do
+        stub_const(constant, service)
+
+        expect(answer(reference)).to eq(answer: "call: Hello")
+      end
+    end
+
+    it "can be a module" do
+      executor = Module.new { def self.call(params:) = { answer: "module: #{params[:title]}" } }
+
+      expect(answer(executor)).to eq(answer: "module: Hello")
+    end
+
+    it "is called with the method that delegate_to names, also in a hash with a path", :aggregate_failures do
+      stub_const("Posts::BuildReport", service)
+
+      expect(answer(service, :perform)).to eq(answer: "perform: Hello")
+      expect(answer("posts/build_report" => :perform)).to eq(answer: "perform: Hello")
+    end
+
+    it "can be a lambda in a constant" do
+      stub_const("Posts::BUILD_REPORT", ->(params:) { { answer: "lambda: #{params[:title]}" } })
+
+      expect(answer("Posts::BUILD_REPORT")).to eq(answer: "lambda: Hello")
+    end
+
+    it "is called with call! if it is a Servactory service, whatever delegate_to names" do
+      executor = ExecutorCatalog.build(:servactory) { { answer: "call!" } }
+      executor.define_singleton_method(:perform) { |**| { answer: "perform" } }
+
+      expect(answer(executor, :perform)).to eq(answer: "call!")
+    end
+
+    describe "in an application without Servactory" do
+      before { hide_const("Servactory") }
+
+      it "raises Execution if it fails" do
+        expect { answer(->(**) { raise "No connection" }) }.to raise_with_status(
+          Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised RuntimeError (No connection)"
+        ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
       end
     end
   end

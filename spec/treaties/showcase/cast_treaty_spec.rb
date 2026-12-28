@@ -3,13 +3,9 @@
 RSpec.describe Showcase::CastTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  include_context "with frozen time"
+
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -391,7 +387,7 @@ RSpec.describe Showcase::CastTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which casts strings of the request to dates and times" do
       let(:version) { "1" }
 
       let(:params) do
@@ -399,25 +395,45 @@ RSpec.describe Showcase::CastTreaty do
           showcase: {
             example1: "2024-01-15T10:30:00Z",
             example2: "2024-01-15",
-            example3: "10:30:00"
+            example3: "08:45:00"
           }
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: an_instance_of(DateTime).and(eq(DateTime.new(2024, 1, 15, 10, 30, 0))),
+            example2: an_instance_of(Date).and(eq(Date.new(2024, 1, 15))),
+            example3: a_kind_of(Time).and(eq(Time.utc(2025, 1, 15, 8, 45)))
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
 
-      it "returns cast values", :aggregate_failures do
-        expect(perform.data[:showcase][:example1]).to be_a(DateTime)
-        expect(perform.data[:showcase][:example2]).to be_a(Date)
-        expect(perform.data[:showcase][:example3]).to be_a(Time)
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "returns a DateTime, a Date and a Time of today" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which casts dates and times of the response to strings" do
       let(:version) { "2" }
 
       let(:params) do
@@ -425,25 +441,45 @@ RSpec.describe Showcase::CastTreaty do
           showcase: {
             example1: DateTime.new(2024, 1, 15, 10, 30, 0),
             example2: Date.new(2024, 1, 15),
-            example3: Time.new(2024, 1, 15, 10, 30, 0)
+            example3: Time.utc(2024, 1, 15, 10, 30, 0)
           }
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: "2024-01-15T10:30:00+00:00",
+            example2: "2024-01-15",
+            example3: "2024-01-15T10:30:00Z"
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
 
-      it "returns string values", :aggregate_failures do
-        expect(perform.data[:showcase][:example1]).to be_a(String)
-        expect(perform.data[:showcase][:example2]).to be_a(String)
-        expect(perform.data[:showcase][:example3]).to be_a(String)
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "returns strings in ISO 8601" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which casts integers and a string to other types" do
       let(:version) { "3" }
 
       let(:params) do
@@ -456,28 +492,40 @@ RSpec.describe Showcase::CastTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
-
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
-
-      it do
-        expect(perform.data).to match(
-          {
-            showcase: match(
-              {
-                example1: true,
-                example2: "42",
-                example3: 123
-              }
-            )
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: true,
+            example2: "42",
+            example3: 123
           }
-        )
+        }
+      end
+
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
+
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
+
+      it "returns true for 1, \"42\" for 42 and 123 for \"123\"" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 4" do
+    context "with version 4, which writes cast in the full form" do
       let(:version) { "4" }
 
       let(:params) do
@@ -489,19 +537,39 @@ RSpec.describe Showcase::CastTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            example1: an_instance_of(DateTime).and(eq(DateTime.new(2024, 1, 15, 10, 30, 0))),
+            example2: 42
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("4")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("4"))
+      end
 
-      it "returns cast values", :aggregate_failures do
-        expect(perform.data[:showcase][:example1]).to be_a(DateTime)
-        expect(perform.data[:showcase][:example2]).to eq(42)
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 4" do
+        expect(perform.version).to eq(Gem::Version.new("4"))
+      end
+
+      it "returns a DateTime and an integer" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 5" do
+    context "with version 5, which gives cast a message of its own" do
       let(:version) { "5" }
 
       context "when data is valid" do
@@ -514,15 +582,35 @@ RSpec.describe Showcase::CastTreaty do
           }
         end
 
-        it { expect { perform }.not_to raise_error }
+        let(:expected_data) do
+          {
+            showcase: {
+              example1: an_instance_of(DateTime).and(eq(DateTime.new(2024, 1, 15, 10, 30, 0))),
+              example2: 42
+            }
+          }
+        end
 
-        it { expect(perform.data).to be_a(Hash) }
-        it { expect(perform.status).to eq(200) }
-        it { expect(perform.version).to eq(Gem::Version.new("5")) }
+        it "accepts the request" do
+          expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("5"))
+        end
 
-        it "returns cast values", :aggregate_failures do
-          expect(perform.data[:showcase][:example1]).to be_a(DateTime)
-          expect(perform.data[:showcase][:example2]).to eq(42)
+        it "leaves out an attribute that the contract does not declare" do
+          params[:showcase][:unknown] = "Value"
+
+          expect(perform.data).to match(expected_data)
+        end
+
+        it "answers with the status 200" do
+          expect(perform.status).to eq(200)
+        end
+
+        it "runs version 5" do
+          expect(perform.version).to eq(Gem::Version.new("5"))
+        end
+
+        it "returns a DateTime and an integer" do
+          expect(perform.data).to match(expected_data)
         end
       end
     end

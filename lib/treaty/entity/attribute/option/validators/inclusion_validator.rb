@@ -5,86 +5,89 @@ module Treaty
     module Attribute
       module Option
         module Validators
-          # Validates that attribute value is included in allowed set.
+          # The `in:` option: the value must be one of the list. `inclusion:` is another name for it.
           #
-          # ## Usage Examples
+          # The list is an `Array` in which at least one value has the type of the attribute. Values are compared with
+          # `==`, so for a `string` write strings, not symbols. `nil` is not checked, {RequiredValidator} decides about
+          # it. An empty string is checked like any other value, unless `cast:` turns it into `nil`.
           #
-          # Simple mode:
-          #   string :provider, in: %w[twitter linkedin github]
+          # The value is checked as it came, before `transform:` and `cast:`: `" draft "` is not `"draft"`. The usual
+          # text shows both the list and the value.
           #
-          # Advanced mode:
-          #   string :provider, inclusion: { in: %w[twitter linkedin github], message: "Invalid provider" }
+          # @example
+          #   string :status, in: %w[draft published]
+          #   integer :per_page, in: { in: [10, 50], message: "Choose 10 or 50" }
           #
-          # ## Advanced Mode
+          #   # { "status": "archived", "per_page": 10 }
+          #   # raises Validation: Attribute 'status' must be one of: draft, published. Got: 'archived'
           #
-          # Uses `:in` as the value key (instead of default `:is`).
-          # Schema format: `{ in: [...], message: nil }`
+          #   # { "status": "draft", "per_page": 20 }
+          #   # raises Validation: Choose 10 or 50
           class InclusionValidator < Treaty::Entity::Attribute::Option::Base
-            # Validates that allowed values are provided as non-empty array
-            #
-            # @raise [Treaty::Exceptions::Validation] If allowed values are not valid
+            # @return [Symbol]
+            def self.value_key
+              :in
+            end
+
             # @return [void]
+            # @raise [Exceptions::Definition] if the list is not an `Array`, is empty or has no value of the type of
+            #   the attribute
             def validate_schema!
               allowed_values = option_value
 
-              return if allowed_values.is_a?(Array) && !allowed_values.empty?
+              unless allowed_values.is_a?(Array) && !allowed_values.empty?
+                reject_declaration!("treaty.attributes.validators.inclusion.invalid_schema")
+              end
 
-              raise Treaty::Exceptions::Validation,
-                    I18n.t(
-                      "treaty.attributes.validators.inclusion.invalid_schema",
-                      attribute: @attribute_name
-                    )
+              return if allowed_values.any? { |allowed| TypeValidator.possible?(@attribute_type, allowed) }
+
+              reject_declaration!(
+                "treaty.attributes.validators.inclusion.type_mismatch",
+                type: @attribute_type,
+                allowed: list_of_allowed
+              )
             end
 
-            # Validates that value is included in allowed set
-            # Skips validation for nil values (handled by RequiredValidator)
-            #
-            # @param value [Object] The value to validate
-            # @raise [Treaty::Exceptions::Validation] If value is not in allowed set
+            # @param value [Object]
             # @return [void]
-            def validate_value!(value)
-              return if value.nil? # Inclusion validation doesn't check for nil, required does.
+            # @raise [Exceptions::Definition] if the value is not in the list
+            def validate_default!(value)
+              return if option_value.include?(value)
+
+              reject_declaration!(
+                "treaty.attributes.modifiers.default.not_included",
+                allowed: list_of_allowed,
+                value: text_of(value)
+              )
+            end
+
+            # @param value [Object]
+            # @param scope [Validation::Scope]
+            # @return [void]
+            # @raise [Exceptions::Base] if the value is not in the list
+            def validate_value!(value, scope)
+              return if value.nil?
 
               allowed_values = option_value
 
               return if allowed_values.include?(value)
 
-              attributes = {
-                attribute: @attribute_name,
-                value:,
-                allowed_values:
-              }
-
-              message = resolve_custom_message(**attributes) || default_message(**attributes)
-
-              raise Treaty::Exceptions::Validation, message
+              reject!(scope, "treaty.attributes.validators.inclusion.not_included", value:, allowed_values:)
             end
 
             protected
 
-            # Returns the value key for inclusion validator
-            # Uses :in instead of default :is
-            #
-            # @return [Symbol] The value key (:in)
-            def value_key
-              :in
+            # @param details [Hash{Symbol => Object}]
+            # @return [Hash{Symbol => Proc}]
+            def texts_of(details)
+              { **super, allowed_values: ->(*) { list_of_allowed } }
             end
 
             private
 
-            # Generates default error message with allowed values using I18n
-            #
-            # @param attribute [Symbol] The attribute name
-            # @param value [Object] The actual value that failed validation
-            # @param allowed_values [Array] Array of allowed values
-            # @return [String] Default error message
-            def default_message(attribute:, value:, allowed_values:)
-              I18n.t(
-                "treaty.attributes.validators.inclusion.not_included",
-                attribute:,
-                allowed: allowed_values.join(", "),
-                value:
-              )
+            # An array in the list is one of the values and keeps its brackets.
+            def list_of_allowed
+              option_value.map { |allowed| text_of(allowed) }.join(", ")
             end
           end
         end

@@ -2,825 +2,453 @@
 
 [← Back to Documentation](./README.md)
 
-## Overview
+An attribute is a named value of a request, a response or an [entity](#entities). It has a type and can have [options](./options.md).
 
-Attributes are the building blocks of Treaty contracts. This guide covers all available attribute types (string, integer, boolean, date, time, datetime, object, array) and their options, including validation, defaults, and transformation rules.
+## Declaring Attributes
 
-## Attribute Types
+In a request a comment shows what the client sends and what the service receives:
 
-Treaty supports the following attribute types:
-
-### Primitive Types
-
-#### String
-
-```ruby
-string :title
-string :email
-string :bio, :optional
-```
-
-**Type validation:** Value must be a Ruby `String`
-
-#### Integer
-
-```ruby
-integer :age
-integer :count
-integer :page, default: 1
-```
-
-**Type validation:** Value must be a Ruby `Integer`
-
-#### Boolean
-
-```ruby
-boolean :published
-boolean :active
-boolean :featured, :optional
-```
-
-**Type validation:** Value must be `TrueClass` or `FalseClass`
-
-**Important:** Only actual Ruby boolean values are accepted. Type coercion is not performed:
-- ✅ Accepted: `true`, `false`
-- ❌ Rejected: any other type (Integer, String, NilClass, etc.)
-
-#### Date
-
-```ruby
-date :birth_date
-date :published_on
-```
-
-**Type validation:** Value must be a Ruby `Date`
-
-#### Time
-
-```ruby
-time :created_at
-time :updated_at
-```
-
-**Type validation:** Value must be a Ruby `Time` or `ActiveSupport::TimeWithZone`
-
-#### DateTime
-
-```ruby
-datetime :scheduled_at
-datetime :expires_at
-```
-
-**Type validation:** Value must be a Ruby `DateTime` or `ActiveSupport::TimeWithZone`
-
-### Complex Types
-
-#### Object
-
-Represents a nested hash structure.
-
-```ruby
-object :author do
-  string :name
-  string :email
-end
-```
-
-**Type validation:** Value must be a Ruby `Hash`
-
-**See:** [Nested Structures](./nested-structures.md) for detailed information
-
-#### Array
-
-Represents an array of items.
-
-```ruby
-# Simple array (primitives)
-array :tags do
-  string :_self
-end
-
-# Complex array (objects)
-array :authors do
-  string :name
-  string :email
-end
-```
-
-**Type validation:** Value must be a Ruby `Array`
-
-**See:** [Nested Structures](./nested-structures.md) for detailed information
-
-## Attribute Options
-
-### Helpers (Shorthand Syntax)
-
-#### :required
-
-Marks attribute as required (must be present and non-empty).
-
-```ruby
-string :title
-integer :age
-```
-
-**Equivalent to:**
-```ruby
-string :title, required: true
-integer :age, required: true
-```
-
-#### :optional
-
-Marks attribute as optional (can be nil or missing).
-
-```ruby
-string :bio, :optional
-integer :rating, :optional
-```
-
-**Equivalent to:**
-```ruby
-string :bio, required: false
-integer :rating, required: false
-```
-
-### Simple Mode Options
-
-#### required
-
-```ruby
-string :title, required: true   # Must be present
-string :bio, required: false    # Can be missing
-```
-
-**Validation:**
-- `true` - value must be present and non-empty
-- `false` - value can be nil or missing
-
-**Default values:**
-- Request attributes: `required: true`
-- Response attributes: `required: false`
-
-#### default
-
-Sets a default value when attribute is nil.
-
-```ruby
-integer :page, default: 1
-integer :limit, default: 12
-string :format, default: "json"
-```
-
-**With Proc:**
-```ruby
-datetime :created_at, default: -> { Time.current }
-string :uuid, default: -> { SecureRandom.uuid }
-```
-
-**Important:** Default is applied ONLY when value is `nil`. Empty strings, empty arrays, and `false` are NOT replaced.
-
-**NEVER use** `default: []` or `default: {}` for arrays/objects:
-
-```ruby
-# Wrong!
-array :tags, default: []
-object :meta, default: {}
-
-# Correct - arrays and objects automatically handle empty state
-array :tags
-object :meta
-```
-
-#### as
-
-Renames attribute during transformation.
-
-```ruby
-# Request: expect 'handle', output as 'value'
-string :handle, as: :value
-
-# Response: expect 'value', output as 'handle'
-string :value, as: :handle
-```
-
-**Use case - Request (incoming data):**
 ```ruby
 request do
-  object :social do
-    string :user_id, as: :id  # Client sends 'user_id', service receives 'id'
-  end
+  string :title
 end
+
+# { "title": "Hello" } => { title: "Hello" }
+# { "title": 5 } => 422: Attribute 'title' must be a String, got Integer
 ```
 
-**Use case - Response (outgoing data):**
+In a response it shows what the service returns and what the client gets. The text after `500:` goes to the log:
+
 ```ruby
 response 200 do
-  object :social do
-    string :id, as: :user_id  # Service returns 'id', client receives 'user_id'
-  end
+  string :title
 end
+
+# { title: "Hello" } => { "title": "Hello" }
+# { title: 5 } => 500: Posts::ShowTreaty, version 1, response: Attribute 'title' must be a String, got Integer
 ```
 
-#### in (inclusion)
+Attributes that are not declared are [dropped](./contracts.md#the-path-of-a-request) on both sides.
 
-Validates that value is in allowed set.
+## Types
 
-```ruby
-string :provider, in: %w[twitter linkedin github]
-string :status, in: %w[draft published archived]
-integer :rating, in: [1, 2, 3, 4, 5]
-```
+| Type | Accepts | The client gets |
+|---|---|---|
+| `string` | `String`, but not `Symbol` | `"Hello"` |
+| `integer` | `Integer`, but not `7.0` | `7` |
+| `boolean` | `true`, `false` | `true` |
+| `date` | `Date`, but not `DateTime` | `"2026-03-01"` |
+| `time` | `Time`, `ActiveSupport::TimeWithZone` | `"2026-03-01T10:30:00.000Z"` |
+| `datetime` | `DateTime`, `ActiveSupport::TimeWithZone`, but not `Time` | `"2026-03-01T10:30:00.000+00:00"` |
+| [`object`](#objects) | `Hash`, in a response also [an object](#models-and-other-objects) | `{ "name": "Ann" }` |
+| [`array`](#arrays) | `Array`, in a response also a relation of `ActiveRecord` | `["ruby", "rails"]` |
 
-**Validation:** Value must be one of the specified values.
+`Time.current` and `created_at` of a model are `ActiveSupport::TimeWithZone`. In UTC the client gets them with `Z`, from a `datetime` too.
 
-#### format
+A value of another type is an error, also for an optional attribute. To convert it, use [`cast:`](./options.md#cast).
 
-Validates that string values match specific formats. **Only works with string type attributes.**
+If the type is known only when the code runs, write `attribute :title, type` with `type = :string`.
 
-```ruby
-# Simple mode
-string :email, format: :email
-string :birth_date, format: :date
-string :external_id, format: :uuid
+### Dates and Numbers from the URL
 
-# Advanced mode with custom message
-string :email, format: { is: :email, message: "Invalid email address" }
-string :password, format: {
-  is: :password,
-  message: "Password must be 8-16 characters with at least one digit, lowercase, and uppercase"
-}
-```
-
-**Supported formats:**
-- `:uuid` - UUID format (8-4-4-4-12 hexadecimal pattern)
-- `:email` - RFC 2822 compliant email address
-- `:password` - Password (8-16 chars, must contain digit, lowercase, and uppercase)
-- `:date` - ISO 8601 date string (e.g., "2025-01-15")
-- `:datetime` - ISO 8601 datetime string (e.g., "2025-01-15T10:30:00Z")
-- `:time` - Time string (e.g., "10:30:00", "10:30 AM")
-- `:duration` - ISO 8601 duration format (e.g., "PT2H", "P1D", "PT30M")
-- `:boolean` - Boolean string ("true", "false", "0", "1")
-
-**See:** [Format Validation](./validation.md#format-validation) for detailed examples
-
-#### transform
-
-Applies custom lambda-based transformations to attribute values.
+Values from the route and the query string are strings, and JSON has no dates, so declare a `string` and convert it. For `GET /posts?page=2&since=2026-03-01`:
 
 ```ruby
-# Simple mode
-string :title, transform: ->(value:) { value.strip }
-string :email, transform: ->(value:) { value.downcase }
-
-# Advanced mode with custom error message
-string :slug, transform: {
-  is: ->(value:) { value.parameterize },
-  message: "Failed to generate slug"
-}
-```
-
-**Important:**
-- Lambda must accept a named `value:` parameter
-- All exceptions raised in lambda are caught and converted to `Treaty::Exceptions::Validation`
-- Only applied to non-nil values (nil values pass through unchanged)
-- Applied after validation but before final output
-
-**See:** [Transformation](./transformation.md#custom-transformations) for detailed examples
-
-#### computed
-
-Computes attribute values from other attributes in the data. Unlike `transform` which receives only the current attribute's value, `computed` receives all raw data from the root level.
-
-```ruby
-# Simple mode
-string :full_name, :optional, computed: (lambda do |**attributes|
-  "#{attributes.dig(:user, :first_name)} #{attributes.dig(:user, :last_name)}"
-end)
-
-integer :word_count, :optional, computed: (lambda do |**attributes|
-  attributes.dig(:post, :content).to_s.split.size
-end)
-
-string :slug, :optional, computed: (lambda do |**attributes|
-  attributes.dig(:post, :title).to_s.downcase.gsub(/\s+/, "-")
-end)
-
-# Advanced mode with custom error message
-integer :total, :optional, computed: {
-  is: ->(**attributes) { attributes.dig(:order, :quantity).to_i * attributes.dig(:order, :price).to_i },
-  message: "Failed to calculate total"
-}
-
-# Lambda message for dynamic error
-string :formatted_total, :optional, computed: {
-  is: ->(**attributes) { "$#{attributes.dig(:order, :total)}" },
-  message: ->(attribute:, error:) { "Computation failed for #{attribute}: #{error}" }
-}
-```
-
-**Important:**
-- Lambda must accept keyword arguments (`**attributes`) to receive all raw data
-- All exceptions raised in lambda are caught and converted to `Treaty::Exceptions::Validation`
-- Computed always executes, ignoring any existing value for the attribute
-- Computed attributes should be marked as `:optional` since the value comes from computation, not input
-- Computed runs FIRST in the modifier chain (before transform, cast, default, as)
-- Use `dig` to safely access nested values
-
-**Computed vs Transform:**
-
-| Aspect | `computed:` | `transform:` |
-|--------|-------------|--------------|
-| **Input** | All raw data (`**attributes`) | Current attribute value (`value:`) |
-| **Purpose** | Derive value from other attributes | Transform the current value |
-| **Execution** | Always runs, ignores existing value | Only runs on non-nil values |
-| **Order** | First in modifier chain | After computed |
-
-**See:** [Transformation: Computed Values](./transformation.md#computed-values) for detailed examples
-
-#### cast
-
-Automatically converts values between different types using predefined conversion rules.
-
-```ruby
-# Simple mode
-string :published_on, cast: :date           # String to Date
-string :created_at, cast: :time             # String to Time
-string :scheduled_at, cast: :datetime       # String to DateTime
-time :created_at, cast: :integer            # Time to Unix timestamp
-date :published_on, cast: :string           # Date to string
-boolean :active, cast: :integer             # Boolean to integer (1/0)
-string :featured, cast: :boolean            # String to boolean
-
-# Advanced mode with custom error message
-string :published_at, cast: {
-  to: :datetime,
-  message: "Invalid date format provided"
-}
-```
-
-**Supported conversions:**
-
-**From Integer:**
-- `integer -> string`: Converts to string representation
-- `integer -> boolean`: `0` = `false`, non-zero = `true`
-- `integer -> date`: Treats as Unix timestamp, converts to Date
-- `integer -> time`: Treats as Unix timestamp, converts to Time
-- `integer -> datetime`: Treats as Unix timestamp, converts to DateTime
-
-**From String:**
-- `string -> integer`: Parses integer from string
-- `string -> boolean`: Parses truthy/falsy strings (`"true"`, `"false"`, `"yes"`, `"no"`, `"1"`, `"0"`, `"on"`, `"off"`, case-insensitive)
-- `string -> date`: Parses date string (ISO8601, etc.)
-- `string -> time`: Parses time string (ISO8601, RFC3339, etc.)
-- `string -> datetime`: Parses datetime string (ISO8601, RFC3339, etc.)
-
-**From Boolean:**
-- `boolean -> string`: Converts to `"true"` or `"false"`
-- `boolean -> integer`: `true` = `1`, `false` = `0`
-
-**From Date:**
-- `date -> string`: Converts to ISO8601 format
-- `date -> integer`: Converts to Unix timestamp
-- `date -> time`: Converts to Time (start of day)
-- `date -> datetime`: Converts to DateTime (start of day)
-
-**From Time:**
-- `time -> string`: Converts to ISO8601 format
-- `time -> integer`: Converts to Unix timestamp
-- `time -> date`: Converts to Date
-- `time -> datetime`: Converts to DateTime
-
-**From DateTime:**
-- `datetime -> string`: Converts to ISO8601 format
-- `datetime -> integer`: Converts to Unix timestamp
-- `datetime -> date`: Converts to Date
-- `datetime -> time`: Converts to Time
-
-**Important:**
-- Cast only works with scalar types (`integer`, `string`, `boolean`, `date`, `time`, `datetime`)
-- Array and Object types do not support casting
-- Casting to the same type is allowed (no-op)
-- Only applied to non-nil values (nil values pass through unchanged)
-- All conversion errors are caught and converted to `Treaty::Exceptions::Validation`
-
-**Use cast when:**
-- Converting between built-in types
-- You want automatic, consistent type conversions
-- You need standard date/time/timestamp conversions
-
-**Use transform when:**
-- You need custom transformation logic
-- The transformation doesn't fit predefined casting rules
-
-**Combining cast and transform:**
-```ruby
-# Transform cleans the string, then cast converts it to datetime
-string :scheduled_at,
-       transform: ->(value:) { value.strip },
-       cast: :datetime
-```
-
-**Note:** Treaty automatically ensures options execute in the correct order. You can write options in any order — Treaty handles the rest. Default values should match the target type (after any `cast:` transformation).
-
-```ruby
-# Both are equivalent - Treaty sorts automatically
-string :published_at, default: Time.current, cast: :datetime, transform: ->(value:) { value.strip }
-string :published_at, transform: ->(value:) { value.strip }, cast: :datetime, default: Time.current
-
-# With computed (for derived values)
-string :slug, :optional,
-       computed: ->(**attributes) { attributes.dig(:post, :title) },
-       transform: ->(value:) { value.downcase.gsub(/\s+/, "-") }
-```
-
-**See:** [Transformation: Option Execution Order](./transformation.md#option-execution-order) for details.
-
-**See:** [Transformation: Type Casting](./transformation.md#type-casting) for detailed examples
-
-#### if / unless
-
-Conditionally includes attributes based on runtime data evaluation. Unlike validators (which check data) and modifiers (which transform data), the `if` and `unless` options control whether an attribute should exist in the output at all.
-
-```ruby
-# Using if - include when condition is true
-integer :rating, if: ->(**attributes) { attributes.dig(:post, :published_at).present? }
-array :tags, if: ->(**attributes) { attributes.dig(:post, :published_at).present? }
-
-# Using unless - include when condition is false
-integer :draft_version, unless: ->(post:) { post[:published_at].present? }
-string :draft_notes, unless: ->(post:) { post[:status] == "published" }
-
-# Named argument pattern (cleaner for nested structures)
-integer :views, if: ->(post:) { post[:published_at].present? }
-string :admin_note, if: ->(user:, post:) { user[:role] == "admin" && post[:flagged] }
-```
-
-**How it works:**
-- `if` - If condition evaluates to `true` → attribute is processed normally (validated and transformed)
-- `if` - If condition evaluates to `false` → attribute is completely excluded from output
-- `unless` - If condition evaluates to `false` → attribute is processed normally (validated and transformed)
-- `unless` - If condition evaluates to `true` → attribute is completely excluded from output
-- Lambda receives raw data as named arguments
-- All exceptions in lambda are caught and wrapped in `Treaty::Exceptions::Validation`
-
-**Important:**
-- Does NOT support simple mode (`if: true`) or advanced mode (`if: { is: ..., message: ... }`)
-- Only accepts Proc/Lambda directly
-- Lambda must return truthy/falsy value
-- Evaluated BEFORE validators and modifiers run
-- Works with all attribute types (including nested objects and arrays)
-- Cannot use both `if` and `unless` on the same attribute (mutual exclusivity error)
-
-**Use cases:**
-
-1. **Show fields only when published:**
-```ruby
-response 200 do
-  object :post do
-    string :id
-    string :title
-    datetime :published_at, :optional
-    # Rating only visible for published posts
-    integer :rating, if: ->(post:) { post[:published_at].present? }
-    # Draft notes only for unpublished posts
-    string :draft_notes, unless: ->(post:) { post[:published_at].present? }
-  end
+request do
+  string :page, :optional, cast: :integer, default: 1
+  string :since, :optional, cast: :date
 end
+
+# { "page": "2", "since": "2026-03-01" } => { page: 2, since: Date.new(2026, 3, 1) }
+# { "page": "two" } => 422: Cast failed for attribute 'page' from 'string' to 'integer'
 ```
 
-2. **Show analytics when data exists:**
+### Fractional Numbers
+
+There is no type for them. Accept a string and convert it with [`transform:`](./options.md#transform):
+
+```ruby
+request do
+  string :price, transform: ->(value:) { BigDecimal(value) }
+end
+
+# { "price": "9.99" } => { price: BigDecimal("9.99") }
+# { "price": "cheap" } => 422: Transform failed for attribute 'price'
+```
+
+In a response build the value with [`computed:`](./options.md#computed):
+
 ```ruby
 response 200 do
   object :product do
-    string :name
-    string :price
-    # Analytics only shown when there are views
-    object :analytics, if: ->(product:) { product[:view_count].to_i > 0 } do
-      integer :view_count
-      integer :click_count
-      integer :conversion_rate
-    end
+    string :price, computed: ->(product:) { product[:price].to_s }
+  end
+end
+
+# { product: { price: BigDecimal("9.99") } } => { "product": { "price": "9.99" } }
+```
+
+### Files
+
+There is no type for an uploaded file. Pass it to the service with [`provide`](./contracts.md#provide) and check it there:
+
+```ruby
+# app/controllers/photos_controller.rb
+class PhotosController < ApplicationController
+  treaty :create do
+    provide :file, from: -> { params[:file] }
   end
 end
 ```
 
-3. **Conditional metadata based on status:**
+```ruby
+# app/services/photos/create_service.rb
+class Photos::CreateService
+  def self.call(inventory:)
+    file = inventory.file
+    raise Treaty::Exceptions::Failure, "Choose a file" unless file.is_a?(ActionDispatch::Http::UploadedFile)
+
+    { name: file.original_filename, size: file.size }
+  end
+end
+
+# A file => 201: { "name": "cat.png", "size": 3 }
+# No file => 422: Choose a file
+```
+
+## Required and Optional
+
+| Declared in | Without `:required` and `:optional` |
+|---|---|
+| `request` | Required |
+| An entity, also in a response | Required |
+| `response` | Optional |
+
+A missing attribute in a request is the client's mistake, and the client gets 422. In a response it is yours, and the client gets 500, so mark as `:required` only what the client cannot do without:
+
+```ruby
+request do
+  string :title
+  string :summary, :optional
+end
+
+# { "title": "Hello" } => { title: "Hello" }
+# { "summary": "Short" } => 422: Attribute 'title' is required but was not provided or is empty
+```
+
 ```ruby
 response 200 do
-  object :article do
-    string :title
-    string :status
-    # Draft metadata only for unpublished articles (using unless)
-    object :draft_data, unless: ->(article:) { article[:status] == "published" } do
-      datetime :last_edited
-      string :editor_notes
-    end
-    # Published metadata only for published articles (using if)
-    object :publication_data, if: ->(article:) { article[:status] == "published" } do
-      datetime :published_at
-      integer :view_count
-    end
-  end
+  integer :id, :required
+  string :title
 end
+
+# { id: 1 } => { "id": 1, "title": null }
+# {} => 500: Posts::ShowTreaty, version 1, response: Attribute 'id' is required but was not provided or is empty
 ```
 
-**Data access pattern:**
-```ruby
-# For data structure: { post: { title: "...", published_at: "..." } }
+### Missing and Empty Values
 
-# Option 1: Keyword splat (accepts any structure)
-if: ->(**attributes) { attributes.dig(:post, :published_at).present? }
+| Value | Required | Optional |
+|---|---|---|
+| Not sent | Error | The service does not get the key, the client gets `null` |
+| `null`, `nil` | Error | Stays `nil` |
+| `""` in a `string`, `[]`, `{}` | Error | Stays as it is |
+| `" "`, `0`, `false` | Accepted | Accepted |
 
-# Option 2: Named arguments (type-safe for known structure)
-if: ->(post:) { post[:published_at].present? }
+Mark a list that can be empty as `:optional`, above all in an entity for a response: otherwise the client gets 500 when the service returns `[]`.
 
-# Option 3: Multiple named arguments
-if: ->(user:, post:) { user[:role] == "admin" || post[:author_id] == user[:id] }
-```
+An attribute with [`default:`](./options.md#default) or [`computed:`](./options.md#computed) does not have to be sent.
 
-**Execution order:**
-The `if` / `unless` conditional is evaluated FIRST, before any validation or transformation:
-1. `if` / `unless` - Check condition (skip attribute if condition fails)
-2. Validators - Validate value (`required`, `type`, `inclusion`, `format`)
-3. Modifiers - Transform value (`default`, `transform`, `cast`, `as`)
+## Objects
 
-**Common patterns:**
-```ruby
-# Conditional with validation (using if)
-integer :rating,
-        if: ->(post:) { post[:status] == "published" },
-        in: [1, 2, 3, 4, 5]  # Validation only runs if condition is true
-
-# Conditional with validation (using unless)
-integer :draft_version,
-        unless: ->(post:) { post[:status] == "published" },
-        in: [1, 2, 3, 4, 5]  # Validation only runs if condition is true
-
-# Conditional with transformation
-string :public_url,
-        if: ->(post:) { post[:status] == "published" },
-        transform: ->(value:) { value.downcase }  # Transform only runs if condition is true
-
-# Conditional with default
-integer :priority,
-        unless: ->(post:) { post[:status] == "published" },
-        default: 0  # Default only applies if condition is true
-```
-
-**Error handling:**
-```ruby
-# If lambda raises exception
-integer :rating, if: ->(post:) { post[:metadata][:status].upcase }  # NoMethodError if metadata is nil
-
-# Treaty catches it and raises:
-# Treaty::Exceptions::Validation: "Conditional evaluation failed for attribute 'rating': undefined method `[]' for nil:NilClass"
-```
-
-**Mutual exclusivity:**
-```ruby
-# ERROR: Cannot use both if and unless on the same attribute
-integer :rating,
-        if: ->(post:) { post[:status] == "published" },
-        unless: ->(post:) { post[:draft] }
-
-# Raises: Treaty::Exceptions::Validation
-# "Attribute 'rating' cannot have both 'if' and 'unless' options"
-```
-
-**See:** [Validation: Conditional Attributes](./validation.md#conditional-attributes) for more examples
-
-### Advanced Mode Options
-
-All simple mode options can be extended with custom error messages using either static strings or dynamic lambda functions:
-
-#### Static Messages
-
-```ruby
-string :title, required: { is: true, message: "Title is mandatory" }
-string :provider, inclusion: { in: %w[twitter linkedin], message: "Invalid provider" }
-integer :age, required: { is: true, message: "Age must be provided" }
-```
-
-#### Lambda Messages
-
-Use lambda functions for dynamic, context-aware error messages:
-
-```ruby
-# Required validation with lambda
-string :title, required: {
-  is: true,
-  message: lambda do |attribute:, value:, **|
-    "The #{attribute} field is mandatory (received: #{value.inspect})"
-  end
-}
-
-# Inclusion validation with lambda
-string :category, inclusion: {
-  in: %w[tech business lifestyle],
-  message: lambda do |attribute:, value:, allowed_values:, **|
-    "Invalid #{attribute}: '#{value}'. Must be one of: #{allowed_values.join(', ')}"
-  end
-}
-
-# Type validation with lambda
-integer :rating, required: {
-  is: true,
-  message: lambda do |attribute:, expected_type:, actual_type:, **|
-    "Expected #{attribute} to be #{expected_type}, but got #{actual_type}"
-  end
-}
-
-# Format validation with lambda
-string :password, format: {
-  is: :password,
-  message: lambda do |attribute:, value:, format_name:, **|
-    "#{attribute.to_s.capitalize} must match #{format_name} format (got: #{value})"
-  end
-}
-```
-
-**Format:**
-```ruby
-option_name: { value_key: value, message: "String" | lambda }
-```
-
-**Value keys:**
-- Most options use `:is` as value key
-- Inclusion uses `:in` as value key
-
-**Lambda arguments** vary by validator (see [Validation](./validation.md#available-lambda-arguments) for details):
-- Required: `attribute`, `value`
-- Inclusion: `attribute`, `value`, `allowed_values`
-- Type: `attribute`, `value`, `expected_type`, `actual_type`
-- Format: `attribute`, `value`, `format_name`
-
-**Error handling:**
-- All exceptions raised in message lambdas are caught and converted to `Treaty::Exceptions::Validation`
-- Original error message is preserved and included in the validation error
-- Ensures custom message logic errors don't crash your application
-
-## Default Behavior
-
-### Request Attributes
-
-By default, request attributes are **required**:
+`object` puts attributes under one name. Errors show the full path:
 
 ```ruby
 request do
   object :post do
-    string :title          # required: true (implicit)
-    string :content        # required: true (implicit)
-    string :bio, :optional # required: false (explicit)
+    string :title
+
+    object :author, :optional do
+      string :name
+    end
   end
+end
+
+# { "post": { "title": "Hello", "author": { "name": "Ann" } } } => { post: { title: "Hello", author: { name: "Ann" } } }
+# { "post": { "title": "Hello" } } => { post: { title: "Hello" } }
+# { "post": { "title": "Hello", "author": {} } }
+# => 422: Attribute 'post.author.name' is required but was not provided or is empty
+```
+
+### Any Hash
+
+`type: Hash` without a block accepts any hash and passes it on as it is:
+
+```ruby
+request do
+  object :settings, type: Hash
+end
+
+# { "settings": { "theme": { "color": "red" } } } => { settings: { "theme" => { "color" => "red" } } }
+# { "settings": "red" } => 422: Attribute 'settings' must be a Hash (object), got String
+```
+
+In a controller both `settings[:theme]` and `settings["theme"]` work.
+
+## Arrays
+
+The block describes one element. In a list of values its name is `:_self`:
+
+```ruby
+request do
+  array :tags do
+    string :_self
+  end
+end
+
+# { "tags": ["ruby", "rails"] } => { tags: ["ruby", "rails"] }
+# { "tags": ["ruby", 5] } => 422: Attribute 'tags[1]' must be a String, got Integer
+```
+
+In a list of objects the block has their attributes:
+
+```ruby
+request do
+  array :authors do
+    string :name
+    string :email, :optional
+  end
+end
+
+# { "authors": [{ "name": "Ann" }, { "name": "Bob" }] } => { authors: [{ name: "Ann" }, { name: "Bob" }] }
+# { "authors": [{ "name": "Ann" }, {}] }
+# => 422: Attribute 'authors[1].name' is required but was not provided or is empty
+```
+
+| The client sends | Declaration |
+|---|---|
+| A list of any hashes | `array(:rows) { object :_self, type: Hash }` |
+| A list of lists | `array(:rows) { array(:_self) { integer :_self } }` |
+| A body that is a list, `[1, 2]` | `array(:_json) { integer :_self }`. Rails gives it this name |
+
+Rails removes `null` from arrays: `["ruby", null]` arrives as `["ruby"]`.
+
+## `object :_self`
+
+Outside an array `object :_self` is a group: it adds no level to the data. Use it only to make several attributes conditional or optional together.
+
+Conditional, with [`if:` or `unless:`](./options.md#if-and-unless):
+
+```ruby
+request do
+  string :plan, in: %w[free paid]
+
+  object :_self, if: ->(plan:) { plan == "paid" } do
+    string :card_number
+    string :card_holder
+  end
+end
+
+# { "plan": "free" } => { plan: "free" }
+# { "plan": "paid", "card_number": "4242", "card_holder": "Ann" }
+# => { plan: "paid", card_number: "4242", card_holder: "Ann" }
+# { "plan": "paid" } => 422: Attribute 'card_number' is required but was not provided or is empty
+```
+
+Optional, where the client sends either nothing or everything required:
+
+```ruby
+request do
+  object :_self, :optional do
+    string :card_number
+    string :card_holder
+  end
+end
+
+# {} => {}
+# { "card_number": "4242" } => 422: Attribute 'card_holder' is required but was not provided or is empty
+```
+
+## Nesting
+
+An attribute can have up to five objects, arrays and groups around it. To change the limit:
+
+```ruby
+# config/initializers/treaty.rb
+Treaty::Engine.configure do |config|
+  config.attribute_nesting_level = 7
 end
 ```
 
-### Response Attributes
+## Entities
 
-By default, response attributes are **optional**:
+An entity is a class with attributes that several contracts share:
 
 ```ruby
-response 200 do
-  object :post do
-    string :id             # required: false (implicit)
-    string :title          # required: false (implicit)
-    string :rating, :required  # required: true (explicit, in response)
-  end
+# app/entities/shared/author_entity.rb
+class Shared::AuthorEntity < ApplicationEntity
+  string :name
+  string :bio, :optional
 end
 ```
 
-## Attribute Naming
+It can describe a whole [request](./contracts.md#request) or [response](./contracts.md#response), or a part of it.
 
-Attribute names should be:
-- Symbols (`:title`, not `"title"`)
-- Snake case (`:created_at`, not `:createdAt`)
-- Descriptive (`:bio`, not `:b`)
+### `use_entity`
 
-## Combining Options
-
-You can combine multiple options:
+`use_entity` adds the attributes of an entity:
 
 ```ruby
-string :status, :required, in: %w[draft published], default: "draft"
-integer :limit, :optional, default: 12
-string :handle, :required, as: :value
+request do
+  string :title
+
+  object :author do
+    use_entity Shared::AuthorEntity
+  end
+
+  array :reviewers, :optional do
+    use_entity Shared::AuthorEntity
+  end
+end
+
+# { "title": "Hello", "author": { "name": "Ann" } } => { title: "Hello", author: { name: "Ann" } }
+# { "title": "Hello", "author": { "name": "Ann" }, "reviewers": [{ "bio": "Editor" }] }
+# => 422: Attribute 'reviewers[0].name' is required but was not provided or is empty
 ```
 
-**With block (for nested structures):**
+### Adding Attributes to an Entity
+
+The block of an `object` or an `array` has either attributes or entities, not both. To add attributes or to change some, inherit from the entity:
+
 ```ruby
-object :author, :required do
-  string :name, :required
+# app/entities/shared/author_with_email_entity.rb
+class Shared::AuthorWithEmailEntity < Shared::AuthorEntity
   string :email
-end
-
-array :tags, :optional do
-  string :_self, :required
+  string :bio
 end
 ```
 
-## Type Validation
-
-Type validation happens automatically:
-
 ```ruby
-# If client sends: { "age": "25" } (string instead of integer)
-# Treaty raises: Attribute 'age' must be an Integer, got String
+response 200 do
+  object :author do
+    use_entity Shared::AuthorWithEmailEntity
+  end
+end
 
-integer :age, :required
+# { author: { name: "Ann", email: "ann@example.com", bio: "Editor" } }
+# => { "author": { "name": "Ann", "bio": "Editor", "email": "ann@example.com" } }
+# { author: { name: "Ann", email: "ann@example.com" } }
+# => 500: Posts::ShowTreaty, version 1, response: Attribute 'author.bio' is required but was not provided or is empty
 ```
 
-**Supported type checks:**
-- `string` → Ruby `String`
-- `integer` → Ruby `Integer`
-- `boolean` → Ruby `TrueClass` or `FalseClass`
-- `date` → Ruby `Date`
-- `time` → Ruby `Time` or `ActiveSupport::TimeWithZone`
-- `datetime` → Ruby `DateTime` or `ActiveSupport::TimeWithZone`
-- `object` → Ruby `Hash`
-- `array` → Ruby `Array`
+`Shared::AuthorEntity` does not change: its `bio` is still optional.
 
-## Presence Validation
+## Models and Other Objects
 
-With `required: true`, value is considered present if:
-- It is not `nil`
-- It is not empty (for `String`, `Array`, `Hash`)
+In a response a model, a `Struct`, a `Data` or an object of your own class can replace a hash. The client gets only the declared attributes:
 
 ```ruby
-# These fail presence validation:
-nil
-""
-[]
-{}
-
-# These pass presence validation:
-"text"
-[1, 2, 3]
-{ key: "value" }
-false  # boolean false is considered present!
-```
-
-## Examples
-
-### Simple Blog Post
-
-```ruby
-request do
-  object :post do
+response 200 do
+  array :posts do
+    integer :id
     string :title
-    string :content
-    string :summary, :optional
-    boolean :published, :optional
-    array :tags, :optional do
-      string :_self
+
+    object :author do
+      string :name
     end
   end
 end
+
+# { posts: Post.includes(:author) } => { "posts": [{ "id": 1, "title": "Hello", "author": { "name": "Ann" } }] }
 ```
 
-### User Profile
+An attribute is a public method or a column. If there is none, it is an error, even with `:optional`:
 
 ```ruby
 response 200 do
-  object :user do
-    string :id
-    string :email
+  object :post do
+    string :titel
+  end
+end
+
+# { post: { title: "Hello" } } => { "post": { "titel": null } }
+# { post: Post.first }
+# => 500: Posts::ShowTreaty, version 1: Attribute 'post.titel' cannot be read, Post has no field 'titel'
+```
+
+Methods that every object or record has, such as `hash` or `errors`, are not attributes.
+
+If a lambda returns a model, choose its attributes in a block. Without the block the client gets all its columns:
+
+```ruby
+response 200 do
+  object :post do
+    object :writer, computed: ->(post:) { post.author } do
+      string :name
+    end
+  end
+end
+
+# { post: Post.first } => { "post": { "writer": { "name": "Ann" } } }
+```
+
+The whole response can be an object too, see [What the Service Returns](./contracts.md#what-the-service-returns).
+
+### The Class of an Object
+
+In a response [`type:`](./options.md#type) accepts only objects of a class or a module:
+
+```ruby
+response 200 do
+  object :author, type: User do
     string :name
-    integer :age
-    string :bio
-    datetime :created_at
-    datetime :updated_at
   end
 end
+
+# { author: User.first } => { "author": { "name": "Ann" } }
+# { author: Post.first } => 500: Posts::ShowTreaty, version 1, response: Attribute 'author' must be User, got Post
 ```
 
-### Pagination
+## Mistakes in a Declaration
+
+A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
+
+| Message | What to do |
+|---|---|
+| `Attribute name must be a Symbol, got String: "title"` | Write `string :title` |
+| `undefined method 'strng'` | Correct the type. This one is a `NoMethodError` |
+| `Unknown helpers for attribute 'title': :requird. …` | Write `:required` or `:optional` |
+| `Attribute 'title' is already declared at …` | Remove one of the two. If there is only one, the file [failed to load](#a-file-that-failed-to-load) earlier |
+| `Attribute 'title' of type 'string' cannot have a block. …` | Remove the block, or declare an `object` |
+| `Attribute 'settings' has no fields. …` | Add a block, or accept [any hash](#any-hash) |
+| `Attribute 'rows' has no elements. …` | Describe the [element](#arrays) in a block |
+| `Nesting level 6 exceeds maximum allowed level of 5` | Remove a level, or change the [limit](#nesting) |
+
+### A File That Failed to Load
+
+When a file fails to load, Ruby loads it into the same class again on the next use. What the first load declared is still there, and an error about it hides the first one:
 
 ```ruby
-response 200 do
-  object :meta do
-    integer :count
-    integer :page, default: 1
-    integer :limit, default: 12
-    integer :total_pages
-  end
+# app/entities/posts/post_entity.rb
+class Posts::PostEntity < ApplicationEntity
+  string :title
+  strng :body
 end
+
+# First request => 500: undefined method 'strng' for class Posts::PostEntity
+# Next requests => 500: Attribute 'title' is already declared at …/post_entity.rb:2
 ```
 
-### Social Profile
+For `title` in `object :_self` the message is `Attributes 'title' and 'title' have the same result name 'title'. …`, for a contract `Version 1 is already declared as 1 at …`.
 
-```ruby
-object :social do
-  string :provider, in: %w[twitter linkedin github]
-  string :handle, as: :value
-  string :url
-end
-```
+Correct the first error, it is in the log. If there is nothing to correct, for example after a lost connection, restart the application.
 
-## Next Steps
+## See Also
 
-- [Nested Structures](./nested-structures.md) - Working with objects and arrays
-- [Validation](./validation.md) - Validation system details
-- [Transformation](./transformation.md) - Data transformation
+- [Contracts](./contracts.md) - Requests, responses, services and controllers
+- [Options](./options.md) - Checks and transformations of values
+- [Versioning](./versioning.md) - Choosing, adding and removing versions
+- [Errors](./errors.md) - Exceptions, statuses and translations
+- [Recipes](./recipes.md) - Lists, nested data, Servactory and tests
 
 [← Back to Documentation](./README.md)

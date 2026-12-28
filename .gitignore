@@ -5,6 +5,7 @@
 .run
 .gem_rbs_collection
 .rspec_status
+gemfiles/*.gemfile.lock
 node_modules
 spec/sandbox/log/
 spec/sandbox/storage/

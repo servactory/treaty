@@ -47,7 +47,7 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
           )
         end
 
-        it "handles missing message key" do
+        it "adds a message of nil if there is none" do
           result = described_class.normalize(
             required: { is: true }
           )
@@ -101,7 +101,7 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
           )
         end
 
-        it "handles missing message key in advanced mode" do
+        it "adds a message of nil if there is none" do
           values = %w[twitter linkedin github]
           result = described_class.normalize(
             inclusion: { in: values }
@@ -143,7 +143,7 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
         )
       end
 
-      it "handles all options in advanced mode" do
+      it "keeps options in advanced mode as they are" do
         result = described_class.normalize(
           required: { is: true, message: "Required" },
           as: { is: :value, message: "Invalid" },
@@ -158,30 +158,60 @@ RSpec.describe Treaty::Entity::Attribute::OptionNormalizer do
       end
     end
 
-    describe "edge cases" do
-      it "handles empty hash" do
+    it "takes the key of the value from the option" do
+      result = described_class.normalize(cast: { to: :integer }, format: { is: :email }, in: { is: 1 })
+
+      expect(result).to eq(
+        cast: { to: :integer, message: nil },
+        format: { is: :email, message: nil },
+        inclusion: { in: { is: 1 }, message: nil }
+      )
+    end
+
+    it "takes a hash with any other key for the value" do
+      expect(described_class.normalize(default: { is: 1, other: 2 }))
+        .to eq(default: { is: { is: 1, other: 2 }, message: nil })
+    end
+
+    it "keeps the order of the options" do
+      expect(described_class.normalize(as: :id, required: true, in: [1]).keys).to eq(%i[as required inclusion])
+    end
+
+    describe "empty and false values" do
+      it "returns an empty hash for an empty one" do
         result = described_class.normalize({})
 
         expect(result).to eq({})
       end
 
-      it "handles nil values" do
+      it "keeps nil as the value" do
         result = described_class.normalize(required: nil)
 
         expect(result).to eq(required: { is: nil, message: nil })
       end
 
-      it "handles false values" do
+      it "keeps false as the value" do
         result = described_class.normalize(required: false)
 
         expect(result).to eq(required: { is: false, message: nil })
       end
 
-      it "handles empty array for inclusion" do
+      it "keeps an empty array as the list" do
         result = described_class.normalize(in: [])
 
         expect(result).to eq(inclusion: { in: [], message: nil })
       end
+    end
+  end
+
+  describe ".keys_of" do
+    it "gives the keys of the full form, for either name of an option" do
+      expect(%i[in inclusion cast required].map { |key| described_class.keys_of(key) })
+        .to eq([%i[in message], %i[in message], %i[to message], %i[is message]])
+    end
+
+    it "gives nil for an option that does not exist" do
+      expect(described_class.keys_of(:requred)).to be_nil
     end
   end
 end

@@ -3,13 +3,26 @@
 module Treaty
   module Action
     module Info
+      # Describes the versions of a contract as hashes. The attributes of both sides look as they do in the `info` of
+      # an entity, see {Entity::Info::Builder}.
+      #
+      # @api private
       class Builder
+        # @return [Array<Hash>] one for a version, in the order of declaration
         attr_reader :versions
 
+        # @param (see #build)
+        # @return (see #build)
         def self.build(...)
           new.build(...)
         end
 
+        # Asks every version whether it is the default one and whether it is deprecated, so lambdas of versions are
+        # called.
+        #
+        # @param collection_of_versions [Versions::Collection]
+        # @return [self]
+        # @raise [Exceptions::Base] the same error that a request gets if a lambda of a version fails
         def build(collection_of_versions:)
           build_all(
             versions: collection_of_versions
@@ -20,20 +33,19 @@ module Treaty
 
         private
 
+        # Sets {#versions}.
         def build_all(versions:)
           build_versions_with(
             collection: versions
           )
         end
 
-        ##########################################################################
-
+        # Describes every version as a hash. The lambdas of `default:` and `deprecated` are called for it.
         def build_versions_with(collection:) # rubocop:disable Metrics/MethodLength
           @versions = collection.map do |version|
-            gem_version = version.version.version
             {
-              version: gem_version.version,
-              segments: gem_version.segments,
+              version: version.version.to_s,
+              segments: version.version.segments,
               default: version.default_result,
               summary: version.summary_text,
               deprecated: version.deprecated_result,
@@ -44,8 +56,7 @@ module Treaty
           end
         end
 
-        ##########################################################################
-
+        # The service as the contract names it: a string or a symbol is not turned into a class.
         def build_executor_with(version)
           {
             executor: version.executor.executor,
@@ -53,12 +64,12 @@ module Treaty
           }
         end
 
-        ##########################################################################
-
+        # Only the attributes: unlike a response, a request has no status.
         def build_request_with(version)
           build_attributes_structure(version.request_factory)
         end
 
+        # The status as the contract has it, `201` or `:created`, and the attributes.
         def build_response_with(version)
           response_factory = version.response_factory
           {
@@ -66,43 +77,14 @@ module Treaty
           }.merge(build_attributes_structure(response_factory))
         end
 
-        ##########################################################################
-
+        # The attributes of one side in the form that {Entity::Info::Builder} gives them.
         def build_attributes_structure(factory)
           {
-            attributes: build_attributes_hash(factory.collection_of_attributes)
+            attributes: Treaty::Entity::Info::Builder.build(
+              collection_of_attributes: factory.collection_of_attributes
+            ).attributes
           }
         end
-
-        def build_attributes_hash(collection, current_level = 0)
-          # validate_nesting_level!(current_level)
-
-          collection.to_h do |attribute|
-            [
-              attribute.name,
-              {
-                type: attribute.type,
-                options: attribute.options,
-                attributes: build_nested_attributes(attribute, current_level)
-              }
-            ]
-          end
-        end
-
-        def build_nested_attributes(attribute, current_level)
-          return {} unless attribute.nested?
-
-          build_attributes_hash(attribute.collection_of_attributes, current_level + 1)
-        end
-
-        # def validate_nesting_level!(level)
-        #   return unless level > Treaty::Engine.config.treaty.attribute_nesting_level
-        #
-        #   raise Treaty::Exceptions::NestedAttributes,
-        #         I18n.t("treaty.attributes.errors.nesting_level_exceeded",
-        #                level:,
-        #                max_level: Treaty::Engine.config.treaty.attribute_nesting_level)
-        # end
       end
     end
   end

@@ -2,68 +2,34 @@
 
 module Treaty
   module Entity
-    # Base class for defining reusable entity classes in Treaty.
+    # Superclass of entities. An entity is a set of attributes with a name, to use in several contracts or in several
+    # places of one. {Attribute::DSL::Types} lists the methods that declare attributes.
     #
-    # ## Purpose
+    # Attributes of an entity are required unless they are declared `:optional`, in a response too.
     #
-    # Treaty::Entity::Base provides a base class for creating reusable entity classes
-    # that can be used in both request and response definitions. This allows
-    # for better code organization and reusability of common data structures.
+    # A subclass starts with the attributes the entity has at that moment. It can add others and declare an inherited
+    # one again: the new declaration replaces the old one in the subclass only. A group, `object :_self`, is added to
+    # the inherited ones, and an attribute inside of an inherited group cannot be replaced: the same name is an error,
+    # unless both have `if:` or `unless:`.
     #
-    # ## Usage
+    # @example
+    #   class PostEntity < Treaty::Entity::Base
+    #     string :title
+    #     string :summary, :optional
+    #   end
     #
-    # Create an entity class by inheriting from Treaty::Entity::Base:
+    #   class PublishedPostEntity < PostEntity
+    #     string :summary
+    #     datetime :published_at
+    #   end
     #
-    # ```ruby
-    # module Posts
-    #   module Create
-    #     class ResponseEntity < Treaty::Entity::Base
-    #       string :id
-    #       string :title
-    #       string :content
-    #       datetime :created_at
+    #   class Posts::CreateTreaty < Treaty::Action::Base
+    #     version 1 do
+    #       request { object(:post) { use_entity PostEntity } }
+    #       response 201, PublishedPostEntity
+    #       delegate_to Posts::CreateService
     #     end
     #   end
-    # end
-    # ```
-    #
-    # Then use it in your treaty definitions:
-    #
-    # ```ruby
-    # class Posts::CreateTreaty < ApplicationTreaty
-    #   version 1 do
-    #     request Posts::Create::RequestEntity
-    #     response 201, Posts::Create::ResponseEntity
-    #   end
-    # end
-    # ```
-    #
-    # ## Attribute Defaults
-    #
-    # Unlike request/response blocks, Entity attributes are required by default:
-    # - All attributes have `required: true` unless explicitly marked as `:optional`
-    # - Use `:optional` helper to make attributes optional:
-    #   ```ruby
-    #   string :title           # required by default
-    #   string :summary, :optional  # optional
-    #   ```
-    #
-    # ## Features
-    #
-    # - **Type Safety** - Enforce strict type checking for all attributes
-    # - **Nested Structures** - Support for nested objects and arrays
-    # - **Validation** - Built-in validation for all attribute types
-    # - **Reusability** - Define once, use in multiple treaties
-    # - **Options** - Full support for attribute options (required, default, as, etc.)
-    #
-    # ## Supported Types
-    #
-    # - `string` - String values
-    # - `integer` - Integer values
-    # - `boolean` - Boolean values (true/false)
-    # - `datetime` - DateTime values
-    # - `array` - Array values (with nested type definition)
-    # - `object` - Object values (with nested attributes)
     class Base
       include Info::DSL
       include Attribute::DSL
@@ -71,18 +37,9 @@ module Treaty
       class << self
         private
 
-        # Creates an Entity::Attribute for this Entity class
-        #
-        # @return [Treaty::Entity::Attribute::Attribute] Created attribute instance
-        def create_attribute(name, type, *helpers, nesting_level:, **options, &block)
-          Attribute::Attribute.new(
-            name,
-            type,
-            *helpers,
-            nesting_level:,
-            **options,
-            &block
-          )
+        # The class decides whether an attribute is required by default.
+        def attribute_class
+          Attribute::Attribute
         end
       end
     end

@@ -3,13 +3,7 @@
 RSpec.describe Showcase::IfTreaty do
   subject(:perform) { described_class.call!(inventory:, version:, params:) }
 
-  let(:inventory_collection) { Treaty::Action::Inventory::Collection.new }
-  let(:context) { instance_double(ApplicationController) }
-  let(:inventory) do
-    Treaty::Action::Executor::Inventory.new(inventory_collection, context).tap do |inventory|
-      allow(inventory).to receive(:exists?).and_return(inventory_collection.exists?)
-    end
-  end
+  let(:inventory) { Treaty::Action::Inventory::Collection.new }
 
   it_behaves_like "check treaty class info",
                   versions: [
@@ -269,7 +263,7 @@ RSpec.describe Showcase::IfTreaty do
                   ]
 
   context "when required data for work is valid" do
-    context "when version is 1" do
+    context "with version 1, which takes an attribute only if the flag is true" do
       let(:version) { "1" }
 
       let(:params) do
@@ -282,19 +276,40 @@ RSpec.describe Showcase::IfTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            flag: true,
+            example1: "Value 1",
+            example2: "Value 2"
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("1")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("1"))
+      end
 
-      it "returns expected values", :aggregate_failures do
-        expect(perform.data[:showcase][:flag]).to be(true)
-        expect(perform.data[:showcase][:example1]).to eq("Value 1")
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 1" do
+        expect(perform.version).to eq(Gem::Version.new("1"))
+      end
+
+      it "returns the attribute, which has reached the service" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 2" do
+    context "with version 2, which returns an attribute only if the flag is true" do
       let(:version) { "2" }
 
       let(:params) do
@@ -307,19 +322,40 @@ RSpec.describe Showcase::IfTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            flag: true,
+            example1: "Value 1",
+            example2: "Value 2"
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("2")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("2"))
+      end
 
-      it "returns expected values", :aggregate_failures do
-        expect(perform.data[:showcase][:flag]).to be(true)
-        expect(perform.data[:showcase][:example1]).to eq("Value 1")
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 2" do
+        expect(perform.version).to eq(Gem::Version.new("2"))
+      end
+
+      it "returns the attribute" do
+        expect(perform.data).to match(expected_data)
       end
     end
 
-    context "when version is 3" do
+    context "with version 3, which takes an object only if the flag is true" do
       let(:version) { "3" }
 
       let(:params) do
@@ -334,15 +370,36 @@ RSpec.describe Showcase::IfTreaty do
         }
       end
 
-      it { expect { perform }.not_to raise_error }
+      let(:expected_data) do
+        {
+          showcase: {
+            flag: true,
+            example1: "Value 1",
+            nested: { value: "Nested Value" }
+          }
+        }
+      end
 
-      it { expect(perform.data).to be_a(Hash) }
-      it { expect(perform.status).to eq(200) }
-      it { expect(perform.version).to eq(Gem::Version.new("3")) }
+      it "accepts the request" do
+        expect(perform).to have_attributes(data: match(expected_data), status: 200, version: Gem::Version.new("3"))
+      end
 
-      it "returns expected values", :aggregate_failures do
-        expect(perform.data[:showcase][:flag]).to be(true)
-        expect(perform.data[:showcase][:example1]).to eq("Value 1")
+      it "leaves out an attribute that the contract does not declare" do
+        params[:showcase][:unknown] = "Value"
+
+        expect(perform.data).to match(expected_data)
+      end
+
+      it "answers with the status 200" do
+        expect(perform.status).to eq(200)
+      end
+
+      it "runs version 3" do
+        expect(perform.version).to eq(Gem::Version.new("3"))
+      end
+
+      it "returns the object, which has reached the service" do
+        expect(perform.data).to match(expected_data)
       end
     end
   end

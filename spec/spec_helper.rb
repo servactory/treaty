@@ -3,6 +3,8 @@
 # Configure Rails Environment
 ENV["RAILS_ENV"] = "test"
 
+# Servactory adds its texts to `I18n` only if Rails is loaded before it.
+require "rails"
 require "servactory"
 
 require_relative "sandbox/config/environment"
@@ -13,14 +15,14 @@ require "rspec/rails"
 
 Dir[File.join(__dir__, "support", "**", "*.rb")].each { |file| require file }
 
-I18n.load_path += Dir["#{File.expand_path('config/locales')}/*.yml"]
-
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure
   config.example_status_persistence_file_path = ".rspec_status"
 
   # Disable RSpec exposing methods globally on `Module` and `main`
   config.disable_monkey_patching!
+
+  config.order = :random
 
   # RSpec Rails can automatically mix in different behaviours to your tests
   # based on their file location, for example enabling you to call `get` and

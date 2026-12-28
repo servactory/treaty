@@ -14,9 +14,8 @@ module Treaty
         # @param value [Object] what the application read from a request
         # @return [Semantic, nil] `nil` if the value is blank or is not a number of a version
         def self.parse(value)
-          text = value.is_a?(Array) ? value.join(".") : value.to_s
           # A regular expression fails on bytes that are not valid in the encoding of the string.
-          text = text.scrub
+          text = Treaty::Text.utf8(value.is_a?(Array) ? value.join(".") : value)
 
           # `Gem::Version` takes a blank string for 0.
           new(text) if !text.strip.empty? && correct?(text)

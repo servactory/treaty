@@ -24,7 +24,9 @@ module Treaty
         # @param specified_version [String, Numeric, Gem::Version, nil] what `config.version` returned
         # @param collection_of_versions [Collection] versions of one contract
         def initialize(specified_version:, collection_of_versions:)
-          @specified_version = specified_version.to_s
+          # A client can send bytes that are not valid UTF-8: a regular expression fails on them, and an application
+          # could not render the text of the error.
+          @specified_version = Treaty::Text.utf8(specified_version)
           @collection_of_versions = collection_of_versions
         end
 
@@ -51,14 +53,8 @@ module Treaty
 
         private
 
-        # Most clients write the number as the contract does. Then there is nothing to parse.
-        def version_factory
-          @collection_of_versions.find { |factory| factory.version.to_s == @specified_version } ||
-            version_factory_by_number
-        end
-
         # Finds version 1 for `"1.0"`, and nothing for a string that is not a version.
-        def version_factory_by_number
+        def version_factory
           number = Semantic.parse(@specified_version)
 
           @collection_of_versions.find { |factory| factory.version == number }
@@ -78,9 +74,9 @@ module Treaty
                 )
         end
 
-        # Looks at bytes: a client can send some that are not valid UTF-8, and most methods of a string fail on them.
+        # Unlike `blank?`, takes only ASCII spaces for blank: a non-breaking space is not a request for the default.
         def specified_version_blank?
-          !@specified_version.b.match?(/\S/)
+          !@specified_version.match?(/\S/)
         end
 
         # Ruby takes `cause` from any `rescue` around the call of the contract, and `rescue_from` of the application
@@ -91,13 +87,10 @@ module Treaty
                 cause: nil
         end
 
-        # An application could not render the text of the error with the bytes of a header.
+        # The string is not a version, or the contract does not have it.
         def raise_version_not_found!
           raise Treaty::Exceptions::VersionNotFound,
-                I18n.t(
-                  "treaty.versioning.resolver.version_not_found",
-                  version: Treaty::Text.utf8(@specified_version)
-                ),
+                I18n.t("treaty.versioning.resolver.version_not_found", version: @specified_version),
                 cause: nil
         end
 

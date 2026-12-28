@@ -42,7 +42,7 @@ module Treaty
             # {Boundary} would take {Exceptions::Validation} for one that a nested contract raised.
             raise if fault.raises?(e)
 
-            Treaty::Boundary.call(failure_text, refusal: fault.refusal?) { raise e }
+            Treaty::Boundary.handle(e, failure_text, refusal: fault.refusal?)
           end
 
           # Runs the checks of the block and then those it postponed with {#defer}, in the order of declaration.

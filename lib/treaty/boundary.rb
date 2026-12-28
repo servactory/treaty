@@ -52,7 +52,17 @@ module Treaty
       def call(message, refusal: true, refuse: nil)
         yield
       rescue StandardError => e
-        error = origin_of(e)
+        handle(e, message, refusal:, refuse:)
+      end
+
+      # Raises what {.call} raises when its block fails with this error. For code that has already rescued it.
+      #
+      # @param error [StandardError] the rescued exception
+      # @param (see .call)
+      # @return [void] never returns
+      # @raise [Exceptions::Base] always
+      def handle(error, message, refusal: true, refuse: nil)
+        error = origin_of(error)
         raise error if passes?(error, refusal)
 
         reject_if_refusal!(error, message, refuse) if refusal
@@ -156,14 +166,13 @@ module Treaty
       # Names only the status, such as `Not Found`: the client must not see the text of the exception.
       def rejection_text_for(error)
         status = ActionDispatch::ExceptionWrapper.status_code_for_exception(error.class.name)
+        reason = Rack::Utils::HTTP_STATUS_CODES.fetch(status, status.to_s)
 
-        I18n.t(
-          "treaty.execution.request_rejected",
-          reason: Rack::Utils::HTTP_STATUS_CODES.fetch(status, status.to_s)
-        )
+        I18n.t("treaty.execution.request_rejected", reason:)
       end
 
-      # Adds the chain of exceptions at the end, unless the text already shows it.
+      # Adds the chain of exceptions at the end, unless the text already shows it. The usual text of an option does not:
+      # the client gets the same one. A text in `message:` and a translation may leave it out too.
       def full_text_for(error, message)
         exception = chain_of(error)
         text = message.call(exception:, error: error.message)
@@ -180,8 +189,9 @@ module Treaty
         return exception if error.cause.nil?
 
         rest = chain_of(error.cause)
-        # The text of a nested {Exceptions::Execution} already names its own chain. The class is left out of
-        # the comparison: `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
+        # The text of a nested {Exceptions::Execution} already names its own chain, but its class does not prove it:
+        # an application can raise this class with any text. The class is left out of the comparison:
+        # `RuntimeError (x)` raised from `RuntimeError (x)` is two errors.
         text.include?(rest) ? exception : "#{exception} <- #{rest}"
       end
 

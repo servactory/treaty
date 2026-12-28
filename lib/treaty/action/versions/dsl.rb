@@ -4,11 +4,6 @@ module Treaty
   module Action
     module Versions
       # Lets a contract declare versions and answers `call!` with the one a request asks for.
-      #
-      # The versions stay on the class. If its file raises an error, Ruby keeps the class and, when it is needed again,
-      # runs the whole file in it once more. So a version declared again on the same line takes the place of
-      # the previous one, and the author sees the actual error every time. The price: `[1, 1].each { |n| version(n) }`
-      # is not an error.
       module DSL
         # @api private
         # @param base [Class]
@@ -66,19 +61,18 @@ module Treaty
             @collection_of_versions ||= Collection.new
           end
 
-          # Adds the version or puts it in the place of the one with the same number declared on the same line.
+          # Adds the version if it can stand next to those declared before it.
           def declare_version(factory)
-            namesake = collection_of_versions.find { |declared| declared.version == factory.version }
+            validate_number!(factory)
+            validate_multiple_defaults!(factory) if factory.always_default?
 
-            validate_namesake!(namesake, factory) if namesake
-            validate_multiple_defaults!(namesake, factory) if factory.always_default?
-
-            namesake ? collection_of_versions.replace(namesake, factory) : collection_of_versions << factory
+            collection_of_versions << factory
           end
 
-          # The same number is an error only if it comes from another line.
-          def validate_namesake!(namesake, factory)
-            return if namesake.location == factory.location
+          # A contract has every number once.
+          def validate_number!(factory)
+            namesake = collection_of_versions.find { |declared| declared.version == factory.version }
+            return if namesake.nil?
 
             raise Treaty::Exceptions::Definition,
                   I18n.t(
@@ -90,8 +84,8 @@ module Treaty
           end
 
           # Counts only `default: true`: what a lambda returns is known only on a request.
-          def validate_multiple_defaults!(replaced, factory)
-            default = collection_of_versions.find { |other| other.always_default? && !other.equal?(replaced) }
+          def validate_multiple_defaults!(factory)
+            default = collection_of_versions.find(&:always_default?)
             return if default.nil?
 
             raise Treaty::Exceptions::Definition,

@@ -418,7 +418,7 @@ A mistake raises `Treaty::Exceptions::Definition` when the class is loaded:
 | `Attribute name must be a Symbol, got String: "title"` | Write `string :title` |
 | `undefined method 'strng'` | Correct the type. This one is a `NoMethodError` |
 | `Unknown helpers for attribute 'title': :requird. …` | Write `:required` or `:optional` |
-| `Attribute 'title' is already declared at …` | Remove one of the two |
+| `Attribute 'title' is already declared at …` | Remove one of the two. If there is only one, the file failed to load earlier with another error: correct that one |
 | `Attribute 'title' of type 'string' cannot have a block. …` | Remove the block, or declare an `object` |
 | `Attribute 'settings' has no fields. …` | Add a block, or accept [any hash](#any-hash) |
 | `Attribute 'rows' has no elements. …` | Describe the [element](#arrays) in a block |

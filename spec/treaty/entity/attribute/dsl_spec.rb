@@ -126,49 +126,32 @@ RSpec.describe Treaty::Entity::Attribute::DSL do
     end
   end
 
-  describe "a file that failed once" do
-    # Ruby keeps the class after the failure and runs the file in it again.
-    let!(:entity) { stub_const("PostEntity", Class.new(Treaty::Entity::Base)) }
-    let(:directory) { File.realpath(Dir.mktmpdir) }
-    let(:file) { File.join(directory, "post_entity.rb") }
-    let(:attributes) do
-      <<~RUBY
-        string :title
-        use_entity AuthorEntity
-        object(:_self) { integer :page }
-        object(:_self) { integer :limit, as: :per_page }
-        object(:_self) { object(:_self) { string :locale } }
-        %i[first second].each { |name| object(:_self) { string name } }
-        object(:address) { string :city }
-      RUBY
-    end
-
-    before { define_entity("AuthorEntity") { string :name } }
-    after { FileUtils.remove_entry(directory) }
-
-    def load_with(last_attribute)
-      File.write(file, "class PostEntity < Treaty::Entity::Base\n#{attributes}#{last_attribute}\nend\n")
-      load file
-    end
-
-    it "shows the same error again and loads as soon as it is fixed", :aggregate_failures do
-      3.times do
-        expect { load_with('string :age, cast: "integer"') }.to raise_definition(
-          "Option 'cast' for attribute 'age' must be a Symbol. Got: String"
-        )
+  describe "on one line" do
+    let(:contract) do
+      entity = define_entity("ProductEntity") do
+        string :kind
+        %w[book film].each { |type| object(:_self, if: ->(kind:) { kind == type }) { string :title } }
       end
-      load_with("string :age, cast: :integer")
 
-      expect(entity.collection_of_attributes.names)
-        .to eq(%i[title name page limit locale first second address age])
+      build_contract(request: entity)
     end
 
-    it "is an error if a name is declared on another line, every time", :aggregate_failures do
-      2.times do
-        expect { load_with("string :title") }.to raise_definition(
-          "Attribute 'title' is already declared at #{file}:2"
-        )
+    it "passes the attribute of every group", :aggregate_failures do
+      %w[book film].each do |kind|
+        expect(contract.request({ kind:, title: "Dune" })).to eq(kind:, title: "Dune")
       end
+    end
+
+    it "requires the attribute of every group", :aggregate_failures do
+      %w[book film].each do |kind|
+        expect(contract).to reject_request({ kind: })
+          .with_message("Attribute 'title' is required but was not provided or is empty")
+      end
+    end
+
+    it "is an error if a name is declared twice" do
+      expect { define_entity { %i[a a].each { |name| string name } } }
+        .to raise_definition("Attribute 'a' is already declared at #{__FILE__}:#{__LINE__ - 1}")
     end
   end
 end

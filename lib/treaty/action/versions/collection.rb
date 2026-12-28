@@ -27,14 +27,6 @@ module Treaty
         def initialize
           @collection = Set.new
         end
-
-        # @param previous [Factory] a version of this contract
-        # @param factory [Factory] what to put in its place
-        # @return [self]
-        def replace(previous, factory)
-          @collection = @collection.to_set { |declared| declared.equal?(previous) ? factory : declared }
-          self
-        end
       end
     end
   end

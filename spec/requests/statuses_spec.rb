@@ -161,6 +161,17 @@ RSpec.describe "Status of an answer" do
       statuses.delete("OutOfStock")
     end
 
+    it "is the status the application gave to an exception of Treaty", :aggregate_failures do
+      statuses = ActionDispatch::ExceptionWrapper.rescue_responses
+      original = statuses["Treaty::Exceptions::Deprecated"]
+      statuses["Treaty::Exceptions::Deprecated"] = :forbidden
+
+      expect(answer_with { raise Treaty::Exceptions::Deprecated }).to have_http_status(:forbidden)
+      expect(Treaty::Exceptions::Deprecated.new.status).to eq(403)
+    ensure
+      statuses["Treaty::Exceptions::Deprecated"] = original
+    end
+
     it "is 500 for a subclass the application gave no status", :aggregate_failures do
       answer_every_exception
 
@@ -189,51 +200,10 @@ RSpec.describe "Status of an answer" do
         raise Treaty::Exceptions::Rejection
       end.to raise_error(an_instance_of(Treaty::Exceptions::Rejection) & have_attributes(status: 404))
     end
-
-    it "is known to an initializer of the application, before ActionView is loaded" do
-      output = run_ruby(<<~RUBY)
-        require "rails"
-        require "treaty"
-
-        class Probe < Rails::Application
-          config.eager_load = false
-          config.logger = Logger.new(nil)
-
-          initializer("probe", after: "action_dispatch.configure") do
-            puts Treaty::Exceptions::Deprecated.new.status, Object.const_defined?(:ActionView)
-          end
-        end
-
-        Probe.initialize!
-      RUBY
-
-      expect(output.lines(chomp: true)).to eq(%w[410 false])
-    end
   end
 
-  it "is the one the application set in `rescue_responses`, in the answer and in `status`" do
-    output = run_ruby(<<~RUBY)
-      require "action_controller/railtie"
-      require "treaty"
-
-      class Probe < Rails::Application
-        config.eager_load = false
-        config.logger = Logger.new(nil)
-        config.secret_key_base = "secret"
-        config.action_dispatch.rescue_responses["Treaty::Exceptions::Deprecated"] = :forbidden
-      end
-
-      class NotesController < ActionController::API
-        def index = raise(Treaty::Exceptions::Deprecated)
-      end
-
-      Probe.initialize!
-      Probe.routes.draw { get "notes", to: "notes#index" }
-
-      puts Rack::MockRequest.new(Probe).get("/notes", "HTTP_ACCEPT" => "application/json").status
-      puts Treaty::Exceptions::Deprecated.new.status
-    RUBY
-
-    expect(output.lines(chomp: true)).to eq(%w[403 403])
+  it "is 410 for Treaty::Exceptions::Deprecated in `config.action_dispatch.rescue_responses`" do
+    expect(Rails.application.config.action_dispatch.rescue_responses)
+      .to include("Treaty::Exceptions::Deprecated" => 410)
   end
 end

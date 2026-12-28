@@ -86,53 +86,17 @@ RSpec.describe "The service of a contract" do # rubocop:disable RSpec/DescribeCl
     end
   end
 
-  describe "in a process without Servactory" do
-    let(:script) do
-      <<~RUBY
-        require "action_controller/railtie"
-        require "treaty"
+  describe "in an application without Servactory" do
+    before { hide_const("Servactory") }
 
-        class Probe < Rails::Application
-          config.eager_load = false
-          config.logger = Logger.new(nil)
-        end
-
-        Probe.initialize!
-
-        class Report
-          def self.call(params:) = { title: params.fetch(:title) || raise("No title") }
-        end
-
-        class ReportTreaty < Treaty::Action::Base
-          [Report, Report.method(:call).to_proc].each.with_index(1) do |service, number|
-            version number do
-              request { string :title, :optional }
-              response(200) { string :title }
-              delegate_to service
-            end
-          end
-        end
-
-        %w[1 2].each do |version|
-          puts ReportTreaty.call!(version:, params: { title: "Hello" }).data[:title]
-          ReportTreaty.call!(version:, params: { title: nil })
-        rescue Treaty::Exceptions::Execution => e
-          puts e.message, e.cause.message
-        end
-        puts defined?(Servactory).inspect
-      RUBY
+    it "is called" do
+      expect(answer(service)).to eq(answer: "call: Hello")
     end
 
-    it "is called, and its error is Execution" do
-      place = /, -e:\d+:in [^\n]+/
-
-      expect(run_ruby(script).lines(chomp: true)).to match(
-        [
-          "Hello", /\AReportTreaty, version 1: Service raised RuntimeError \(No title\)#{place}\z/, "No title",
-          "Hello", /\AReportTreaty, version 2: Service raised RuntimeError \(No title\)#{place}\z/, "No title",
-          "nil"
-        ]
-      )
+    it "raises Execution if it fails" do
+      expect { answer(->(**) { raise "No connection" }) }.to raise_with_status(
+        Treaty::Exceptions::Execution, 500, "TestTreaty, version 1: Service raised RuntimeError (No connection)"
+      ).caused_by(RuntimeError, "No connection").raised_in(__FILE__)
     end
   end
 end

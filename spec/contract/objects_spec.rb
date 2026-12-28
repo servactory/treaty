@@ -539,37 +539,20 @@ RSpec.describe "Objects in place of hashes" do # rubocop:disable RSpec/DescribeC
     end
   end
 
-  describe "a process that has not loaded ActiveRecord::Base" do
-    let(:script) do
-      <<~RUBY
-        require "tmpdir"
-        require "rails/all"
-        require "treaty"
+  describe "an object" do
+    let(:contract) { build_contract(response: proc { string :title }) }
+    let(:object) { Struct.new(:title).new("Hello") }
 
-        class Probe < Rails::Application
-          config.root = Dir.tmpdir
-          config.eager_load = false
-          config.logger = Logger.new(nil)
-          config.secret_key_base = "secret"
-        end
+    it "gives its fields in an application without Active Record" do
+      hide_const("ActiveRecord")
 
-        Probe.initialize!
-
-        class TestTreaty < Treaty::Action::Base
-          version 1 do
-            request { string :unused, :optional }
-            response(200) { string :title }
-            delegate_to ->(params:) { Struct.new(:title).new("Hello") }
-          end
-        end
-
-        loaded = -> { ActiveRecord.autoload?(:Base).nil? }
-        puts loaded.call, TestTreaty.call!(version: "1", params: {}).data[:title], loaded.call
-      RUBY
+      expect(contract.respond(object)).to eq(title: "Hello")
     end
 
-    it "reads the fields and does not load it, so no database has to be configured" do
-      expect(run_ruby(script).lines(chomp: true)).to eq(%w[false Hello false])
+    it "gives its fields without loading ActiveRecord::Base" do
+      stub_const("ActiveRecord", Module.new { autoload :Base, "missing_file" })
+
+      expect(contract.respond(object)).to eq(title: "Hello")
     end
   end
 

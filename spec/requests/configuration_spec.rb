@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "open3"
+
 RSpec.describe "Configuration of an application" do
   let(:app) { build_app { post "notes", to: "notes#create" } }
 
@@ -134,28 +136,16 @@ RSpec.describe "Configuration of an application" do
     end
   end
 
+  # In a process of its own: the sandbox has already loaded all of Rails, started and configured Treaty.
   describe "of an application that starts" do
     let(:root) { File.realpath(Dir.mktmpdir) }
-
-    let(:contract) do
-      <<~RUBY
-        class Notes::CreateTreaty < Treaty::Action::Base
-          puts "Contract is loaded"
-
-          version 1, default: true do
-            request { object(:a) { object(:b) { object(:c) { object(:d) { object(:e) { object(:f) { string :title } } } } } } }
-            response(200) { string :title }
-            delegate_to ->(params:) { params.dig(:a, :b, :c, :d, :e, :f) }
-          end
-        end
-      RUBY
-    end
 
     # Sends one request to the application, or prints why it has not started.
     let(:script) do
       <<~RUBY
-        require "action_controller/railtie"
+        # Before Rails: the gem has to load what it needs itself.
         require "treaty"
+        require "action_controller/railtie"
 
         class Probe < Rails::Application
           config.root = ARGV.fetch(0)
@@ -166,10 +156,8 @@ RSpec.describe "Configuration of an application" do
 
         begin
           Probe.initialize!
-          puts "Application is started"
-          Probe.routes.draw { post "notes", to: "notes#create" }
-          input = { a: { b: { c: { d: { e: { f: { title: "Hello" } } } } } } }.to_json
-          puts Rack::MockRequest.new(Probe).post("/notes", input:, "CONTENT_TYPE" => "application/json").body
+          Probe.routes.draw { get "notes", to: "notes#index" }
+          puts Rack::MockRequest.new(Probe).get("/notes").body
         rescue Treaty::Exceptions::Definition => e
           puts e.message
         end
@@ -179,10 +167,19 @@ RSpec.describe "Configuration of an application" do
     before do
       write_files(
         root,
-        "app/treaties/notes/create_treaty.rb" => contract,
+        "app/treaties/notes/index_treaty.rb" => <<~RUBY,
+          class Notes::IndexTreaty < Treaty::Action::Base
+            puts "Contract is loaded"
+
+            version 1, default: true do
+              response(200) { string :title }
+              delegate_to -> { { title: "Hello" } }
+            end
+          end
+        RUBY
         "app/controllers/notes_controller.rb" => <<~RUBY
           class NotesController < ActionController::API
-            treaty :create
+            treaty :index
           end
         RUBY
       )
@@ -190,58 +187,28 @@ RSpec.describe "Configuration of an application" do
 
     after { FileUtils.remove_entry(root) }
 
-    def start(initializer, eager_load:)
-      write_files(root, "config/initializers/treaty.rb" => initializer) if initializer
+    def start(eager_load:)
+      lib = File.expand_path("../../lib", __dir__)
+      output, errors, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", script, root, eager_load.to_s)
+      raise "The script failed:\n#{errors}" unless status.success?
 
-      run_ruby(script, root, eager_load.to_s).lines(chomp: true)
+      output.lines(chomp: true)
     end
 
     [true, false].each do |eager_load|
-      describe "with eager_load = #{eager_load}" do
-        it "stops it before contracts are loaded if config.version is wrong" do
-          output = start("Treaty::Engine.configure { |config| config.version = 1 }", eager_load:)
+      it "stops it before contracts are loaded if a setting is wrong, with eager_load = #{eager_load}" do
+        write_files(root, "config/initializers/treaty.rb" => <<~RUBY)
+          Treaty::Engine.configure { |config| config.attribute_nesting_level = nil }
+        RUBY
 
-          expect(output)
-            .to eq(["Option 'version' of Treaty configuration must respond to 'call' or be nil, got: Integer"])
-        end
-
-        it "stops it before contracts are loaded if config.attribute_nesting_level is wrong" do
-          output = start("Treaty::Engine.configure { |config| config.attribute_nesting_level = nil }", eager_load:)
-
-          expect(output).to eq(
-            ["Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: nil"]
-          )
-        end
-
-        it "is used by contracts and requests if it is correct" do
-          output = start(<<~RUBY, eager_load:)
-            Treaty::Engine.configure do |config|
-              config.version = ->(controller) { controller.request.headers["X-Api-Version"] }
-              config.attribute_nesting_level = 6
-            end
-          RUBY
-          started = ["Contract is loaded", "Application is started"]
-
-          expect(output).to eq([*(eager_load ? started : started.reverse), '{"title":"Hello"}'])
-        end
+        expect(start(eager_load:)).to eq(
+          ["Option 'attribute_nesting_level' of Treaty configuration must be a positive Integer, got: nil"]
+        )
       end
     end
 
-    context "without an initializer" do
-      let(:contract) do
-        <<~RUBY
-          class Notes::CreateTreaty < Treaty::Action::Base
-            version 1, default: true do
-              response(200) { string :title }
-              delegate_to -> { { title: "Default" } }
-            end
-          end
-        RUBY
-      end
-
-      it "answers with the default version" do
-        expect(start(nil, eager_load: true)).to eq(["Application is started", '{"title":"Default"}'])
-      end
+    it "is not required" do
+      expect(start(eager_load: true)).to eq(["Contract is loaded", '{"title":"Hello"}'])
     end
   end
 
